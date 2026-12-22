@@ -1130,9 +1130,10 @@ app.get('/api/scheduler/profiles', safeHandler(async (_req, res) => {
 }));
 
 app.post('/api/scheduler/profiles', safeHandler(async (req, res) => {
+  // scriptsDir nunca sale del cliente: termina en el comando de la tarea programada.
+  const { profileId, frequency, time, days, intervalDays, dryRun } = req.body ?? {};
   const result = await registerProfileSchedule({
-    ...req.body,
-    port: PORT,
+    profileId, frequency, time, days, intervalDays, dryRun, port: PORT,
   });
   res.json(result);
 }));

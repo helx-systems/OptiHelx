@@ -46,8 +46,12 @@ async function runTrayAction(endpoint, body, successMsg) {
       },
       body: JSON.stringify(body),
     });
-    const text = await res.text();
-    if (res.ok && text.includes('event: done') && !text.includes('event: error')) {
+    let { job } = await res.json();
+    while (res.ok && (job.status === 'running' || job.status === 'cancelling')) {
+      await new Promise((r) => setTimeout(r, 1000));
+      ({ job } = await (await fetch(`${APP_ORIGIN}/api/jobs/${job.id}`)).json());
+    }
+    if (res.ok && job.status === 'done') {
       showNotification('Optimizador', successMsg);
     } else {
       showNotification('Optimizador', 'No se pudo completar la acción rápida.');

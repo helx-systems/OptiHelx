@@ -27,6 +27,11 @@ const marked = new Marked({
       if (!SAFE_HREF.test(href)) return escapeHtml(t?.text ?? '');
       return `<a href="${escapeHtml(href)}" rel="noreferrer">${this.parser.parseInline(t.tokens)}</a>`;
     },
+    // La pantalla ya tiene su h1: los titulos del reporte bajan un nivel.
+    heading(t) {
+      const level = Math.min(t.depth + 1, 6);
+      return `<h${level}>${this.parser.parseInline(t.tokens)}</h${level}>`;
+    },
     image: (t) => escapeHtml(t?.text ?? t?.raw ?? ''),
   },
 });

@@ -67,7 +67,7 @@ describe('Módulo de Automatización de Perfiles (automation.js)', () => {
   describe('Registro de Tareas Programadas (dryRun)', () => {
     it('registra tarea semanal en dryRun sin invocar schtasks', async () => {
       const res = await registerProfileSchedule({
-        profileId: 'gaming',
+        profileId: 'dev',
         frequency: 'weekly',
         time: '04:30',
         days: ['SUN', 'WED'],
@@ -77,18 +77,18 @@ describe('Módulo de Automatización de Perfiles (automation.js)', () => {
 
       assert.equal(res.ok, true);
       assert.equal(res.simulated, true);
-      assert.equal(res.taskName, 'Optimizador_Profile_Gaming');
-      assert.equal(res.profileId, 'gaming');
+      assert.equal(res.taskName, 'Optimizador_Profile_Dev');
+      assert.equal(res.profileId, 'dev');
       assert.equal(res.frequency, 'weekly');
       assert.equal(res.time, '04:30');
       assert.equal(res.days, 'SUN,WED');
       assert.ok(res.trCommand.includes('Run-Scheduled.ps1'));
-      assert.ok(res.trCommand.includes('-Profile gaming'));
+      assert.ok(res.trCommand.includes('-Profile dev'));
     });
 
     it('registra tarea diaria con intervalo en dryRun', async () => {
       const res = await registerProfileSchedule({
-        profileId: 'work',
+        profileId: 'dev',
         frequency: 'daily',
         time: '08:00',
         intervalDays: 2,
@@ -98,7 +98,7 @@ describe('Módulo de Automatización de Perfiles (automation.js)', () => {
 
       assert.equal(res.ok, true);
       assert.equal(res.simulated, true);
-      assert.equal(res.taskName, 'Optimizador_Profile_Work');
+      assert.equal(res.taskName, 'Optimizador_Profile_Dev');
       assert.equal(res.frequency, 'daily');
       assert.equal(res.time, '08:00');
     });
@@ -107,7 +107,7 @@ describe('Módulo de Automatización de Perfiles (automation.js)', () => {
       const longDir = 'C:\\' + 'a'.repeat(240);
       await assert.rejects(
         () => registerProfileSchedule({
-          profileId: 'gaming',
+          profileId: 'dev',
           scriptsDir: longDir,
           dryRun: true,
         }),
@@ -118,7 +118,7 @@ describe('Módulo de Automatización de Perfiles (automation.js)', () => {
     it('rechaza horarios inválidos', async () => {
       await assert.rejects(
         () => registerProfileSchedule({
-          profileId: 'gaming',
+          profileId: 'dev',
           time: '25:99',
           dryRun: true,
         }),

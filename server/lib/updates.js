@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import {
   spawnCapture, commandExists, padRight,
-  makeLogger, makeGuard, prepareReport, finishReport,
+  makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS, loadItems,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -153,47 +153,37 @@ export async function checkWingetUpdates() {
   const r = await spawnCapture('winget', [
     'upgrade', '--disable-interactivity', '--accept-source-agreements',
   ]);
-  const lines = r.stdout.split(/\r?\n/);
-  const headerIdx = lines.findIndex((l) => /^Name\s+Id\s+Version\s+Available/i.test(l));
-  if (headerIdx < 0) {
-    if (r.code !== 0 && !r.stdout.trim()) {
-      return { count: 0, error: true, items: [], block: `Error al ejecutar winget: ${r.stderr || 'código ' + r.code}` };
-    }
-    return { count: 0, error: false, items: [], block: 'Todo actualizado.' };
+  // Los titulos salen en el idioma de Windows; la linea de guiones y el orden no cambian.
+  const lines = r.stdout.split(/\r?\n/).map((l) => l.split('\r').pop());
+  const isRule = (l) => /^-{5,}\s*$/.test(l);
+  const rule = lines.findIndex(isRule);
+  if (rule < 1) {
+    // Codigos con que winget dice "no hay ninguna"; Node los entrega sin signo.
+    const none = [0, -1978335212, -1978335189].includes(r.code | 0);
+    return none
+      ? { count: 0, error: false, items: [], block: 'Todo actualizado.' }
+      : { count: 0, error: true, items: [], block: `Error al ejecutar winget: ${errText(r) || 'código ' + r.code}` };
   }
 
-  const headerLine = lines[headerIdx];
-  const idCol = headerLine.indexOf('Id');
-  const verCol = headerLine.indexOf('Version');
-  const availCol = headerLine.indexOf('Available');
-  const sourceCol = headerLine.indexOf('Source');
-
-  const tableLines = lines.slice(headerIdx).filter((l) => l.trim() !== '');
-  const dataRows = tableLines.filter((l, i) => i !== 0 && !/^-+$/.test(l) && !/^\d+\s+upgrades? available/i.test(l) && !/have version numbers that cannot be determined/i.test(l));
+  const header = lines[rule - 1];
+  const [, idCol, verCol, availCol, sourceCol] = [...header.matchAll(/\S+/g)].map((m) => m.index);
+  // Puede venir una segunda tabla (paquetes que hay que pedir por nombre): no entra.
+  const next = lines.findIndex((l, n) => n > rule && isRule(l));
+  const rows = lines.slice(rule + 1, next < 0 ? undefined : next - 1);
 
   const items = [];
-  for (const row of dataRows) {
-    if (row.length < idCol) continue;
-    const name = row.slice(0, idCol).trim();
-    const id = (verCol > idCol ? row.slice(idCol, verCol) : row.slice(idCol)).trim();
-    const version = (availCol > verCol ? row.slice(verCol, availCol) : '').trim();
-    const available = (sourceCol > availCol ? row.slice(availCol, sourceCol) : row.slice(availCol)).trim();
-    const source = sourceCol > -1 ? row.slice(sourceCol).trim() : 'winget';
-
-    if (id && name) {
-      items.push({
-        id,
-        name,
-        manager: 'winget',
-        currentVersion: version,
-        availableVersion: available,
-        source,
-      });
-    }
+  const dataRows = [];
+  for (const row of rows) {
+    const [name, id, currentVersion, availableVersion, source] = [[0, idCol], [idCol, verCol], [verCol, availCol], [availCol, sourceCol], [sourceCol]]
+      .map(([from, to]) => (from === undefined ? '' : row.slice(from, to).trim()));
+    // El pie ("2 actualizaciones disponibles.") no llega a la columna de version nueva.
+    if (!name || !id || !availableVersion) continue;
+    dataRows.push(row);
+    items.push({ id, name, manager: 'winget', currentVersion, availableVersion, source: source || 'winget' });
   }
 
   const count = items.length;
-  const block = count === 0 ? 'Todo actualizado.' : '```\n' + [tableLines[0], ...dataRows].join('\n') + '\n```';
+  const block = count === 0 ? 'Todo actualizado.' : '```\n' + [header, ...dataRows].join('\n') + '\n```';
   return { count, error: false, items, block };
 }
 
@@ -202,6 +192,7 @@ export async function checkPipUpdates() {
     return { count: 0, error: false, items: [], block: 'pip no está disponible en este sistema.' };
   }
   const r = await spawnCapture('pip', ['list', '--outdated', '--format=json']);
+  if (r.code !== 0) return { count: 0, error: true, items: [], block: `Error al ejecutar pip: ${errText(r) || 'código ' + r.code}` };
   try {
     const pkgs = JSON.parse(r.stdout || '[]');
     const count = pkgs.length;
@@ -224,7 +215,7 @@ export async function checkPipUpdates() {
 
 // npm.cmd solo corre a traves de un shell, asi que se ejecuta npm-cli.js con node.
 // No sirve process.execPath: en la app empaquetada con Electron no es node.
-function runNpm(args) {
+function runNpm(args, timeoutMs) {
   const dirs = (process.env.PATH || '').split(';').map((d) => d.replaceAll('"', '')).filter(Boolean);
   const cliOf = (dir) => join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js');
   const npmDir = dirs.find((d) => existsSync(join(d, 'npm.cmd')) && existsSync(cliOf(d)));
@@ -232,7 +223,7 @@ function runNpm(args) {
   if (!nodeDir) {
     return { code: -1, stdout: '', stderr: 'No se encontró node.exe o npm-cli.js en el PATH.', notFound: true };
   }
-  return spawnCapture(join(nodeDir, 'node.exe'), [cliOf(npmDir), ...args]);
+  return spawnCapture(join(nodeDir, 'node.exe'), [cliOf(npmDir), ...args], timeoutMs);
 }
 
 // Reglas de nombres de npm (se admiten mayusculas de paquetes antiguos). El primer
@@ -242,6 +233,10 @@ function isValidNpmName(name) {
     && /^(?:@[a-z0-9~-][a-z0-9._~-]*\/(?!\.{1,2}$)[a-z0-9._~-]+|[a-z0-9~][a-z0-9._~-]*)$/i.test(name);
 }
 
+// pip y choco: sin direcciones, rutas ni opciones, que ambos aceptan en lugar de un nombre.
+const isPlainName = (name) => /^[a-z0-9][a-z0-9._-]{0,213}$/i.test(name);
+const NAME_RULES = { npm: isValidNpmName, pip: isPlainName, choco: isPlainName };
+
 export async function checkNpmUpdates() {
   if (!(await commandExists('npm'))) {
     return { count: 0, error: false, items: [], block: 'npm no está disponible en este sistema.' };
@@ -249,6 +244,8 @@ export async function checkNpmUpdates() {
   const r = await runNpm(['outdated', '-g', '--json']);
   if (r.notFound) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${r.stderr}` };
   const text = (r.stdout || '').trim();
+  // Con pendientes sale con 1 y JSON; sin JSON, el 1 es un fallo.
+  if (r.code !== 0 && !text) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${errText(r) || 'código ' + r.code}` };
   if (!text || text === '{}') return { count: 0, error: false, items: [], block: 'Todos los paquetes npm globales están actualizados.' };
   try {
     const obj = JSON.parse(text);
@@ -278,6 +275,8 @@ export async function checkChocoUpdates() {
   }
   const r = await spawnCapture('choco', ['outdated', '-r', '--no-color']);
   const lines = (r.stdout || '').split(/\r?\n/).filter((l) => l.includes('|'));
+  // 2 es "hay pendientes" si el usuario activo los codigos extendidos.
+  if (![0, 2].includes(r.code)) return { count: 0, error: true, items: [], block: `Error al ejecutar choco: ${errText(r) || 'código ' + r.code}` };
   const count = lines.length;
   if (count === 0) return { count, error: false, items: [], block: 'Todos los paquetes choco están actualizados.' };
   const items = lines.map((l) => {
@@ -328,6 +327,7 @@ export async function runUpdatesScanNative(onOutput, onProgress) {
 
   const resultados = Object.fromEntries(entries);
   const { winget, pip, npm, choco } = resultados;
+  for (const [nombre, r] of entries) if (r.error) reportFailure(`Consultar ${nombre}`);
 
   const fmt = (label, r) => (r.error ? `- ${label}: error (ver detalle abajo)` : `- ${label}: ${r.count} disponibles`);
 
@@ -386,11 +386,13 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
 
   let targetItems = [];
   if (selectedSet) {
+    const scanned = new Map((loadItems('updates') ?? []).map((it) => [it.id, it.source]));
     targetItems = Array.from(selectedSet).map((id) => {
       if (id.startsWith('pip:')) return { id, name: id.slice(4), manager: 'pip' };
       if (id.startsWith('npm:')) return { id, name: id.slice(4), manager: 'npm' };
       if (id.startsWith('choco:')) return { id, name: id.slice(6), manager: 'choco' };
-      return { id, name: id, manager: 'winget' };
+      // El origen (winget o msstore) lo dijo el escaneo; el id solo no lo dice.
+      return { id, name: id, manager: 'winget', source: scanned.get(id) };
     });
   } else if (!hasExplicitSelection) {
     onOutput('Consultando catálogo de actualizaciones pendientes...');
@@ -422,9 +424,11 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
 
     writeLog(`\n[${i + 1}/${targetItems.length}] Actualizando ${item.name} (${item.manager.toUpperCase()})...`);
 
-    if (item.manager === 'npm' && !isValidNpmName(item.name)) {
-      writeLog(`  - [FALLO] Nombre de paquete npm no válido; no se ejecuta.`);
-      results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: 'Nombre de paquete npm no válido' });
+    if (NAME_RULES[item.manager]?.(item.name) === false) {
+      const error = `Nombre de paquete ${item.manager} no válido`;
+      reportFailure(error);
+      writeLog(`  - [FALLO] ${error}; no se ejecuta.`);
+      results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error });
       continue;
     }
 
@@ -432,6 +436,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
     if (item.manager === 'winget') {
       const blockingProcess = getBlockingProcessForPackage(item.id, item.name, activeProcesses);
       if (blockingProcess) {
+        if (!dryRun) reportFailure(`${item.name}: está abierto (${blockingProcess})`);
         writeLog(`  [Aviso] No se puede actualizar ${item.name} porque la aplicación está en ejecución (proceso: ${blockingProcess}). Ciérrala antes de reintentar.`);
         results.push({
           item: item.id,
@@ -450,13 +455,13 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
           `Actualizar paquete ${item.name} (${item.id}) via winget`,
           async () => {
             const args = buildWingetUpgradeArgs(item, { silent: true });
-            const rSilent = await spawnCapture('winget', args);
+            const rSilent = await spawnCapture('winget', args, LONG_COMMAND_MS);
             if (rSilent.code === 0) return rSilent;
 
             if (rSilent.stderr && rSilent.stderr.includes('silent')) {
               writeLog(`  [Aviso] El instalador de ${item.name} no soporta --silent. Reintentando en modo estándar...`);
               const fallbackArgs = buildWingetUpgradeArgs(item, { silent: false });
-              return spawnCapture('winget', fallbackArgs);
+              return spawnCapture('winget', fallbackArgs, LONG_COMMAND_MS);
             }
             return rSilent;
           },
@@ -482,7 +487,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'pip') {
         const res = await guard(
           `Actualizar paquete Python ${item.name} via pip`,
-          () => spawnCapture('pip', ['install', '-U', item.name]),
+          () => spawnCapture('pip', ['install', '-U', item.name], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_PIP' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));
@@ -498,7 +503,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'npm') {
         const res = await guard(
           `Actualizar paquete global npm ${item.name}`,
-          () => runNpm(['update', '-g', item.name]),
+          () => runNpm(['update', '-g', item.name], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_NPM' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));
@@ -514,7 +519,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'choco') {
         const res = await guard(
           `Actualizar paquete Chocolatey ${item.name}`,
-          () => spawnCapture('choco', ['upgrade', item.name, '-y', '--no-color']),
+          () => spawnCapture('choco', ['upgrade', item.name, '-y', '--no-color'], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_CHOCO' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));

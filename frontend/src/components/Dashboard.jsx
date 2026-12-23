@@ -1,4 +1,4 @@
-import { useState, useCallback, memo, lazy, Suspense } from 'react';
+import { useState, useCallback, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MODULES, MODULE_KEYS } from '../modules';
 import { ModuleIcon } from './ModuleIcon';
@@ -6,11 +6,8 @@ import SystemTelemetry from './SystemTelemetry';
 import HealthScoreCard from './HealthScoreCard';
 import ProfilesSelector from './ProfilesSelector';
 import { API_BASE } from '../config';
-import { useJob, useAnyRunning, startScan, scanAll, cancel, clearError, SCAN_ALL } from '../lib/jobs';
-
-// recharts pesa ~500 KB y alimenta un solo grafico que ni siquiera se muestra
-// si no hay historial de arranque. Antes se importaba estatico.
-const BootChart = lazy(() => import('./BootChart'));
+import JobStatus from './JobStatus';
+import { isLive, start, startScan, useBlocker, useJob, usePick } from '../lib/jobs';
 
 // ponytail: persistencia en localStorage, sin backend ni libreria de drag&drop
 function usePersistedModuleLayout() {
@@ -60,7 +57,8 @@ function usePersistedModuleLayout() {
 // memo + useJob propio: el progreso de un escaneo re-renderiza solo su tarjeta.
 const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, revealIndex }) {
   const job = useJob(`scan:${moduleKey}`);
-  const scanning = job.status === 'running';
+  const blocker = useBlocker({ key: `scan:${moduleKey}`, modules: [moduleKey] });
+  const scanning = isLive(job);
   const mod = MODULES[moduleKey];
   const metrics = data ? mod.metrics(data) : [];
   const stale = !data?.lastScan;
@@ -85,6 +83,8 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
       <div className="card-body">
         {stale ? (
           <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>{mod.blurb}</p>
+        ) : data.error ? (
+          <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>Sin datos: el último escaneo no pudo leer todo de Windows.</p>
         ) : (
           metrics.map((m) => (
             <div className="metric-row" key={m.label}>
@@ -95,7 +95,7 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
         )}
       </div>
 
-      {job.status === 'error' && (
+      {job?.status === 'error' && (
         <p className="inline-error" role="alert">{job.error}</p>
       )}
 
@@ -103,9 +103,9 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
         <button
           className="btn btn-secondary"
           onClick={() => startScan(moduleKey)}
-          disabled={scanning}
+          disabled={!!blocker}
         >
-          {scanning ? 'Escaneando…' : job.status === 'error' ? 'Reintentar' : 'Escanear'}
+          {scanning ? 'Escaneando…' : blocker ? 'Ocupado' : job?.status === 'error' ? 'Reintentar' : 'Escanear'}
         </button>
         <button className="btn btn-quiet" onClick={() => onOpen(moduleKey)}>
           Abrir
@@ -121,18 +121,9 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
   const [customizing, setCustomizing] = useState(false);
   const { order, hidden, moveModule, toggleHidden } = usePersistedModuleLayout();
 
-  const all = useJob(SCAN_ALL);
-  const scanningAll = all.status === 'running';
-  const anyScanning = useAnyRunning('scan:');
-  const scanAllProgress = { current: all.current ?? 0, total: all.total ?? 0, module: MODULES[all.module]?.label || all.module || '' };
-
-  const handleScanAll = () => {
-    if (scanningAll) {
-      cancel(SCAN_ALL);
-      return;
-    }
-    scanAll(order.filter((id) => !hidden.includes(id)));
-  };
+  const all = useJob('scan-all');
+  const scanning = usePick((jobs) => jobs.some((j) => isLive(j) && j.key.startsWith('scan')));
+  const handleScanAll = () => start('scan-all', '/scan-all', { modules: order.filter((id) => !hidden.includes(id)) });
 
   if (loading) {
     return (
@@ -170,10 +161,6 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
     );
   }
 
-  const chartData = (systemStatus?.startup?.bootHistory || [])
-    .filter((d) => d.boot_time_ms > 0)
-    .map((d) => ({ fecha: d.date, tiempo: parseFloat((d.boot_time_ms / 1000).toFixed(2)) }));
-
   const visible = order.filter((id) => !hidden.includes(id));
 
   return (
@@ -184,43 +171,18 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
           <p style={{ margin: 0, color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
             Todo corre localmente y los reportes quedan en esta máquina. La app
             solo sale a internet con los módulos Actualizaciones, Aplicaciones
-            y Red, y solo cuando vos los usás.
+            y Red, y solo cuando los usas; al abrirse, consulta en GitHub si hay una versión nueva.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <button
-            className={`btn ${scanningAll ? 'btn-danger' : 'btn-primary'}`}
-            onClick={handleScanAll}
-            disabled={anyScanning && !scanningAll}
-            title={scanningAll ? 'Detener escaneo general' : 'Escanear todos los módulos del sistema'}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
-          >
-            {scanningAll ? (
-              <>
-                <span
-                  style={{
-                    width: 12,
-                    height: 12,
-                    border: '2px solid currentColor',
-                    borderRightColor: 'transparent',
-                    borderRadius: '50%',
-                    display: 'inline-block',
-                    animation: 'spin 0.8s linear infinite',
-                  }}
-                />
-                Detener ({scanAllProgress.current}/{scanAllProgress.total})
-              </>
-            ) : (
-              <>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-                  <path d="M21 3v5h-5" />
-                  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
-                  <path d="M3 21v-5h5" />
-                </svg>
-                Escanear Todo
-              </>
-            )}
+          <button className="btn btn-primary" onClick={handleScanAll} disabled={scanning} title="Escanear todos los módulos visibles">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+              <path d="M21 3v5h-5" />
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+              <path d="M3 21v-5h5" />
+            </svg>
+            {isLive(all) ? 'Escaneando…' : 'Escanear Todo'}
           </button>
           <a
             className="btn btn-secondary"
@@ -276,51 +238,15 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
         </div>
       )}
 
-      {scanningAll && (
-        <div
-          className="glass-panel"
-          style={{
-            padding: 'var(--space-3) var(--space-4)',
-            marginBottom: 'var(--space-5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 'var(--space-4)',
-            borderLeft: '4px solid var(--color-accent)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
-            <span
-              style={{
-                width: 14,
-                height: 14,
-                border: '2px solid var(--color-accent)',
-                borderRightColor: 'transparent',
-                borderRadius: '50%',
-                display: 'inline-block',
-                animation: 'spin 0.8s linear infinite',
-                flexShrink: 0,
-              }}
-            />
-            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink)' }}>
-              Escaneando sistema: <strong>{scanAllProgress.module}</strong> ({scanAllProgress.current} de {scanAllProgress.total})
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            onClick={() => cancel(SCAN_ALL)}
-            style={{ fontSize: 'var(--text-xs)' }}
-          >
-            Detener
-          </button>
-        </div>
-      )}
-
-      {all.status === 'error' && (
-        <div className="inline-error" role="alert" style={{ marginBottom: 'var(--space-5)' }}>
-          <span>{all.error}</span>
-          <button type="button" className="btn btn-sm btn-secondary" onClick={() => clearError(SCAN_ALL)}>Cerrar</button>
+      {all && (
+        <div className="glass-panel job-panel">
+          <JobStatus job={all}>
+            {all.result?.errors && Object.keys(all.result.errors).length > 0 && (
+              <ul className="job-results">
+                {Object.entries(all.result.errors).map(([m, error]) => <li key={m}><strong>{MODULES[m]?.label ?? m}</strong>: {error}</li>)}
+              </ul>
+            )}
+          </JobStatus>
         </div>
       )}
 
@@ -331,9 +257,9 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
         </div>
       )}
 
-      <HealthScoreCard onOptimized={onRefreshStatus} />
+      <HealthScoreCard />
 
-      <ProfilesSelector onProfileApplied={onRefreshStatus} />
+      <ProfilesSelector />
 
       <SystemTelemetry />
 
@@ -347,17 +273,6 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
             revealIndex={i}
           />
         ))}
-
-        {chartData.length > 0 && (
-          <div className="glass-panel chart-card reveal" style={{ '--reveal-index': visible.length }}>
-            <h2 style={{ fontSize: 'var(--text-lg)', marginBottom: 'var(--space-4)' }}>
-              Tiempo de arranque
-            </h2>
-            <Suspense fallback={<div className="skeleton" style={{ height: 220 }} />}>
-              <BootChart data={chartData} />
-            </Suspense>
-          </div>
-        )}
       </div>
     </>
   );

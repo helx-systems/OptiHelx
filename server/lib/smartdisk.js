@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isCancelled, LONG_COMMAND_MS,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -40,24 +40,15 @@ export const SMARTDISK_ACTIONS = [
 
 export async function checkTrimStatus() {
   const r = await spawnCapture('fsutil', ['behavior', 'query', 'DisableDeleteNotify']);
-  if (r.code !== 0) return { enabled: false, raw: r.stderr };
+  if (r.code !== 0) return { enabled: false, unknown: true, raw: r.stderr };
   // DisableDeleteNotify = 0 significa que TRIM está HABILITADO
-  const enabled = r.stdout.includes('= 0') || r.stdout.includes('0 (Habilitado)') || r.stdout.includes('0 (Enabled)');
-  return { enabled, raw: r.stdout.trim() };
+  // Windows tambien imprime una linea para ReFS, con su propio valor.
+  const line = r.stdout.split('\n').find((l) => l.includes('NTFS')) ?? r.stdout;
+  const enabled = /=\s*0\b/.test(line);
+  return { enabled, unknown: !/=\s*\d/.test(line), raw: r.stdout.trim() };
 }
 
-export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64, dryRun = false) {
-  if (dryRun) {
-    return {
-      ok: true,
-      sizeMB,
-      writeSpeedMBs: 480.5,
-      readSpeedMBs: 2200.0,
-      drive: driveLetter || 'C:',
-      dryRun: true,
-    };
-  }
-
+export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64) {
   let targetDir = os.tmpdir();
   if (driveLetter && /^[A-Za-z]:?$/.test(driveLetter)) {
     const root = driveLetter.endsWith('\\') ? driveLetter : `${driveLetter}\\`;
@@ -103,7 +94,6 @@ export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64, dryRun = f
       writeSpeedMBs: writeSpeed,
       readSpeedMBs: readSpeed,
       drive: targetDir,
-      dryRun: false,
     };
   } finally {
     try {
@@ -119,28 +109,23 @@ export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64, dryRun = f
 async function getPhysicalDisks() {
   const psCmd = 'Get-PhysicalDisk | ForEach-Object { $d = $_; $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction SilentlyContinue; [PSCustomObject]@{ DeviceId=$d.DeviceId; FriendlyName=$d.FriendlyName; MediaType=$d.MediaType; HealthStatus=$d.HealthStatus; OperationalStatus=$d.OperationalStatus; Size=$d.Size; Wear=$rel.Wear; Temperature=$rel.Temperature } } | ConvertTo-Json -Compress';
   const r = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
+  // null: no se pudo consultar (un equipo siempre tiene algun disco).
   if (r.code !== 0 || !r.stdout.trim()) {
-    return [];
+    return null;
   }
   try {
     const parsed = JSON.parse(r.stdout.trim());
     const list = Array.isArray(parsed) ? parsed : [parsed];
     return list.map((d) => {
       const wear = d.Wear !== null && d.Wear !== undefined ? Number(d.Wear) : null;
-      let healthPercent = 100;
-      if (wear !== null && !Number.isNaN(wear)) {
-        healthPercent = Math.max(0, Math.min(100, 100 - wear));
-      } else {
-        const h = String(d.HealthStatus || '').toLowerCase();
-        if (h === 'warning') healthPercent = 70;
-        else if (h === 'unhealthy') healthPercent = 35;
-      }
+      // Solo si el disco informa su desgaste; el estado de Windows no es un porcentaje.
+      const healthPercent = wear === null || Number.isNaN(wear) ? null : Math.max(0, Math.min(100, 100 - wear));
 
       return {
         id: String(d.DeviceId ?? ''),
         name: String(d.FriendlyName ?? 'Unidad de Disco'),
         type: String(d.MediaType ?? 'Desconocido'),
-        health: String(d.HealthStatus ?? 'Healthy'),
+        health: String(d.HealthStatus ?? 'Desconocido'),
         healthPercent,
         status: String(d.OperationalStatus ?? 'OK'),
         temperature: d.Temperature !== null && d.Temperature !== undefined ? `${d.Temperature}°C` : null,
@@ -148,7 +133,7 @@ async function getPhysicalDisks() {
       };
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -160,12 +145,13 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
   if (onProgress) onProgress({ percent: 20, message: 'Consultando estado de TRIM en el sistema...' });
 
   const trim = await checkTrimStatus();
-  log(`Estado TRIM (DisableDeleteNotify): ${trim.enabled ? 'Habilitado (Óptimo)' : 'Deshabilitado o no detectado'}`);
+  log(`Estado TRIM (DisableDeleteNotify): ${trim.unknown ? 'sin datos' : trim.enabled ? 'Habilitado (Óptimo)' : 'Deshabilitado'}`);
 
   if (onProgress) onProgress({ percent: 60, message: 'Detectando unidades físicas y estado de salud...' });
-  const disks = await getPhysicalDisks();
+  const found = await getPhysicalDisks();
+  const disks = found ?? [];
 
-  log(`Unidades físicas detectadas: ${disks.length}`);
+  log(`Unidades físicas detectadas: ${found ? disks.length : 'sin datos'}`);
   for (const d of disks) {
     log(`  [Disco ${d.id}] ${d.name} (${d.type}) — ${d.sizeGB} GB | Salud: ${d.health} | Estado: ${d.status}`);
   }
@@ -176,17 +162,20 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     '# Diagnóstico de Salud de Discos y Optimización TRIM',
     '',
     `**Fecha de análisis**: ${new Date().toLocaleString()}`,
-    `**Estado general de TRIM**: ${trim.enabled ? 'ACTIVO' : 'INACTIVO'}`,
+    `**Estado general de TRIM**: ${trim.unknown ? 'sin datos' : trim.enabled ? 'ACTIVO' : 'INACTIVO'}`,
     '',
     '## Unidades de Almacenamiento Detectadas',
     '',
     '| ID | Modelo | Tipo | Capacidad | Salud SMART | Estado |',
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
-    ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.healthPercent}% (${d.health}) | ${d.status} |`),
+    ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.health}${d.healthPercent === null ? '' : ` (${d.healthPercent}% de vida útil)`} | ${d.status} |`),
+    ...(found ? [] : ['', 'Sin datos: no se pudieron consultar las unidades.']),
     '',
     '## Acciones Recomendadas',
     '',
-    trim.enabled
+    trim.unknown
+      ? '- TRIM: sin datos, no se pudo consultar Windows.'
+      : trim.enabled
       ? '- El comando TRIM se encuentra correctamente habilitado en Windows.'
       : '- Se recomienda habilitar TRIM ejecutando `fsutil behavior set DisableDeleteNotify 0` para evitar degradación de celdas en unidades SSD.',
     '- Ejecutar TRIM periódicamente ayuda a conservar la velocidad sostenida de lectura/escritura.',
@@ -198,9 +187,15 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     totalDisks: disks.length,
     ssdCount: disks.filter((d) => d.type.toUpperCase() === 'SSD').length,
     healthyCount: disks.filter((d) => d.health.toLowerCase() === 'healthy').length,
+    error: !!trim.unknown || !found,
   };
 
-  finishReport(paths, lines, counts, onOutput, disks);
+  // Lo que se elige son tareas, no discos: con la lista de discos la accion recibia
+  // sus numeros como tareas, no reconocia ninguna y terminaba "bien" sin hacer nada.
+  const items = SMARTDISK_ACTIONS.map(({ id, name, desc }) => ({
+    id, name, desc, recommended: id === 'enable_trim' ? !trim.unknown && !trim.enabled : id === 'trim_all',
+  }));
+  finishReport(paths, lines, counts, onOutput, items);
   log('Diagnóstico de discos completado con éxito.');
   if (onProgress) onProgress({ percent: 100, message: 'Diagnóstico finalizado' });
   return { ok: true, markdown: lines.join('\n') };
@@ -213,6 +208,11 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   const rawActions = String(envVars.ACTIONS || envVars.ITEMS || '').split(',').map((s) => s.trim()).filter(Boolean);
   const rawDisks = String(envVars.DISKS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
+  const unknown = rawActions.filter((a) => !SMARTDISK_ACTIONS.some((k) => k.id === a));
+  if (unknown.length > 0) {
+    throw new Error(`Tareas desconocidas: ${unknown.join(', ')}. Vuelve a escanear el módulo.`);
+  }
+
   writeLog(`Iniciando optimización de almacenamiento SSD (Modo: ${dryRun ? 'SIMULACIÓN (dryRun)' : 'REAL'})...`);
 
   const results = [];
@@ -220,13 +220,18 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   // 1. Manejo de habilitación de TRIM vía fsutil
   if (rawActions.includes('enable_trim')) {
     if (onProgress) onProgress({ percent: 30, message: 'Habilitando soporte TRIM (fsutil)...' });
-    const rTrim = await guard(
+    const { enabled: trimEnabled, unknown } = await checkTrimStatus();
+    if (unknown) {
+      if (!dryRun) reportFailure('Leer el estado de TRIM');
+      writeLog('- No se pudo leer el estado de TRIM; no se cambia.');
+    } else if (trimEnabled) writeLog('- TRIM ya estaba habilitado; no se cambia.');
+    const rTrim = unknown || trimEnabled ? null : await guard(
       'Habilitar TRIM en Windows (fsutil behavior set DisableDeleteNotify 0)',
       () => spawnCapture('fsutil', ['behavior', 'set', 'DisableDeleteNotify', '0']),
       { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: '1' },
     );
-    results.push(rTrim);
-    writeLog(rTrim.ok
+    if (rTrim) results.push(rTrim);
+    if (rTrim) writeLog(rTrim.ok
       ? '- Soporte TRIM habilitado en el sistema de archivos.'
       : `- ERROR habilitando TRIM: ${errText(rTrim)}`);
   }
@@ -244,7 +249,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
 
         const rDefrag = await guard(
           `Ejecutar TRIM en ${targetDesc} (defrag.exe ${args.join(' ')})`,
-          () => spawnCapture('defrag.exe', args),
+          () => spawnCapture('defrag.exe', args, LONG_COMMAND_MS),
           { target: targetDesc, action: 'TRIM_OPTIMIZE' },
         );
         results.push(rDefrag);
@@ -253,7 +258,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
     } else {
       const rDefrag = await guard(
         'Ejecutar TRIM y Optimización en Unidades SSD (defrag.exe /O /C)',
-        () => spawnCapture('defrag.exe', ['/O', '/C']),
+        () => spawnCapture('defrag.exe', ['/O', '/C'], LONG_COMMAND_MS),
         { target: 'All_SSD_Volumes', action: 'TRIM_OPTIMIZE' },
       );
       results.push(rDefrag);
@@ -262,12 +267,15 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   }
 
   // 3. Manejo de Micro-Benchmark de Velocidad
-  if (rawActions.includes('benchmark')) {
+  if (rawActions.includes('benchmark') && dryRun) {
+    writeLog('[SIMULACION] Medir la velocidad escribiendo y leyendo un archivo temporal de 64 MB.');
+    results.push({ action: 'DISK_BENCHMARK', ok: true, simulated: true });
+  } else if (rawActions.includes('benchmark') && !isCancelled()) {
     if (onProgress) onProgress({ percent: 80, message: 'Ejecutando micro-benchmark de velocidad...' });
     writeLog('Iniciando micro-benchmark secuencial de velocidad (64 MB)...');
     const requestedDrive = rawDisks.find((disk) => /^[A-Za-z]:?$/.test(disk));
     try {
-      const bench = await runDiskSpeedBenchmark(requestedDrive || null, 64, dryRun);
+      const bench = await runDiskSpeedBenchmark(requestedDrive || null);
       results.push({
         action: 'DISK_BENCHMARK',
         ok: true,

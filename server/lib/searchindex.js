@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, queryRegistryValue,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, queryRegistryValue, reportFailure, readRegPrevious,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -158,7 +158,13 @@ export async function runSearchIndexActionNative(envVars, onOutput, onProgress) 
       continue;
     }
 
-    const prevVal = await queryRegistryValue(s.key, s.value);
+    const check = await readRegPrevious(s.key, s.value, s.type);
+    const prevVal = check.value;
+    if (!check.ok) {
+      if (!dryRun) reportFailure(`Leer ${s.name}`);
+      writeLog(`- ${s.name}: no se pudo leer su valor actual; no se toca.`);
+      continue;
+    }
 
     if (prevVal === s.optimizedValue) {
       writeLog(`- ${s.name}: Ya está optimizado (${s.optimizedLabel}).`);

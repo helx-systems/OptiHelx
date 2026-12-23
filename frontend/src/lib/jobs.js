@@ -1,220 +1,263 @@
-// Store de operaciones SSE a nivel de modulo: vive fuera del arbol de rutas,
-// asi navegar no aborta ni "olvida" un escaneo o una accion en curso.
-// Solo cancel() (boton Cancelar) aborta.
+// Espejo de los trabajos del servidor. El dueño de cada operacion larga es el
+// servidor (server/lib/jobs.js): aca no hay temporizadores, ni estados propios,
+// ni nada que se pierda al navegar o recargar.
 import { useSyncExternalStore } from 'react';
 import { API_BASE } from '../config.js';
+import { MODULES, moduleLabel } from '../modules.js';
 
-const SCAN_TIMEOUT_MS = 330000;
-const ACTION_TIMEOUT_MS = 660000;
-const RATE_LIMIT_MSG = 'Demasiadas solicitudes: se alcanzó el límite de escaneos. Espera unos minutos y reintenta.';
+const NOTIFY_MS = 50; // un escaneo emite decenas de lineas por segundo
+const RECONNECT_MS = 1000; // se duplica en cada intento fallido, hasta MAX_RECONNECT_MS
+const MAX_RECONNECT_MS = 5000;
+const REQUEST_TIMEOUT_MS = 30000; // el servidor responde al aceptar el trabajo, no al terminarlo
+const RATE_LIMIT_MSG = 'Demasiadas solicitudes seguidas. Espera unos minutos y reintenta.';
+const LOST_MSG = 'Se perdió la conexión con OptiHelx mientras corría: no se sabe si terminó.';
 
-export const SCAN_ALL = 'scanAll';
-export const IDLE = Object.freeze({ status: 'idle', error: null, logs: [], progress: null, startedAt: null, finishedAt: null });
-
-const jobs = new Map(); // clave -> snapshot inmutable (se reemplaza en cada cambio)
-const controllers = new Map(); // clave -> AbortController del job en curso
-const inflight = new Map(); // clave -> promesa del job en curso
+let jobs = new Map(); // clave -> trabajo; cada cambio reemplaza el objeto
+let list = []; // los mismos, en un arreglo estable entre cambios
 const listeners = new Set();
-let onFinished = null;
-let scanAllCancelled = false;
-let currentScanKey = null;
+const finishListeners = new Set();
+let connected = null; // null: todavia no se sabe
+let notifyTimer = null;
 
-const emit = () => listeners.forEach((l) => l());
-const patch = (key, fields) => {
-  jobs.set(key, { ...(jobs.get(key) ?? IDLE), ...fields });
-  emit();
-};
-const appendLog = (key, entry) => patch(key, { logs: [...jobs.get(key).logs, entry] });
+export const isLive = (job) => job?.status === 'running' || job?.status === 'cancelling';
 
-export const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };
-export const getJob = (key) => jobs.get(key) ?? IDLE;
-export const setOnJobFinished = (fn) => { onFinished = fn; };
-export const clearError = (key) => {
-  if (getJob(key).status === 'error') patch(key, { status: 'idle', error: null });
-};
-export const resetForTests = () => {
-  jobs.clear(); controllers.clear(); inflight.clear(); listeners.clear();
-  onFinished = null; scanAllCancelled = false; currentScanKey = null;
-};
+function notify() {
+  list = [...jobs.values()];
+  notifyTimer ??= setTimeout(() => { notifyTimer = null; listeners.forEach((l) => l()); }, NOTIFY_MS);
+}
 
-export const useJob = (key) => useSyncExternalStore(subscribe, () => getJob(key));
-// Devuelve un booleano: snapshot estable sin crear objetos nuevos.
-export const useAnyRunning = (prefix) => useSyncExternalStore(subscribe, () => {
-  for (const [k, j] of jobs) if (k.startsWith(prefix) && j.status === 'running') return true;
-  return false;
+function put(job) {
+  const prev = jobs.get(job.key);
+  // Los eventos `job` no traen la bitacora: se conserva la que ya se tenia.
+  const known = prev?.id === job.id ? prev : null;
+  const next = { ...job, log: job.log ?? known?.log ?? [], cancelError: 'cancelError' in job ? job.cancelError : known?.cancelError };
+  // Se dio por perdido y volvio: lo que termine diciendo todavia no lo vio nadie.
+  if (known?.lost && !job.lost) forget(job);
+  jobs.set(job.key, next);
+  if (isLive(prev) && !isLive(next)) finishListeners.forEach((l) => l(next));
+}
+
+/** Aplica un evento del servidor. */
+export function receive(event, data) {
+  if (event === 'snapshot') {
+    connected = true;
+    const present = new Set(data.jobs.map((j) => j.key));
+    // Lo que el servidor ya no conoce (se reinicio) no puede seguir "corriendo".
+    for (const j of jobs.values()) if (isLive(j) && j.id && !present.has(j.key)) put({ ...j, status: 'error', error: LOST_MSG, finishedAt: Date.now() });
+    data.jobs.forEach(put);
+  } else if (event === 'job') {
+    put(data);
+  } else if (event === 'log') {
+    const job = [...jobs.values()].find((j) => j.id === data.id);
+    if (job) jobs.set(job.key, { ...job, log: [...job.log, data.line].slice(-300) });
+  }
+  notify();
+}
+
+/** El stream se corto: el servidor murio o se reinicia. */
+export function disconnected() {
+  connected = false;
+  for (const j of jobs.values()) if (isLive(j)) put({ ...j, status: 'error', error: LOST_MSG, finishedAt: Date.now(), lost: true });
+  notify();
+}
+
+/** Abre el stream y lo mantiene. Devuelve la funcion que lo cierra. */
+export function connectJobs() {
+  let timer = null;
+  let source = null;
+  let wait = RECONNECT_MS;
+  const open = () => {
+    source = new EventSource(`${API_BASE}/jobs/events`);
+    source.addEventListener('snapshot', () => { wait = RECONNECT_MS; });
+    for (const name of ['snapshot', 'job', 'log']) {
+      source.addEventListener(name, (e) => receive(name, JSON.parse(e.data)));
+    }
+    source.onerror = () => {
+      source.close();
+      disconnected();
+      timer = setTimeout(open, wait);
+      wait = Math.min(wait * 2, MAX_RECONNECT_MS);
+    };
+  };
+  open();
+  return () => { clearTimeout(timer); source.close(); };
+}
+
+async function request(path, options) {
+  const res = await fetch(`${API_BASE}${path}`, { headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...options });
+  return { res, body: await res.json().catch(() => null) };
+}
+
+/**
+ * Pide un trabajo. No lanza: si no se pudo iniciar, el motivo queda como error en
+ * la misma clave, que es donde la pantalla ya lo esta mirando.
+ */
+export async function start(key, path, body = {}, { method = 'POST', meta = {} } = {}) {
+  if (isLive(jobs.get(key))) return;
+  const local = {
+    id: null, key, meta, modules: [], dryRun: body.dryRun === true, startedAt: Date.now(), finishedAt: null,
+    progress: null, error: null, result: null, changes: 0, log: [],
+  };
+  // Desde ya, para que un doble clic no llegue a pedirlo dos veces.
+  put({ ...local, status: 'running' });
+  notify();
+
+  let failure;
+  try {
+    const { res, body: data } = await request(path, { method, body: JSON.stringify(body) });
+    if (res.status === 202 || (res.status === 409 && data?.job?.key === key)) {
+      // Los eventos pueden haber llegado antes que esta respuesta: no retroceder.
+      if (!jobs.get(key).id) put({ ...data.job, log: [] });
+      notify();
+      return;
+    }
+    if (res.status === 409 && data?.job) failure = `Espera a que termine: ${describeJob(data.job).title}.`;
+    else if (res.status === 429) failure = RATE_LIMIT_MSG;
+    else failure = data?.error || `El servidor respondió ${res.status}`;
+  } catch (err) {
+    failure = `No se pudo contactar a OptiHelx: ${err.message}`;
+  }
+  // Si el stream ya mostro el trabajo, se inicio aunque la respuesta se perdiera.
+  const now = jobs.get(key);
+  if (now.id && (isLive(now) || now.startedAt >= local.startedAt)) return;
+  put({ ...local, status: 'error', error: failure, finishedAt: Date.now() });
+  notify();
+}
+
+export const startScan = (module, body) => start(`scan:${module}`, `/scan/${module}`, body);
+
+export async function cancel(job) {
+  if (!job?.id) return;
+  const say = (cancelError) => {
+    const now = jobs.get(job.key);
+    if (now?.id !== job.id || !isLive(now)) return;
+    put({ ...now, cancelError });
+    notify();
+  };
+  say(null);
+  try {
+    const { res, body } = await request(`/jobs/${job.id}/cancel`, { method: 'POST' });
+    if (!res.ok) throw new Error(body?.error || `El servidor respondió ${res.status}`);
+  } catch (err) {
+    // Si ya esta cancelando, el pedido llego aunque se perdiera la respuesta.
+    if (jobs.get(job.key)?.status === 'running') say(`No se pudo cancelar: ${err.message}`);
+  }
+}
+
+// ── Lectura ────────────────────────────────────────────────
+
+/** Llama a `fn(trabajo)` cuando uno pasa de vivo a terminado. */
+export const onJobFinished = (fn) => { finishListeners.add(fn); return () => finishListeners.delete(fn); };
+
+const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };
+export const getJobs = () => list;
+export const useJobs = () => useSyncExternalStore(subscribe, getJobs);
+/** Re-renderiza solo cuando cambia lo que devuelve `pick` (un primitivo o un trabajo). */
+export const usePick = (pick) => useSyncExternalStore(subscribe, () => pick(list));
+export const useJob = (key) => useSyncExternalStore(subscribe, () => jobs.get(key) ?? null);
+export const useConnected = () => useSyncExternalStore(subscribe, () => connected);
+
+/** La misma regla del servidor: chocan por clave, por modulo o si ambos cambian Windows. */
+export function findBlocker(all, { key, modules = [], mutates = false }) {
+  return all.find((j) => isLive(j) && (
+    j.key === key || (mutates && j.mutates) || j.modules.some((m) => modules.includes(m))
+  )) ?? null;
+}
+
+/** Lo que impide lanzar `spec` ahora, o null. */
+export const useBlocker = (spec) => usePick((all) => findBlocker(all, spec));
+
+/** El mas reciente entre los que cumplen `match(clave)`. */
+export const latest = (all, match) => all.filter((j) => match(j.key))
+  .reduce((a, b) => (!a || b.startedAt > a.startedAt ? b : a), null);
+
+// Avisos ya vistos: por pestaña, para que recargar no vuelva a mostrar los cerrados.
+const ACK_KEY = 'jobAcks';
+let acks = new Set(JSON.parse(globalThis.sessionStorage?.getItem(ACK_KEY) ?? '[]'));
+const ackId = (job) => job.id ?? `${job.key}@${job.startedAt}`;
+const closedId = (job) => `cerrado:${ackId(job)}`;
+export const isAcked = (job) => acks.has(ackId(job));
+export const ack = (...finished) => mark(...finished.map(ackId));
+/** Cierra el aviso tambien en su propia pantalla. */
+export const close = (job) => mark(ackId(job), closedId(job));
+export const useClosed = (job) => useSyncExternalStore(subscribe, () => !!job && acks.has(closedId(job)));
+
+function mark(...ids) {
+  if (ids.every((id) => acks.has(id))) return;
+  saveAcks([...acks, ...ids]);
+  notify();
+}
+const forget = (job) => { if (acks.has(ackId(job))) saveAcks([...acks].filter((id) => id !== ackId(job) && id !== closedId(job))); };
+function saveAcks(ids) {
+  acks = new Set(ids.slice(-200));
+  globalThis.sessionStorage?.setItem(ACK_KEY, JSON.stringify([...acks]));
+}
+
+// Trabajos que estan a la vista. La barra muestra los demas, asi una pantalla que todavia
+// carga, que fallo o que se desplazo no esconde lo que corre.
+let shown = [];
+export function onScreen(key) {
+  const set = (next) => { shown = next; listeners.forEach((l) => l()); };
+  set([...shown, key]);
+  return () => { const i = shown.indexOf(key); set(shown.filter((_, k) => k !== i)); };
+}
+let shownSet = { of: shown, set: new Set() };
+export const useOnScreen = () => useSyncExternalStore(subscribe, () => {
+  if (shownSet.of !== shown) shownSet = { of: shown, set: new Set(shown) };
+  return shownSet.set;
 });
 
-async function httpErrorMessage(res) {
-  if (res.status === 429) return RATE_LIMIT_MSG;
-  const body = await res.json().catch(() => null);
-  return body?.error || `El servidor respondió ${res.status}`;
-}
+// ── Como se nombra y se cuenta ─────────────────────────────
 
-// Lee el stream SSE y devuelve el evento done (o null) y el ultimo texto de error.
-// Un stream que termina sin done es un error: nunca cuenta como exito.
-async function consumeStream(key, res) {
-  const reader = res.body?.getReader();
-  if (!reader) throw new Error('No se pudo inicializar la lectura del stream SSE');
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-  let event = 'message';
-  let data = [];
-  let done = null;
-  let errorText = null;
-
-  const handle = (name, payload) => {
-    if (name === 'progress') {
-      // Un progress mal formado es telemetria perdida, no un fallo de la operacion:
-      // se ignora esa linea. El resultado lo decide `done`.
-      try {
-        patch(key, { progress: JSON.parse(payload) });
-      } catch (err) {
-        if (!(err instanceof SyntaxError)) throw err;
-      }
-    } else if (name === 'output') {
-      appendLog(key, { type: 'output', text: payload });
-    } else if (name === 'error') {
-      errorText = payload;
-    } else if (name === 'done') {
-      done = JSON.parse(payload);
-    }
-  };
-  const flush = () => {
-    if (data.length > 0) handle(event, data.join('\n'));
-    event = 'message';
-    data = [];
-  };
-  const line = (raw) => {
-    const t = raw.trim();
-    if (!t) flush();
-    else if (t.startsWith('event:')) event = t.slice(6).trim();
-    else if (t.startsWith('data:')) data.push(t.slice(5).trim());
-  };
-
-  while (true) {
-    const { done: eof, value } = await reader.read();
-    if (eof) {
-      if (buffer) line(buffer);
-      flush();
-      break;
-    }
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-    lines.forEach(line);
+/** Titulo del trabajo y pantalla donde se ve completo. */
+export function describeJob({ key, meta = {}, dryRun }) {
+  const kind = key.split(':')[0];
+  const target = key.slice(kind.length + 1);
+  const label = moduleLabel(target);
+  switch (kind) {
+    case 'scan': return { title: `Escaneo de ${label}`, to: `/report/${target}` };
+    case 'action': return { title: `${dryRun ? 'Simulación' : 'Cambios'} en ${label}`, to: `/report/${target}` };
+    case 'undo': return { title: `Deshacer en ${label}`, to: '/historial' };
+    case 'profile': return { title: `${dryRun ? 'Simulación: ' : ''}${meta.name ?? 'Perfil'}`, to: '/' };
+    case 'optimize': return { title: dryRun ? 'Simulación de Optimizar Todo' : 'Optimizar Todo', to: '/' };
+    case 'scan-all': return { title: 'Escaneo general', to: '/' };
+    case 'restore': return { title: 'Punto de restauración', to: '/restauracion' };
+    case 'large-files': return { title: 'Búsqueda de archivos grandes', to: '/archivos-grandes' };
+    case 'schedule': return { title: 'Cambio en el Programador', to: '/scheduler' };
+    case 'app-update': return { title: `Actualización a ${meta.version}`, to: '/' };
+    default: return { title: key, to: '/' };
   }
-  return { done, errorText };
 }
 
-function runJob(key, endpoint, body, { notify = true } = {}) {
-  if (inflight.has(key)) return inflight.get(key);
-
-  const ctrl = new AbortController();
-  controllers.set(key, ctrl);
-  let reason = null;
-  const timeoutMs = endpoint.startsWith('/action/') ? ACTION_TIMEOUT_MS : SCAN_TIMEOUT_MS;
-  const timer = setTimeout(() => { reason = 'timeout'; ctrl.abort(); }, timeoutMs);
-  ctrl.signal.addEventListener('abort', () => { reason ??= 'cancel'; });
-
-  patch(key, {
-    status: 'running', error: null, progress: null, startedAt: Date.now(), finishedAt: null,
-    logs: [{ type: 'system', text: `[SISTEMA] Iniciando ejecucion de ${endpoint.startsWith('/scan/') ? 'escaneo' : 'acciones'}...` }],
-  });
-
-  const promise = (async () => {
-    let failure = null;
-    try {
-      const res = await fetch(`${API_BASE}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body ?? {}),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) throw new Error(await httpErrorMessage(res));
-      const { done, errorText } = await consumeStream(key, res);
-      if (!done) {
-        failure = errorText || 'El servidor cerró la conexión sin terminar la operación.';
-      } else if (done.exitCode !== 0) {
-        const code = done.exitCode ?? 'desconocido';
-        failure = errorText || `Proceso terminado con código de salida: ${code}.`;
-        if (done.timedOut) failure += ' (excedió el tiempo límite)';
-      } else {
-        appendLog(key, { type: 'system', text: '\n[SISTEMA] Proceso completado exitosamente.' });
-      }
-    } catch (err) {
-      if (reason === 'cancel') {
-        appendLog(key, { type: 'system', text: '\n[SISTEMA] Operación cancelada por el operador.' });
-      } else if (reason === 'timeout') {
-        failure = 'Tiempo de espera agotado: la operación excedió el límite.';
-      } else {
-        failure = err.message;
-      }
-    } finally {
-      clearTimeout(timer);
-      controllers.delete(key);
-      inflight.delete(key);
-    }
-
-    if (failure) appendLog(key, { type: 'error', text: `[ERROR] ${failure}` });
-    patch(key, {
-      status: failure ? 'error' : reason === 'cancel' ? 'idle' : 'done',
-      error: failure, progress: null, finishedAt: Date.now(),
-    });
-    if (notify) onFinished?.(key);
-    return getJob(key);
-  })();
-
-  inflight.set(key, promise);
-  return promise;
-}
-
-export const startScan = (module, body = {}) => runJob(`scan:${module}`, `/scan/${module}`, body);
-
-// Un escaneo lanzado desde ReportViewer comparte clave con el del dashboard;
-// las acciones van en `run:<module>`.
-export const startRun = (module, endpoint, body) => {
-  const kind = endpoint.startsWith('/scan/') ? 'scan' : 'run';
-  return runJob(`${kind}:${module}`, endpoint, body);
-};
-
-export function cancel(key) {
-  if (key === SCAN_ALL) {
-    scanAllCancelled = true;
-    if (currentScanKey) controllers.get(currentScanKey)?.abort();
-    return;
+/** Que paso, en una frase. Nunca afirma un exito que el servidor no confirmo. */
+export function outcome(job) {
+  if (isLive(job)) {
+    if (job.status === 'cancelling') return 'Cancelando: se espera a que Windows termine el paso actual, normalmente menos de un minuto.';
+    const { current, total, module, message } = job.progress ?? {};
+    return [total && `Paso ${current} de ${total}`, MODULES[module]?.label ?? message].filter(Boolean).join(' · ') || 'En curso';
   }
-  controllers.get(key)?.abort();
+  const applied = job.changes === 1 ? '1 cambio aplicado, se ve en Historial'
+    : job.changes > 1 ? `${job.changes} cambios aplicados, se ven en Historial` : null;
+  if (job.status === 'cancelled') {
+    // winget delega en instaladores que pueden no morir con el.
+    const installer = job.mutates && /^action:(updates|apps)$/.test(job.key) && 'Si ya había un instalador abierto, puede terminar por su cuenta.';
+    const what = applied ? `Cancelado a mitad: ${applied}.`
+      : job.mutates ? 'Cancelado. No quedó ningún cambio registrado.' : 'Cancelado. No se cambió nada.';
+    return [what, job.error, installer].filter(Boolean).join(' ');
+  }
+  if (job.status === 'error') return applied ? `${job.error} Antes del fallo: ${applied}.` : job.error;
+  if (job.key === 'app-update') return 'Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.';
+  if (job.dryRun) return 'Simulación completada: no se cambió nada.';
+  if (applied) return `Completado: ${applied}.`;
+  return job.mutates && /^(action|profile|optimize)/.test(job.key) ? 'Completado. No se anotó ningún cambio en Historial.' : 'Completado.';
 }
 
-export function scanAll(modules) {
-  if (inflight.has(SCAN_ALL)) return inflight.get(SCAN_ALL);
-  if (modules.length === 0) return Promise.resolve(getJob(SCAN_ALL));
-  scanAllCancelled = false;
-  patch(SCAN_ALL, {
-    status: 'running', error: null, startedAt: Date.now(), finishedAt: null,
-    current: 0, total: modules.length, module: null, errors: {},
-  });
-
-  const promise = (async () => {
-    const errors = {};
-    for (let i = 0; i < modules.length && !scanAllCancelled; i++) {
-      const m = modules[i];
-      currentScanKey = `scan:${m}`;
-      patch(SCAN_ALL, { current: i + 1, module: m });
-      const result = await runJob(currentScanKey, `/scan/${m}`, {}, { notify: false });
-      if (result.status === 'error') errors[m] = result.error;
-    }
-    currentScanKey = null;
-    const failed = Object.keys(errors);
-    const error = failed.length ? `${failed.length} de ${modules.length} módulos fallaron: ${failed.join(', ')}` : null;
-    inflight.delete(SCAN_ALL);
-    patch(SCAN_ALL, {
-      status: scanAllCancelled ? 'idle' : error ? 'error' : 'done',
-      error, errors, finishedAt: Date.now(),
-    });
-    onFinished?.(SCAN_ALL);
-    return getJob(SCAN_ALL);
-  })();
-  inflight.set(SCAN_ALL, promise);
-  return promise;
+export function resetForTests() {
+  jobs = new Map();
+  list = [];
+  connected = null;
+  acks = new Set();
+  shown = [];
+  listeners.clear();
+  finishListeners.clear();
 }

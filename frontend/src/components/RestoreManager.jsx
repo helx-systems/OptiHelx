@@ -1,22 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
 import { API_BASE } from '../config';
+import JobStatus, { BlockedBy } from './JobStatus';
+import { isLive, onJobFinished, start, useBlocker, useJob } from '../lib/jobs';
 
 export default function RestoreManager() {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
   const [description, setDescription] = useState('OptiHelx - Punto de Seguridad');
-  const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
+  const job = useJob('restore');
+  const creating = isLive(job);
+  const blocker = useBlocker({ key: 'restore', mutates: true });
 
   const fetchPoints = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       const res = await fetch(`${API_BASE}/restore/points`);
-      if (!res.ok) throw new Error('No se pudo consultar los puntos de restauración');
-      const data = await res.json();
-      setPoints(data.points || []);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'No se pudieron consultar los puntos de restauración');
+      setPoints(data.points);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -26,37 +29,12 @@ export default function RestoreManager() {
 
   useEffect(() => {
     fetchPoints();
+    return onJobFinished((j) => { if (j.key === 'restore') fetchPoints(); });
   }, [fetchPoints]);
 
-  const handleCreate = async (e) => {
+  const handleCreate = (e) => {
     e.preventDefault();
-    if (!description.trim()) return;
-
-    setCreating(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const res = await fetch(`${API_BASE}/restore/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description: description.trim() }),
-      });
-      if (!res.ok) {
-        throw new Error('No se pudo crear el punto de restauración');
-      }
-      const data = await res.json();
-      if (!data.ok) {
-        throw new Error(data.error || 'No se pudo crear el punto de restauración');
-      }
-
-      setMessage(`Punto de restauración creado con éxito: "${data.description}"`);
-      await fetchPoints();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setCreating(false);
-    }
+    start('restore', '/restore/create', { description: description.trim() });
   };
 
   return (
@@ -98,6 +76,7 @@ export default function RestoreManager() {
           <input
             type="text"
             className="input-field"
+            aria-label="Descripción del punto de restauración"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Descripción (ej. OptiHelx Pre-Clean)"
@@ -115,7 +94,7 @@ export default function RestoreManager() {
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={creating || !description.trim()}
+            disabled={!!blocker || !description.trim()}
             style={{ minWidth: 160 }}
           >
             {creating ? 'Creando punto…' : 'Crear Punto de Seguridad'}
@@ -126,21 +105,8 @@ export default function RestoreManager() {
           Nota: Requiere que el servidor esté ejecutándose con privilegios de Administrador en Windows.
         </div>
 
-        {message && (
-          <div
-            style={{
-              marginTop: 'var(--space-3)',
-              padding: 'var(--space-3)',
-              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid var(--color-success)',
-              borderRadius: 'var(--radius-sm)',
-              color: 'var(--color-success)',
-              fontSize: 'var(--text-sm)',
-            }}
-          >
-            {message}
-          </div>
-        )}
+        {!creating && <BlockedBy job={blocker} />}
+        {job && <JobStatus job={job} />}
 
         {error && (
           <div
@@ -162,7 +128,7 @@ export default function RestoreManager() {
       {/* Lista de Puntos de Restauración Existentes */}
       <section aria-labelledby="points-list-title">
         <h2 id="points-list-title" style={{ fontSize: 'var(--text-lg)', marginBottom: 'var(--space-3)', fontWeight: 600 }}>
-          Puntos Existentes ({points.length})
+          Puntos Existentes{error || loading ? '' : ` (${points.length})`}
         </h2>
 
         {loading ? (
@@ -171,7 +137,7 @@ export default function RestoreManager() {
               <div key={i} className="skeleton" style={{ height: 44, marginBottom: 'var(--space-3)' }} />
             ))}
           </div>
-        ) : points.length === 0 ? (
+        ) : points.length === 0 ? error ? null : (
           <div className="empty-wrapper glass-panel">
             <h2>No se encontraron puntos de restauración</h2>
             <p style={{ margin: 0 }}>

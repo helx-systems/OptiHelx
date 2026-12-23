@@ -1,7 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
-import { profileFailure } from '../lib/profiles.js';
+import JobStatus, { BlockedBy } from './JobStatus';
+import { MODULES } from '../modules';
+import { isLive, start, useBlocker, useJob } from '../lib/jobs';
 
 const PROFILE_ACCENTS = {
   gaming: {
@@ -26,15 +28,11 @@ const PROFILE_ACCENTS = {
   },
 };
 
-export default function ProfilesSelector({ onProfileApplied }) {
+export default function ProfilesSelector() {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [applyingId, setApplyingId] = useState(null);
-  const [applyProgress, setApplyProgress] = useState(null);
   const [dryRun, setDryRun] = useState(false);
-  const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
-  const abortCtrlRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -55,139 +53,13 @@ export default function ProfilesSelector({ onProfileApplied }) {
     return () => { active = false; };
   }, []);
 
-  const handleCancel = useCallback(() => {
-    if (abortCtrlRef.current) {
-      abortCtrlRef.current.abort();
-      abortCtrlRef.current = null;
-    }
-    setApplyingId(null);
-    setApplyProgress(null);
-    setError('Aplicación de perfil cancelada por el usuario');
-  }, []);
+  const job = useJob('profile');
+  const applyingId = isLive(job) ? job.meta.profileId : null;
+  // Que modulos toca cada perfil lo sabe el servidor; aca alcanza con no ofrecer
+  // dos perfiles a la vez, ni uno real mientras otra cosa cambia Windows.
+  const blocker = useBlocker({ key: 'profile', mutates: !dryRun });
 
-  const handleApply = async (profileId) => {
-    if (applyingId) return;
-
-    try {
-      setApplyingId(profileId);
-      setResult(null);
-      setError(null);
-      setApplyProgress({ current: 0, total: 4, module: 'Iniciando...', percentage: 0, log: '' });
-
-      const ctrl = new AbortController();
-      abortCtrlRef.current = ctrl;
-
-      const timeoutId = setTimeout(() => {
-        ctrl.abort();
-      }, 45000);
-
-      const res = await fetch(`${API_BASE}/profiles/${profileId}/apply`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'text/event-stream, application/json',
-        },
-        body: JSON.stringify({ dryRun }),
-        signal: ctrl.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || `Error HTTP ${res.status}`);
-      }
-
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('text/event-stream')) {
-        const reader = res.body?.getReader();
-        if (!reader) throw new Error('No se pudo inicializar la lectura del stream');
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let currentEvent = 'message';
-        let currentData = [];
-
-        const dispatchEvent = (ev, dataStr) => {
-          if (ev === 'progress') {
-            try {
-              const p = JSON.parse(dataStr);
-              setApplyProgress(prev => ({
-                ...prev,
-                current: p.current,
-                total: p.total,
-                module: p.module,
-                percentage: p.percentage,
-              }));
-            } catch { /* parse error ignore */ }
-          } else if (ev === 'output') {
-            setApplyProgress(prev => ({
-              ...prev,
-              log: dataStr.replace(/^\[PERFIL\]\s*/, ''),
-            }));
-          } else if (ev === 'error') {
-            setError(dataStr);
-          } else if (ev === 'done') {
-            try {
-              const d = JSON.parse(dataStr);
-              if (d.exitCode === 0) {
-                setResult({ ok: true, dryRun, profileId });
-              } else {
-                setError((prev) => prev || 'El proceso finalizó con advertencias.');
-              }
-            } catch {
-              // Sin un done legible no hay prueba de exito: nunca se marca ok.
-              setError('No se pudo confirmar el resultado: la respuesta del servidor llegó ilegible.');
-            }
-          }
-        };
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) {
-              if (currentData.length > 0) {
-                dispatchEvent(currentEvent, currentData.join('\n'));
-                currentData = [];
-                currentEvent = 'message';
-              }
-              continue;
-            }
-            if (trimmed.startsWith('event: ')) {
-              currentEvent = trimmed.slice(7).trim();
-            } else if (trimmed.startsWith('data: ')) {
-              currentData.push(trimmed.slice(6));
-            }
-          }
-        }
-        if (currentData.length > 0) {
-          dispatchEvent(currentEvent, currentData.join('\n'));
-        }
-      } else {
-        const json = await res.json();
-        const failure = profileFailure(json);
-        if (failure) setError(failure);
-        else setResult(json);
-      }
-
-      if (onProfileApplied) onProfileApplied();
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        setError('La operación tardó demasiado o fue cancelada.');
-      } else {
-        setError(err.message);
-      }
-    } finally {
-      setApplyingId(null);
-      setApplyProgress(null);
-      abortCtrlRef.current = null;
-    }
-  };
+  const handleApply = (p) => start('profile', `/profiles/${p.id}/apply`, { dryRun }, { meta: { profileId: p.id, name: p.name } });
 
   if (loading) {
     return (
@@ -262,56 +134,16 @@ export default function ProfilesSelector({ onProfileApplied }) {
         </div>
       </div>
 
-      {applyingId && applyProgress && (
-        <div
-          style={{
-            padding: 'var(--space-3) var(--space-4)',
-            marginBottom: 'var(--space-4)',
-            background: 'var(--color-paper-3)',
-            borderRadius: 'var(--radius)',
-            border: '1px solid var(--color-rule)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 'var(--space-4)',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0, flex: 1 }}>
-            <span
-              style={{
-                width: 14,
-                height: 14,
-                border: '2px solid var(--color-accent)',
-                borderRightColor: 'transparent',
-                borderRadius: '50%',
-                display: 'inline-block',
-                animation: 'spin 0.8s linear infinite',
-                flexShrink: 0,
-              }}
-            />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink)' }}>
-                Aplicando {profiles.find((p) => p.id === applyingId)?.name || 'perfil'}
-                {applyProgress.total > 0 ? ` — Paso ${applyProgress.current} de ${applyProgress.total}` : ''}
-              </div>
-              {applyProgress.log && (
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {applyProgress.log}
-                </div>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm btn-secondary"
-            onClick={handleCancel}
-            style={{ fontSize: 'var(--text-xs)' }}
-          >
-            Cancelar
-          </button>
-        </div>
+      {job && (
+        <JobStatus job={job}>
+          {job.result?.results.some((r) => !r.ok) && (
+            <ul className="job-results">
+              {job.result.results.filter((r) => !r.ok).map((r) => <li key={r.module}><strong>{MODULES[r.module]?.label ?? r.module}</strong>: {r.error}</li>)}
+            </ul>
+          )}
+        </JobStatus>
       )}
+      {!applyingId && <BlockedBy job={blocker} />}
 
       <div
         style={{
@@ -377,57 +209,17 @@ export default function ProfilesSelector({ onProfileApplied }) {
 
               <button
                 type="button"
-                onClick={() => handleApply(p.id)}
-                disabled={applyingId !== null}
+                onClick={() => handleApply(p)}
+                disabled={!!blocker}
                 className={`btn ${dryRun ? 'btn-secondary' : 'btn-primary'}`}
                 style={{ width: '100%', fontSize: 'var(--text-xs)', padding: 'var(--space-2)' }}
               >
-                {isApplying
-                  ? `Aplicando (${applyProgress?.current || 1}/${p.stepCount})...`
-                  : dryRun
-                    ? 'Simular Perfil'
-                    : 'Activar Perfil'}
+                {isApplying ? 'Aplicando…' : dryRun ? 'Simular Perfil' : 'Activar Perfil'}
               </button>
             </div>
           );
         })}
       </div>
-
-      {result && (
-        <div
-          style={{
-            marginTop: 'var(--space-4)',
-            padding: 'var(--space-3)',
-            borderRadius: 'var(--radius)',
-            background: 'var(--color-paper-3)',
-            border: '1px solid var(--color-rule)',
-            fontSize: 'var(--text-xs)',
-          }}
-        >
-          <div style={{ fontWeight: 600, color: 'var(--color-success)', marginBottom: 'var(--space-1)' }}>
-            {result.dryRun ? 'Simulación de perfil completada exitosamente' : 'Perfil aplicado exitosamente'}
-          </div>
-          <div style={{ color: 'var(--color-ink-3)' }}>
-            Ajustes aplicados al sistema en modo {result.dryRun ? 'simulación' : 'activo'}.
-          </div>
-        </div>
-      )}
-
-      {error && (
-        <div
-          style={{
-            marginTop: 'var(--space-4)',
-            padding: 'var(--space-3)',
-            borderRadius: 'var(--radius)',
-            background: 'oklch(from var(--color-danger) l c h / 0.1)',
-            border: '1px solid var(--color-danger)',
-            fontSize: 'var(--text-xs)',
-            color: 'var(--color-danger)',
-          }}
-        >
-          {error}
-        </div>
-      )}
     </div>
   );
 }

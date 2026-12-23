@@ -77,6 +77,27 @@ Add-Type -TypeDefinition $src -Language CSharp
 Write-Output ("NTSTATUS:" + [D1MemoryPurge]::PurgeStandbyListDiag())
 `;
 
+// EmptyWorkingSet no es un metodo de System.Diagnostics.Process: hay que llamar a psapi.
+// Los procesos de otros usuarios no se dejan abrir sin administrador; por eso se cuentan.
+const EMPTY_WORKING_SETS_SCRIPT = `
+$src = @"
+using System;
+using System.Runtime.InteropServices;
+public class D1WorkingSet {
+    [DllImport("psapi.dll", SetLastError = true)]
+    public static extern bool EmptyWorkingSet(IntPtr hProcess);
+}
+"@
+Add-Type -TypeDefinition $src -Language CSharp
+$done = 0
+$total = 0
+foreach ($p in Get-Process) {
+  $total++
+  try { if ([D1WorkingSet]::EmptyWorkingSet($p.Handle)) { $done++ } } catch {}
+}
+Write-Output "TRIMMED:$done/$total"
+`;
+
 const CRITICAL_PROCESSES = [
   'System Idle Process', 'System', 'svchost.exe', 'services.exe',
   'wininit.exe', 'lsass.exe', 'csrss.exe', 'winlogon.exe', 'smss.exe',
@@ -195,6 +216,20 @@ async function getProtectedPids() {
   return protected_;
 }
 
+/** Filas de `tasklist /V /FO CSV /NH`. La memoria usa el separador de miles del equipo. */
+function parseTasklist(stdout) {
+  const processes = [];
+  for (const line of stdout.trim().split(/\r?\n/)) {
+    const cols = parseCsvLine(line);
+    if (cols.length < 9) continue;
+    const memMB = Math.round((parseInt(cols[4].replace(/\D/g, ''), 10) || 0) / 1024);
+    const windowTitle = cols[8].trim();
+    const hasWindow = windowTitle !== '' && windowTitle.toUpperCase() !== 'N/A';
+    if (memMB > 0) processes.push({ name: cols[0], pid: parseInt(cols[1], 10), memMB, hasWindow });
+  }
+  return processes;
+}
+
 /**
  * Clasifica un proceso: 'critical' (sistema, nunca tocar), 'risky' (estado de
  * usuario, requiere seleccion manual), 'safe_known' (identificado, seguro de
@@ -248,21 +283,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   // señal generica de "tiene ventana visible" - no depende del nombre de la app) ──
   onOutput('Listando procesos...');
   const procResult = await spawnCapture('tasklist', ['/V', '/FO', 'CSV', '/NH']);
-  const processes = [];
-  if (procResult.code === 0) {
-    for (const line of procResult.stdout.trim().split(/\r?\n/)) {
-      const cols = parseCsvLine(line);
-      if (cols.length < 9) continue;
-      const name = cols[0];
-      const pid = parseInt(cols[1], 10);
-      const memStr = (cols[4] || '0 K').replace(/,/g, '').trim();
-      const memKB = parseInt(memStr, 10) || 0;
-      const memMB = Math.round(memKB / 1024);
-      const windowTitle = (cols[8] || '').trim();
-      const hasWindow = windowTitle !== '' && windowTitle.toUpperCase() !== 'N/A';
-      if (memMB > 0) processes.push({ name, pid, memMB, hasWindow });
-    }
-  }
+  const processes = procResult.code === 0 ? parseTasklist(procResult.stdout) : [];
 
   processes.sort((a, b) => b.memMB - a.memMB);
   const protectedPids = await getProtectedPids();
@@ -401,25 +422,11 @@ export async function runRamActionNative(envVars, onOutput) {
   const riskyPids = parsePidSelection(envVars.RISKY_PROCESSES);
   const hasPids = knownPids.length > 0 || unknownPids.length > 0 || riskyPids.length > 0;
 
-  const allProcesses = [];
+  let allProcesses = [];
   if (hasPids) {
     // Re-escanear procesos actuales solo si hay PIDs a terminar
     const procResult = await spawnCapture('tasklist', ['/V', '/FO', 'CSV', '/NH']);
-    if (procResult.code === 0) {
-      for (const line of procResult.stdout.trim().split(/\r?\n/)) {
-        const cols = parseCsvLine(line);
-        if (cols.length < 9) continue;
-        const memStr = (cols[4] || '0 K').replace(/,/g, '').trim();
-        const memKB = parseInt(memStr, 10) || 0;
-        const memMB = Math.round(memKB / 1024);
-        if (memMB > 0) {
-          const pid = parseInt(cols[1], 10);
-          const windowTitle = (cols[8] || '').trim();
-          const hasWindow = windowTitle !== '' && windowTitle.toUpperCase() !== 'N/A';
-          allProcesses.push({ name: cols[0], pid, memMB, hasWindow });
-        }
-      }
-    }
+    if (procResult.code === 0) allProcesses = parseTasklist(procResult.stdout);
 
     const protectedPids = await getProtectedPids();
     for (const p of allProcesses) {
@@ -448,6 +455,7 @@ export async function runRamActionNative(envVars, onOutput) {
       return;
     }
     if (!allowedTiers.includes(p.tier)) {
+      if (!dryRun) reportFailure(`${p.name}: ya no es seguro cerrarlo`);
       writeLog(`OMITIDO (clasificacion cambio a '${p.tier}', ya no es seguro liberarlo automaticamente): ${p.name} (PID: ${pid})`);
       return;
     }
@@ -496,16 +504,19 @@ export async function runRamActionNative(envVars, onOutput) {
   // verdad — justo lo que la simulacion promete no hacer.
   writeLog('Liberando working sets...');
   const standbyResult = await guard(
-    'Vaciar el working set de todos los procesos (EmptyWorkingSet)',
-    () => spawnCapture('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command',
-      'Get-Process | ForEach-Object { try { $_.EmptyWorkingSet() } catch {} }',
-    ]),
+    'Vaciar el working set de los procesos (EmptyWorkingSet)',
+    async () => {
+      const r = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', EMPTY_WORKING_SETS_SCRIPT]);
+      const [, done = 0, total = 0] = r.stdout.match(/TRIMMED:(\d+)\/(\d+)/) ?? [];
+      return { ...r, done: Number(done), total: Number(total), ok: r.code === 0 && Number(done) > 0 };
+    },
     // Sin previousValue: el estado de memoria previo no se puede restaurar.
     { target: 'working sets del sistema' },
   );
   if (!standbyResult.simulated) {
-    writeLog(standbyResult.ok ? 'Working sets liberados.' : 'Error al liberar working sets.');
+    writeLog(standbyResult.ok
+      ? `Working sets liberados en ${standbyResult.done} de ${standbyResult.total} procesos.`
+      : `Error al liberar working sets: no funcionó en ningún proceso. ${errText({ stderr: standbyResult.stderr })}`);
   }
 
   // Vaciado real de la standby list (requiere administrador). Esto SI baja

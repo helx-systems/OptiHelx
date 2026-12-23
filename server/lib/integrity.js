@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, WINDIR,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, LONG_COMMAND_MS,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -47,7 +47,10 @@ export function integrityHealth(dism, sfc) {
 
 export const integrityIO = { run: spawnCapture };
 
-export async function runIntegrityScanNative(onOutput) {
+const SFC_SCAN_MS = 15 * 60000;
+
+/** `skipSfc`: "Escanear Todo" no espera los varios minutos que tarda SFC. */
+export async function runIntegrityScanNative(onOutput, _onProgress, { skipSfc = false } = {}) {
   const paths = prepareReport('integrity');
   const { today, reportPath } = paths;
 
@@ -56,9 +59,11 @@ export async function runIntegrityScanNative(onOutput) {
   const dismStatus = parseDismHealth(dismCheck.stdout);
   onOutput(`- Estado del Almacén de Componentes (DISM): ${dismStatus}`);
 
-  onOutput('Verificando archivos de sistema protegidos (SFC /verifyonly)...');
-  const sfcCheck = await integrityIO.run('sfc', ['/verifyonly'], 45000);
-  const sfcStatus = parseSfcVerify(sfcCheck.stdout);
+  let sfcStatus = 'OMITIDO';
+  if (!skipSfc) {
+    onOutput('Verificando archivos de sistema protegidos (SFC /verifyonly, puede tardar hasta 15 minutos)...');
+    sfcStatus = parseSfcVerify((await integrityIO.run('sfc', ['/verifyonly'], SFC_SCAN_MS)).stdout);
+  }
   onOutput(`- Estado de Archivos de Sistema (SFC): ${sfcStatus}`);
 
   const lines = [
@@ -82,6 +87,8 @@ export async function runIntegrityScanNative(onOutput) {
     lines.push('- [REQUERIDO] Ejecutar SFC /scannow para reparar archivos dañados.');
   } else if (sfcStatus === 'INTEGRO') {
     lines.push('- Archivos protegidos del sistema íntegros.');
+  } else if (skipSfc) {
+    lines.push('- Archivos protegidos: SFC omitido en "Escanear Todo". Escanea el módulo Integridad para revisarlos.');
   } else {
     lines.push('- Archivos protegidos: no se pudo verificar. Ejecuta OptiHelx como administrador y repite.');
   }
@@ -109,7 +116,7 @@ export async function runIntegrityScanNative(onOutput) {
       name: 'Reparación de Archivos Protegidos (SFC /scannow)',
       desc: 'Verifica y repara automáticamente archivos de sistema dañados utilizando la copia local segura.',
       action: 'SfcScannow',
-      recommended: sfcStatus !== 'INTEGRO',
+      recommended: !skipSfc && sfcStatus !== 'INTEGRO',
     },
   ];
 
@@ -145,7 +152,7 @@ export async function runIntegrityActionNative(envVars, onOutput, onProgress) {
       writeLog('Ejecutando limpieza de componentes WinSxS (DISM /StartComponentCleanup)...');
       const r = await guard(
         'Limpieza de componentes obsoletos WinSxS',
-        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/StartComponentCleanup'], 900000),
+        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/StartComponentCleanup'], LONG_COMMAND_MS),
         { target: 'WinSxS\\ComponentCleanup', irreversible: true },
       );
       if (r.simulated) continue;
@@ -158,7 +165,7 @@ export async function runIntegrityActionNative(envVars, onOutput, onProgress) {
       writeLog('Ejecutando restauración de imagen de Windows (DISM /RestoreHealth)...');
       const r = await guard(
         'Restauración de imagen de Windows',
-        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/RestoreHealth'], 900000),
+        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/RestoreHealth'], LONG_COMMAND_MS),
         { target: 'DISM\\RestoreHealth', irreversible: true },
       );
       if (r.simulated) continue;
@@ -171,7 +178,7 @@ export async function runIntegrityActionNative(envVars, onOutput, onProgress) {
       writeLog('Ejecutando reparación de archivos del sistema (SFC /scannow)...');
       const r = await guard(
         'Reparación SFC de archivos de sistema',
-        () => spawnCapture('sfc', ['/scannow'], 900000),
+        () => spawnCapture('sfc', ['/scannow'], LONG_COMMAND_MS),
         { target: 'SFC\\Scannow', irreversible: true },
       );
       if (r.simulated) continue;

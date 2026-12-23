@@ -24,6 +24,7 @@ dist-ssr/
 test_output.txt
 reports/
 */reports/
+/updates/
 
 # Tauri build artifacts y binarios embebidos
 src-tauri/target/

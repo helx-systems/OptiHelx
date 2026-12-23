@@ -20,7 +20,7 @@ it('POST /api/scheduler/profiles ignora el scriptsDir del cliente', async () => 
     const res = await fetch(`http://127.0.0.1:${port}/api/scheduler/profiles`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ profileId: 'gaming', time: '10:00', dryRun: true, scriptsDir: 'C:\\ajeno' }),
+      body: JSON.stringify({ profileId: 'dev', time: '10:00', dryRun: true, scriptsDir: 'C:\\ajeno' }),
     });
     const body = await res.json();
     assert.equal(res.status, 200);

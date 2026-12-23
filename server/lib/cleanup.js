@@ -2,7 +2,7 @@ import { rm, readdir, stat, unlink, realpath } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
-  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure,
+  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure, isCancelled, spawnCapture,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -27,6 +27,7 @@ async function getDirSizeBytes(dirPath) {
   try {
     const entries = await readdir(dirPath, { withFileTypes: true });
     for (const entry of entries) {
+      if (isCancelled()) break;
       const full = join(dirPath, entry.name);
       try {
         if (entry.isDirectory()) {
@@ -51,6 +52,9 @@ export async function getDirSizeMB(dirPath) {
   return Math.round((bytes / (1024 * 1024)) * 10) / 10;
 }
 
+// Que no exista no es un fallo; que no se deje leer, si.
+const unreadable = (err) => (err.code === 'ENOENT' ? 0 : 1);
+
 /**
  * Borra el contenido (archivos y subcarpetas) de dirPath sin borrar dirPath en sí.
  * Antes de tocar nada, resuelve symlinks/junctions reales y rechaza si el resultado
@@ -65,8 +69,8 @@ export async function removeDirContents(dirPath) {
   let realDirPath;
   try {
     realDirPath = await realpath(dirPath);
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   const depth = realDirPath.replace(/^[A-Za-z]:\\?/, '').split('\\').filter(Boolean).length;
@@ -77,15 +81,18 @@ export async function removeDirContents(dirPath) {
   let entries;
   try {
     entries = await readdir(realDirPath, { withFileTypes: true });
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   for (const entry of entries) {
+    if (isCancelled()) break;
     const full = join(realDirPath, entry.name);
+    let size = 0;
     try {
       if (entry.isDirectory()) {
-        const size = await getDirSizeBytes(full);
+        size = await getDirSizeBytes(full);
+        if (isCancelled()) break;
         await rm(full, { recursive: true, force: true });
         deleted++;
         freedBytes += size;
@@ -97,6 +104,12 @@ export async function removeDirContents(dirPath) {
       }
     } catch {
       errors++;
+      // Una carpeta puede haber quedado a medias: lo que ya no esta tambien se borro.
+      const removed = size - (size && await getDirSizeBytes(full));
+      if (removed > 0) {
+        deleted++;
+        freedBytes += removed;
+      }
     }
   }
   return { deleted, errors, freedBytes };
@@ -114,8 +127,8 @@ async function removeMatchingFiles(dirPath, regexPattern) {
   let realDirPath;
   try {
     realDirPath = await realpath(dirPath);
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   const depth = realDirPath.replace(/^[A-Za-z]:\\?/, '').split('\\').filter(Boolean).length;
@@ -124,11 +137,12 @@ async function removeMatchingFiles(dirPath, regexPattern) {
   let entries;
   try {
     entries = await readdir(realDirPath, { withFileTypes: true });
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   for (const entry of entries) {
+    if (isCancelled()) break;
     if (entry.isFile() && regexPattern.test(entry.name)) {
       const full = join(realDirPath, entry.name);
       try {
@@ -144,90 +158,160 @@ async function removeMatchingFiles(dirPath, regexPattern) {
   return { deleted, errors, freedBytes };
 }
 
+// Las rutas llegan en una variable de entorno: nunca forman parte del comando. Windows
+// borra sin avisar lo que no le cabe en la Papelera, asi que antes se comprueba que quepa.
+export const SEND_TO_RECYCLE_PS = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName Microsoft.VisualBasic
+$paths = $env:OPTIHELX_RECYCLE_PATHS | ConvertFrom-Json
+$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$explorer = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion'
+$disabled = (Get-ItemProperty "$explorer\\Policies\\Explorer" -ErrorAction SilentlyContinue).NoRecycleFiles -eq 1
+$used = @{}
+$i = -1
+foreach ($p in @($paths)) {
+  $i++
+  try {
+    if ($disabled) { throw 'papelera desactivada' }
+    $file = Get-Item -LiteralPath $p -Force
+    $root = [System.IO.Path]::GetPathRoot($file.FullName)
+    $drive = New-Object System.IO.DriveInfo $root
+    if ($drive.DriveType -ne 'Fixed') { throw 'unidad sin papelera' }
+    $volume = [regex]::Match([string](mountvol $root /L), '\\{[^}]+\\}').Value
+    $bin = if ($volume) { Get-ItemProperty "$explorer\\Explorer\\BitBucket\\Volume\\$volume" -ErrorAction SilentlyContinue }
+    if ($bin.NukeOnDelete -eq 1) { throw 'papelera desactivada' }
+    $max = if ($bin.MaxCapacity) { [long]$bin.MaxCapacity * 1MB } else { [long]($drive.TotalSize * 0.04) }
+    if (-not $used.ContainsKey($root)) {
+      $used[$root] = [long](Get-ChildItem -LiteralPath ($root + '$Recycle.Bin\\' + $sid) -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+    }
+    if ($used[$root] + $file.Length -gt $max) { throw 'no cabe en la papelera' }
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($file.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    $used[$root] += $file.Length
+    Write-Output "OK $i"
+  } catch {
+    Write-Output "NO $i"
+  }
+}
+`;
+
+/** Envia los archivos a la Papelera. Devuelve los que se enviaron; nunca borra definitivo. */
+export async function sendToRecycleBin(paths) {
+  const sent = new Set();
+  // Una variable de entorno admite 32767 caracteres: por tandas.
+  for (let from = 0; from < paths.length && !isCancelled();) {
+    let to = from + 1;
+    while (to < paths.length && JSON.stringify(paths.slice(from, to + 1)).length < 20000) to++;
+    const batch = paths.slice(from, to);
+    const r = await spawnCapture('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command', SEND_TO_RECYCLE_PS,
+    ], 10 * 60000, { OPTIHELX_RECYCLE_PATHS: JSON.stringify(batch) });
+    for (const m of r.stdout.matchAll(/^OK (\d+)\r?$/gm)) sent.add(batch[Number(m[1])]);
+    from = to;
+  }
+  return sent;
+}
+
 /**
- * Borra archivos de Descargas con fecha de modificación más vieja que ageDays.
- * Con dryRun no borra nada y lista los archivos que se borrarían.
+ * Envia a la Papelera los archivos de Descargas cuya fecha mas reciente (modificacion o
+ * creacion) supera ageDays: lo recien copiado o descomprimido conserva fechas viejas.
+ * Con dryRun no toca nada y lista los archivos que se enviarian.
  */
 export async function deleteOldDownloads(ageDays, { dryRun = false } = {}) {
   const home = process.env.USERPROFILE;
-  if (!home) return { deleted: 0, error: true, files: [], freedBytes: 0 };
+  if (!home) return { deleted: 0, failed: 0, error: true, files: [], freedBytes: 0, recycledBytes: 0 };
   const downloadsPath = join(home, 'Downloads');
   let entries;
   try {
     entries = await readdir(downloadsPath);
   } catch {
-    return { deleted: 0, error: true, files: [], freedBytes: 0 };
+    return { deleted: 0, failed: 0, error: true, files: [], freedBytes: 0, recycledBytes: 0 };
   }
   const cutoff = Date.now() - ageDays * 24 * 60 * 60 * 1000;
-  let deleted = 0;
-  let freedBytes = 0;
   const files = [];
+  const old = [];
 
   for (const name of entries) {
+    if (isCancelled()) break;
     const filePath = join(downloadsPath, name);
     try {
       const info = await stat(filePath);
-      if (info.isFile() && info.mtimeMs < cutoff) {
+      if (info.isFile() && Math.max(info.mtimeMs, info.birthtimeMs) < cutoff) {
         files.push({ name, mb: Math.round((info.size / (1024 * 1024)) * 10) / 10, bytes: info.size });
-        if (!dryRun) {
-          await unlink(filePath);
-          deleted++;
-          freedBytes += info.size;
-        }
+        old.push({ path: filePath, size: info.size });
       }
     } catch {
       // archivo en uso o sin permisos
     }
   }
-  return { deleted, error: false, files, freedBytes };
+  const sent = dryRun || isCancelled() ? new Set() : await sendToRecycleBin(old.map((f) => f.path));
+  const recycledBytes = old.reduce((sum, f) => sum + (sent.has(f.path) ? f.size : 0), 0);
+  const failed = dryRun || isCancelled() ? 0 : old.length - sent.size;
+  // freedBytes es 0: lo que esta en la Papelera sigue ocupando disco.
+  return { deleted: sent.size, failed, error: false, files, freedBytes: 0, recycledBytes };
 }
 
 const RECYCLE_BIN_ROOT = `${(process.env.SystemDrive || 'C:').replace(/\\$/, '')}\\$Recycle.Bin`;
 
-/** Cuenta y mide elementos en la papelera de reciclaje por SID. */
-async function measureRecycleBin() {
-  const recycleRoot = RECYCLE_BIN_ROOT;
-  let sidDirs;
+/**
+ * La Papelera del usuario actual en la unidad del sistema: la de los demas no se mide ni
+ * se toca. Medir y vaciar usan esto mismo.
+ */
+async function ownRecycleBin() {
+  // Ruta completa: Git para Windows trae otro `whoami` que no conoce /user.
+  const r = await spawnCapture(join(WINDIR, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], 10000);
+  const sid = r.code === 0 && r.stdout.match(/"(S-1-[\d-]+)"/)?.[1];
+  if (!sid) return { error: 'no se pudo identificar al usuario actual' };
+  const dir = join(RECYCLE_BIN_ROOT, sid);
   try {
-    sidDirs = await readdir(recycleRoot);
-  } catch {
-    return { count: 0, mb: 0, bytes: 0, ok: false };
+    const entries = await readdir(dir, { withFileTypes: true });
+    // $R es el contenido y $I su ficha; desktop.ini es de Windows.
+    return { dir, entries: entries.filter((e) => e.name.toLowerCase() !== 'desktop.ini').sort((x, y) => y.name.localeCompare(x.name)) };
+  } catch (err) {
+    // Sin carpeta todavia no se ha enviado nada a la Papelera.
+    return err.code === 'ENOENT' ? { dir, entries: [] } : { error: 'no se pudo abrir la Papelera' };
   }
-  let count = 0;
-  let totalBytes = 0;
-  for (const sid of sidDirs) {
-    try {
-      const entries = await readdir(join(recycleRoot, sid));
-      for (const e of entries) {
-        if (e.startsWith('$I')) continue; // metadatos de eliminación
-        count++;
-        try {
-          const info = await stat(join(recycleRoot, sid, e));
-          totalBytes += info.size;
-        } catch {}
-      }
-    } catch {}
-  }
-  return { count, mb: Math.round((totalBytes / (1024 * 1024)) * 10) / 10, bytes: totalBytes, ok: true };
 }
 
-/** Vacía la papelera de reciclaje borrando los contenidos por SID. */
+async function entryBytes(dir, entry) {
+  const full = join(dir, entry.name);
+  if (entry.isDirectory()) return getDirSizeBytes(full);
+  try { return (await stat(full)).size; } catch { return 0; }
+}
+
+async function measureRecycleBin() {
+  const bin = await ownRecycleBin();
+  if (bin.error) return { count: 0, mb: 0, bytes: 0, ok: false, error: bin.error };
+  let count = 0;
+  let bytes = 0;
+  for (const entry of bin.entries) {
+    if (entry.name.startsWith('$I')) continue;
+    count++;
+    bytes += await entryBytes(bin.dir, entry);
+  }
+  return { count, mb: Math.round((bytes / (1024 * 1024)) * 10) / 10, bytes, ok: true };
+}
+
 async function emptyRecycleBinNative() {
-  const recycleRoot = RECYCLE_BIN_ROOT;
   let deleted = 0;
   let errors = 0;
   let freedBytes = 0;
-  let sidDirs;
-  try {
-    sidDirs = await readdir(recycleRoot);
-  } catch {
-    return { deleted, errors, freedBytes, ok: false };
-  }
-  for (const sid of sidDirs) {
-    const result = await removeDirContents(join(recycleRoot, sid));
-    deleted += result.deleted;
-    errors += result.errors;
-    freedBytes += result.freedBytes;
+  const bin = await ownRecycleBin();
+  if (bin.error) return { deleted, errors, freedBytes, ok: false, error: bin.error };
+  // El orden deja los $R antes que sus $I: la ficha se conserva si el contenido no se borro.
+  for (const entry of bin.entries) {
+    if (isCancelled()) break;
+    const info = entry.name.startsWith('$I');
+    if (info && existsSync(join(bin.dir, `$R${entry.name.slice(2)}`))) continue;
+    const size = info ? 0 : await entryBytes(bin.dir, entry);
+    try {
+      await rm(join(bin.dir, entry.name), { recursive: true, force: true });
+      if (!info) {
+        deleted++;
+        freedBytes += size;
+      }
+    } catch {
+      errors++;
+    }
   }
   return { deleted, errors, freedBytes, ok: true };
 }
@@ -345,7 +429,9 @@ export function getSafeTargets() {
               }
             }
           }
-        } catch {}
+        } catch (err) {
+          errors += unreadable(err);
+        }
         return { deleted, errors, freedBytes };
       },
     },
@@ -485,7 +571,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   summary.recycle_bin = { total_mb: rb.mb, count: rb.count, error: !rb.ok };
   grandTotalMB += rb.mb;
   lines.push(line(`## Papelera de Reciclaje (${rb.mb} MB)`));
-  lines.push(line(`- Elementos en papelera: ${rb.count} (${rb.mb} MB)`));
+  lines.push(line(rb.ok ? `- Elementos en papelera: ${rb.count} (${rb.mb} MB)` : `- Sin datos: ${rb.error}`));
   lines.push(line(''));
 
   // 9. Descargas
@@ -517,8 +603,8 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
     { key: 'shaderCache', label: targets.shaderCache.name, sizeMB: shaderMB, safety: targets.shaderCache.safety, hint: 'DirectX, Vulkan, NVIDIA, AMD' },
     { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: 'Chrome, Edge, Brave y Firefox (sin cookies)' },
     { key: 'thumbnails', label: targets.thumbnails.name, sizeMB: thumbMB, safety: targets.thumbnails.safety, hint: 'Caché de vistas previas de Explorer' },
-    { key: 'recycle', label: targets.recycle.name, sizeMB: rb.mb, count: rb.count, safety: targets.recycle.safety, hint: 'Vacía la papelera del sistema' },
-    { key: 'downloads', label: targets.downloads.name, sizeMB: dlMB, count: dlResult.files.length, safety: targets.downloads.safety, hint: `Archivos con más de ${ageDays} días` },
+    { key: 'recycle', label: targets.recycle.name, sizeMB: rb.mb, count: rb.count, safety: targets.recycle.safety, hint: rb.ok ? 'Vacía tu Papelera (unidad del sistema)' : `Sin datos: ${rb.error}` },
+    { key: 'downloads', label: targets.downloads.name, sizeMB: dlMB, count: dlResult.files.length, safety: targets.downloads.safety, hint: `Archivos con más de ${ageDays} días; van a la Papelera` },
   ];
 
   finishReport(paths, lines, {
@@ -534,20 +620,22 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
 // ═══════════════════════════════════════════════════════
 
 // Los archivos en uso se toleran; no poder abrir la carpeta es un fallo.
-export function reportRecycle({ ok, freedBytes }) {
+export function reportRecycle({ ok, freedBytes, error = 'no se pudo abrir la Papelera' }) {
   if (!ok) {
-    reportFailure('Vaciar la Papelera');
-    return 'ERROR: no se pudo abrir la Papelera; no se vació.';
+    reportFailure(`Vaciar la Papelera: ${error}`);
+    return `ERROR: ${error}; no se vació.`;
   }
   return `Papelera: vaciada con éxito (${(freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`;
 }
 
-export function reportDownloads({ error, deleted, freedBytes }) {
+export function reportDownloads({ error, deleted, failed = 0, recycledBytes = 0 }) {
   if (error) {
     reportFailure('Limpiar descargas antiguas');
-    return 'ERROR: no se pudo leer la carpeta Descargas; no se borró nada.';
+    return 'ERROR: no se pudo leer la carpeta Descargas; no se tocó nada.';
   }
-  return `Descargas antiguas: eliminados ${deleted} archivos (${(freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`;
+  if (failed) reportFailure(`Enviar ${failed} descarga(s) a la Papelera`);
+  const sent = `Descargas antiguas: ${deleted} archivos enviados a la Papelera (${(recycledBytes / (1024 * 1024)).toFixed(1)} MB; el espacio se libera al vaciarla)`;
+  return failed ? `${sent}. ${failed} no se pudieron enviar y siguen en Descargas.` : sent;
 }
 
 export async function runCleanupActionNative(envVars, onOutput, onProgress) {
@@ -572,6 +660,10 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   let totalErrors = 0;
 
   for (let i = 0; i < categoryList.length; i++) {
+    if (isCancelled()) {
+      writeLog(`Cancelado. Sin tocar: ${categoryList.slice(i).join(', ')}.`);
+      break;
+    }
     const cat = categoryList[i];
     if (onProgress) {
       onProgress({ current: i + 1, total: categoryList.length, percentage: Math.round(((i + 1) / categoryList.length) * 100) });
@@ -694,6 +786,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         }
         const ff = await targets.browserCache.customClean(false);
         freed += ff.freedBytes;
+        totalErrors += ff.errors;
         del += ff.deleted;
         totalFreedBytes += freed;
         totalDeletedFiles += del;
@@ -708,6 +801,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       } else {
         const r = await targets.thumbnails.customClean(false);
         totalFreedBytes += r.freedBytes;
+        totalErrors += r.errors;
         totalDeletedFiles += r.deleted;
         writeLog(`Miniaturas Explorer: liberados ${(r.freedBytes / (1024 * 1024)).toFixed(1)} MB (${r.deleted} archivos)`);
       }
@@ -716,11 +810,13 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
     if (cat === 'recycle') {
       if (dryRun) {
         const rb = await measureRecycleBin();
-        writeLog(`[SIMULACION] Papelera: se vaciarian ${rb.count} elementos (~${rb.mb} MB). ESTO NO SE PUEDE DESHACER.`);
+        if (!rb.ok) writeLog(reportRecycle(rb));
+        else writeLog(`[SIMULACION] Papelera: se vaciarian ${rb.count} elementos (~${rb.mb} MB). ESTO NO SE PUEDE DESHACER.`);
       } else {
         const r = await emptyRecycleBinNative();
         totalFreedBytes += r.freedBytes;
         totalDeletedFiles += r.deleted;
+        totalErrors += r.errors;
         writeLog(reportRecycle(r));
       }
     }
@@ -733,7 +829,6 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         for (const f of r.files.slice(0, 20)) writeLog(`  - ${f.name} (${f.mb} MB)`);
       } else {
         const r = await deleteOldDownloads(ageDays, { dryRun: false });
-        totalFreedBytes += r.freedBytes;
         totalDeletedFiles += r.deleted;
         writeLog(reportDownloads(r));
       }
@@ -741,7 +836,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   }
 
   const totalFreedMB = Math.round((totalFreedBytes / (1024 * 1024)) * 10) / 10;
-  if (!dryRun && totalFreedMB > 0) {
+  if (!dryRun && totalDeletedFiles > 0) {
     appendChange('cleanup', {
       action: 'disk_clean',
       categories: [...selected],
@@ -750,6 +845,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
     });
   }
 
-  const errorSuffix = totalErrors > 0 ? ` | ${totalErrors} archivo(s) bloqueado(s) (EPERM/EBUSY)` : '';
+  if (totalErrors > 0 && totalDeletedFiles === 0) reportFailure(`Limpieza: no se borró nada; ${totalErrors} elemento(s) en uso o sin permiso`);
+  const errorSuffix = totalErrors > 0 ? ` | ${totalErrors} elemento(s) quedaron sin borrar porque están en uso o sin permiso` : '';
   writeLog(`=== Limpieza de Disco - Fin (${dryRun ? 'Simulacion completada' : 'Liberados ' + totalFreedMB + ' MB en total'}${errorSuffix}) ===`);
 }

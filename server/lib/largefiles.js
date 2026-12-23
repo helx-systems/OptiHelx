@@ -1,7 +1,7 @@
 import { stat, opendir } from 'fs/promises';
 import { existsSync } from 'fs';
-import { join, extname, basename, isAbsolute } from 'path';
-import { spawnCapture, makeLogger, makeGuard, WINDIR } from './shared.js';
+import { join, extname, basename } from 'path';
+import { spawnCapture, isCancelled, throwIfCancelled } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
 // Buscador de Archivos Gigantes (Space Hogs Hunter)
@@ -69,6 +69,7 @@ export async function scanDirForLargeFiles(dirPath, minSizeBytes, maxDepth = 4, 
   try {
     const dir = await opendir(dirPath);
     for await (const dirent of dir) {
+      if (isCancelled()) break;
       const nameLower = dirent.name.toLowerCase();
       if (IGNORED_DIR_NAMES.has(nameLower) || nameLower.startsWith('.')) continue;
 
@@ -120,15 +121,17 @@ function getUserScanRoots() {
 /**
  * Busca archivos grandes en todas las carpetas de usuario.
  */
-export async function findLargeFiles(minSizeMB = 250) {
+export async function findLargeFiles(minSizeMB = 250, onProgress = () => {}) {
   const minSizeBytes = Number(minSizeMB) * 1024 * 1024;
   const roots = getUserScanRoots();
   const allFiles = [];
 
-  for (const root of roots) {
+  for (const [i, root] of roots.entries()) {
     if (allFiles.length >= 200) break;
+    onProgress({ current: i + 1, total: roots.length, message: basename(root) });
     await scanDirForLargeFiles(root, minSizeBytes, 4, 0, allFiles);
   }
+  throwIfCancelled();
 
   // Ordenar de mayor a menor tamaño
   allFiles.sort((a, b) => b.sizeBytes - a.sizeBytes);

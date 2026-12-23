@@ -16,8 +16,8 @@ export function quickOptimizeEnv(module, dryRun) {
   return env;
 }
 
-export function quickFixResult({ id, module }, failures, logs) {
+export function quickFixResult({ id, module }, failures) {
   return failures.length
-    ? { id, module, success: false, error: failureMessage(failures), logs }
-    : { id, module, success: true, logs };
+    ? { id, module, success: false, error: failureMessage(failures) }
+    : { id, module, success: true };
 }

@@ -4,14 +4,14 @@
 
 OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2 or Electron) or in the browser.
 
-> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in three cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, and the Electron build checks GitHub Releases for updates.
+> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in four cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, the app checks GitHub Releases for a newer version when it opens (it only downloads the installer when you press Update), and the Electron build runs its own check there.
 
 ## Modules
 
 | Module | What it does |
 |---|---|
 | Update Checker | Checks winget (apps and drivers), pip, global npm and Chocolatey for updates in parallel. |
-| Disk Cleanup | Scans and cleans temp files, the recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). |
+| Disk Cleanup | Scans and cleans temp files, the current user's recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
 | Startup Optimizer | Audits and disables startup programs, auto-start services and logon tasks. Keeps a manifest to re-enable them and supports `dryRun`. |
 | RAM Optimizer | Shows memory use per process and sorts processes by risk: safe, risky, or critical to the system. |
 | Network Optimizer | Checks connectivity, latency, DNS cache size and network adapters. Can flush and re-register. |
@@ -34,8 +34,9 @@ Every module follows the same pattern:
 
 ## Features
 
+- Every operation runs as a job owned by the server. It keeps going when you change screens or reload, shows up in an activity bar on every screen, can be cancelled, and cannot be started twice by accident. The Tauri window asks before closing while one is changing Windows.
 - One-click profiles for common setups (Gaming, Office, Laptop and battery, Developer). Each profile chains several actions and supports `dryRun`.
-- A headless CLI (`server/cli.js`) runs diagnostics, cleanup, RAM optimization, TRIM and profiles from PowerShell or CMD.
+- A headless CLI (`server/cli.js`) runs diagnostics, cleanup, standby memory release, TRIM and profiles from PowerShell or CMD.
 - The Electron build minimizes to the system tray and offers quick actions from the tray icon menu.
 - Live hardware stats: CPU (usage, cores, clock speed, history chart), RAM (used, free, live sparkline), free space per drive, and active network adapters with local IP and hostname.
 - A command palette (`Ctrl+K` / `Cmd+K`) jumps to any module or view, toggles light and dark mode, and exports reports.
@@ -66,7 +67,7 @@ node server/cli.js profile gaming
 # Clean temp files
 node server/cli.js clean
 
-# Optimize RAM
+# Free standby memory (closes no programs)
 node server/cli.js ram
 
 # Run TRIM on SSDs
@@ -81,10 +82,11 @@ node server/cli.js shaders
 ```
 OptiHelx/
 ├── server/
-│   ├── server.js            # Express: routes, security, SSE, rate limiting
+│   ├── server.js            # Express: routes, security, rate limiting
 │   ├── cli.js               # Headless CLI
 │   ├── lib/                 # Logic for the 16 modules, plain Node.js
 │   │   ├── shared.js        # Module whitelist, validators, spawn helpers, change log
+│   │   ├── jobs.js          # Running operations: progress, cancel, mutual exclusion
 │   │   ├── changes.js       # Undo for applied changes
 │   │   ├── status.js        # Combined status
 │   │   ├── profiles.js      # Optimization profiles
@@ -94,6 +96,7 @@ OptiHelx/
 │   └── tests/               # Unit and integration tests
 ├── frontend/                # React + Vite
 │   ├── src/modules.js       # Declarative registry of the 16 modules
+│   ├── src/lib/jobs.js      # Mirror of the server's jobs, over one event stream
 │   ├── src/styles/tokens.css# Design tokens (color, spacing, type)
 │   └── src/components/      # UI components
 ├── src-tauri/               # Tauri v2 desktop shell (bundles node.exe and the server)
@@ -156,5 +159,5 @@ npm run dev
 3. Only the 16 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
 4. Every file deletion resolves the path with `realpath` and checks that it sits inside an allowed folder (`%TEMP%`, caches and similar).
 5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
-6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes.
+6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes. Changes logged by older versions can still be undone, including those of modules that 1.6.0 removed (except the ad blocker: History explains how to clear the hosts file).
 7. Endpoints use `express-rate-limit` and `helmet` security headers.

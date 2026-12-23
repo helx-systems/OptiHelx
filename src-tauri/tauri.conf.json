@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OptiHelx",
-  "version": "1.6.0",
+  "version": "../package.json",
   "identifier": "com.ticorax.optihelx",
   "build": {
     "frontendDist": "../frontend/dist",
@@ -31,7 +31,9 @@
     "targets": ["nsis"],
     "resources": [
       "../server/server.js",
+      "../server/cli.js",
       "../server/package.json",
+      "../package.json",
       "../server/lib/*",
       "../server/node_modules/**/*",
       "../scripts/*",

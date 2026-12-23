@@ -34,7 +34,7 @@ describe('RAM en simulacion', () => {
   it('anuncia el vaciado de working sets como simulado, no lo ejecuta', () => {
     assert.match(log, /\[SIMULACION\] Vaciar el working set/,
       'deberia reportar que HARIA el EmptyWorkingSet');
-    assert.doesNotMatch(log, /Working sets liberados\.|Error al liberar working sets\./,
+    assert.doesNotMatch(log, /Working sets liberados|Error al liberar working sets/,
       'no debe reportar el resultado de una ejecucion que no ocurrio');
   });
 

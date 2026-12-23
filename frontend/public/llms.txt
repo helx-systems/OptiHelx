@@ -23,8 +23,13 @@
 ## HTTP API
 - `GET /api/status`: last known state of every module.
 - `GET /api/health-score`: score over the modules already scanned.
-- `POST /api/scan/:module`: read-only scan, streamed as server-sent events.
-- `POST /api/action/:module`: applies the selected items, streamed. Accepts `dryRun: true`.
+- `GET /api/update`: installed version and the latest GitHub release. `POST /api/update`: downloads that installer, checks its SHA-256 and opens it.
+- `POST /api/scan/:module` and `POST /api/scan-all` (`{"modules": [...]}`): read-only scans.
+- `POST /api/action/:module`: applies the selected items. Accepts `dryRun: true`. Ids must come from the last scan.
+- `POST /api/profiles/:id/apply`, `POST /api/quick-optimize`, `POST /api/restore/create`, `POST /api/large-files/search`: other long operations.
+- All of the above, undo and the scheduler answer `202 {"job": {...}}`, or `409 {"error", "job"}` when that job is in the way.
+- `GET /api/jobs`, `GET /api/jobs/:id` and `POST /api/jobs/:id/cancel`: state is `running`, `cancelling`, `done`, `error` or `cancelled`.
+- `GET /api/jobs/events`: server-sent events `snapshot`, `job` and `log` for every job.
 - `GET /api/reports/:module/latest` and `GET /api/reports/:module/items`: last report and its selectable items.
 - `GET /api/changes` and `POST /api/changes/:module/:id/undo`: change log and undo.
 - `GET /api/system/export`: full report in Markdown or JSON.

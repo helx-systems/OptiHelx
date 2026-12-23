@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, before, after } from 'node:test';
@@ -8,6 +9,9 @@ import assert from 'node:assert/strict';
 const PORT = 3200 + Math.floor(Math.random() * 500);
 process.env.PORT = String(PORT);
 process.env.NODE_ENV = 'test';
+const dataDir = mkdtempSync(join(tmpdir(), 'optihelx-e2e-'));
+process.env.OPTIHELX_DATA_DIR = dataDir;
+const { finishReport, prepareReport } = await import('../lib/shared.js');
 
 function request(path, options = {}) {
   return new Promise((resolve, reject) => {
@@ -35,35 +39,12 @@ function request(path, options = {}) {
   });
 }
 
-function requestSSE(path, body = {}) {
-  return new Promise((resolve, reject) => {
-    const req = http.request(`http://127.0.0.1:${PORT}${path}`, {
-      method: 'POST',
-      headers: {
-        'Origin': `http://127.0.0.1:${PORT}`,
-        'Content-Type': 'application/json',
-      },
-    }, (res) => {
-      let output = '';
-      const events = [];
-      res.on('data', (chunk) => {
-        const text = chunk.toString('utf-8');
-        output += text;
-        const lines = text.split('\n');
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            events.push(line.slice(6));
-          }
-        }
-      });
-      res.on('end', () => {
-        resolve({ statusCode: res.statusCode, output, events });
-      });
-    });
-    req.on('error', reject);
-    req.write(JSON.stringify(body));
-    req.end();
-  });
+async function finishedJob(id) {
+  for (;;) {
+    const { json } = await request(`/api/jobs/${id}`);
+    if (json.job.finishedAt) return json.job;
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
 describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryRun)', () => {
@@ -75,6 +56,7 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
   after(async () => {
     const { stopServer } = await import('../server.js');
     stopServer();
+    rmSync(dataDir, { recursive: true, force: true });
   });
 
   it('GET /api/health responde status ok', async () => {
@@ -118,6 +100,15 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
     assert.ok(res.json?.error.includes('seleccionado'));
   });
 
+  // Estos modulos solo aceptan lo que ofrecio el ultimo escaneo.
+  const SCANNED = {
+    oemdebloat: [{ serviceName: 'TestService' }],
+    contextmenu: [{ regPath: 'HKCR\\*\\shellex\\ContextMenuHandlers\\Test' }],
+    services: [{ name: 'Spooler' }],
+    apps: [{ id: 'FakeApp.FakeApp' }],
+    ram: { known: [{ pid: 1234 }], unknown: [], risky: [] },
+    updates: [{ id: 'Obsidian.Obsidian' }],
+  };
   const testModules = [
     { mod: 'gaming', body: { dryRun: true, settings: 'gamemode' } },
     { mod: 'searchindex', body: { dryRun: true, settings: 'disablewebsearch' } },
@@ -137,10 +128,14 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
   ];
 
   for (const { mod, body } of testModules) {
-    it(`SSE POST /api/action/${mod} en dryRun ejecuta y finaliza exitosamente con done`, async () => {
-      const res = await requestSSE(`/api/action/${mod}`, body);
-      assert.equal(res.statusCode, 200);
-      assert.ok(res.output.includes('event: done'));
+    it(`POST /api/action/${mod} en dryRun termina bien y no registra cambios`, async () => {
+      if (SCANNED[mod]) finishReport(prepareReport(mod), ['# escaneo de prueba'], {}, () => {}, SCANNED[mod]);
+      const res = await request(`/api/action/${mod}`, { method: 'POST', body });
+      assert.equal(res.statusCode, 202);
+      const job = await finishedJob(res.json.job.id);
+      assert.equal(job.status, 'done', job.error);
+      assert.equal(job.mutates, false);
+      assert.equal(job.changes, 0);
     });
   }
 
@@ -153,13 +148,14 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
   });
 
   it('POST /api/quick-optimize en dryRun ejecuta simulaciones sin mutar el sistema', async () => {
-    const res = await request('/api/quick-optimize', {
-      method: 'POST',
-      body: { dryRun: true, actions: ['cleanup', 'privacy', 'gaming'] },
-    });
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.json?.ok, true);
-    assert.equal(res.json?.dryRun, true);
-    assert.ok(Array.isArray(res.json?.results));
+    const actions = ['cleanup', 'privacy', 'gaming'];
+    const { quickFixes } = (await request('/api/health-score')).json;
+    const pending = quickFixes.filter((f) => actions.includes(f.id));
+    const res = await request('/api/quick-optimize', { method: 'POST', body: { dryRun: true, actions } });
+    if (pending.length === 0) return assert.equal(res.statusCode, 400);
+    assert.equal(res.statusCode, 202);
+    const job = await finishedJob(res.json.job.id);
+    assert.equal(job.changes, 0);
+    assert.equal(job.result.results.length, pending.length);
   });
 });

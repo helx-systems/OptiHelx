@@ -1,6 +1,7 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
+import { parseScQc, START_TYPE_BY_CODE } from './services.js';
 
 // ═══════════════════════════════════════════════════════
 // Auditor y Optimizador de Servicios OEM (Fabricantes)
@@ -95,6 +96,8 @@ export async function runOemDebloatScanNative(onOutput) {
     }
   }
 
+  // Windows siempre tiene servicios: una lista vacia es que no se pudo consultar.
+  const unread = allServices.length === 0;
   const detectedOemServices = [];
   for (const s of allServices) {
     const match = matchOemService(s.name, s.displayName);
@@ -116,14 +119,16 @@ export async function runOemDebloatScanNative(onOutput) {
   const lines = [
     `# Reporte de Servicios y Bloatware OEM - ${today}`, '',
     `## Resumen de Diagnóstico`, '',
-    `- **Servicios OEM Detectados**: ${detectedOemServices.length}`,
-    `- **Con inicio automático en arranque**: ${detectedOemServices.filter((s) => s.isAuto).length}`,
+    `- **Servicios OEM Detectados**: ${unread ? 'sin datos' : detectedOemServices.length}`,
+    `- **Con inicio automático en arranque**: ${unread ? 'sin datos' : detectedOemServices.filter((s) => s.isAuto).length}`,
     '',
     `## Lista de Servicios de Fabricantes`, '',
   ];
 
   lines.push('```');
-  if (detectedOemServices.length === 0) {
+  if (unread) {
+    lines.push('Sin datos: no se pudieron consultar los servicios de Windows.');
+  } else if (detectedOemServices.length === 0) {
     lines.push('[LIMPIO] No se detectaron servicios pesados de fabricantes OEM.');
   } else {
     detectedOemServices.forEach((s, idx) => {
@@ -138,6 +143,7 @@ export async function runOemDebloatScanNative(onOutput) {
     reportPath,
     detectedCount: detectedOemServices.length,
     autoCount: detectedOemServices.filter((s) => s.isAuto).length,
+    error: unread,
   }, onOutput, detectedOemServices);
 }
 
@@ -163,12 +169,17 @@ export async function runOemDebloatActionNative(envVars, onOutput, onProgress) {
 
     // Consultar estado previo del servicio con sc qc
     const qc = await spawnCapture('sc.exe', ['qc', svc]);
-    let prevStart = 'auto';
-    if (qc.code === 0 && qc.stdout) {
-      if (qc.stdout.includes('DEMAND_START')) prevStart = 'demand';
-      else if (qc.stdout.includes('DISABLED')) prevStart = 'disabled';
-      else if (qc.stdout.includes('AUTO_START')) prevStart = 'auto';
+    const info = qc.code === 0 ? parseScQc(qc.stdout) : null;
+    if (!info) {
+      if (!dryRun) reportFailure(`Leer el servicio ${svc}`);
+      writeLog(`- ${svc}: no se pudo leer su configuración actual; no se toca.`);
+      continue;
     }
+    if (!matchOemService(svc, info.displayName)) {
+      writeLog(`- ${svc}: No es un servicio de fabricante conocido; no se toca.`);
+      continue;
+    }
+    const prevStart = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
 
     if (prevStart === targetMode) {
       writeLog(`- ${svc}: Ya está configurado en inicio ${targetMode}.`);

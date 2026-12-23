@@ -410,6 +410,28 @@ mod tests {
         assert!(!server_busy(closed_port), "sin servidor no hay nada que proteger");
     }
 
+    /// Cerrar la app mata solo a node: los comandos que lanzo mueren al soltarse el Job Object.
+    #[cfg(windows)]
+    #[test]
+    fn cerrar_la_app_termina_los_comandos_que_lanzo_el_servidor() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+        let job = super::job_object::JobObject::new().unwrap();
+        let mut server = Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1"]).stdout(Stdio::piped()).spawn().unwrap();
+        job.assign_process(&server).unwrap();
+        let mut output = server.stdout.take().unwrap();
+        // Hasta que el nieto escribe no hay nada que probar.
+        assert!(output.read(&mut [0u8; 64]).unwrap() > 0);
+        server.kill().unwrap();
+        server.wait().unwrap();
+
+        let start = Instant::now();
+        drop(job);
+        // La salida solo se cierra cuando muere el ultimo que la tiene abierta.
+        output.read_to_end(&mut Vec::new()).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10), "el comando siguio vivo {:?}", start.elapsed());
+    }
+
     #[test]
     fn la_migracion_copia_los_diarios_de_cada_modulo() {
         let root = std::env::temp_dir().join(format!("optihelx-migra-{}", std::process::id()));

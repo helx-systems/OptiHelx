@@ -18,6 +18,7 @@ it('el instalador incluye la CLI que usan las tareas programadas', () => {
 });
 
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0;
+// Los argumentos son los que la 1.6.0 dejo escritos en el Programador de tareas.
 it('la tarea corre con el node incluido y deja el historial donde lo lee la app', { skip: !hasPwsh }, () => {
   const app = join(root, 'app', '_up_');
   const appData = join(root, 'AppData');
@@ -28,7 +29,7 @@ it('la tarea corre con el node incluido y deja el historial donde lo lee la app'
   writeFileSync(join(app, 'server', 'cli.js'), `require('fs').writeFileSync(${JSON.stringify(join(root, 'ran.json'))}, JSON.stringify({ args: process.argv.slice(2), node: process.execPath, data: process.env.OPTIHELX_DATA_DIR })); require('fs').writeSync(2, 'avance '.repeat(40000));`);
 
   const { OPTIHELX_DATA_DIR: _a, OPTIMIZADOR_DATA_DIR: _b, ...env } = process.env;
-  const run = spawnSync('pwsh', ['-NoProfile', '-File', join(app, 'scripts', 'Run-Scheduled.ps1'), '-Profile', 'work', '-Force'], { env: { ...env, APPDATA: appData }, encoding: 'utf-8', timeout: 30000 });
+  const run = spawnSync('pwsh', ['-ep', 'Bypass', '-nop', '-w', 'Hidden', '-File', join(app, 'scripts', 'Run-Scheduled.ps1'), '-Profile', 'work', '-Port', '3001', '-Force'], { env: { ...env, APPDATA: appData }, encoding: 'utf-8', timeout: 30000 });
   assert.equal(run.status, 0, run.stderr + run.stdout);
 
   const ran = JSON.parse(readFileSync(join(root, 'ran.json'), 'utf-8'));

@@ -1,5 +1,6 @@
 // Un diario de cambios danado no se da por vacio ni se pisa: es lo unico que permite deshacer.
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'fs';
+import fs, { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'fs';
+import { syncBuiltinESMExports } from 'module';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, it, after } from 'node:test';
@@ -35,5 +36,32 @@ describe('diario danado', () => {
     assert.equal(aside.length, 1);
     assert.equal(readFileSync(join(dir, aside[0]), 'utf-8'), damaged);
     assert.deepEqual(listAllChanges().unreadable, ['privacy'], 'sigue avisando mientras el apartado exista');
+  });
+});
+
+describe('diario que otro programa tiene abierto', () => {
+  /** Hace fallar `name` las primeras `times` veces, como con un antivirus leyendo el archivo. */
+  const locked = async (name, times, run) => {
+    const real = fs[name];
+    fs[name] = (...args) => {
+      if (String(args[0]).includes('changes.json') && times-- > 0) throw Object.assign(new Error(`EBUSY ${name}`), { code: 'EBUSY' });
+      return real(...args);
+    };
+    syncBuiltinESMExports();
+    try { return await run(); } finally { fs[name] = real; syncBuiltinESMExports(); }
+  };
+  const actions = () => readChanges('power').map((c) => c.action);
+
+  it('un bloqueo breve no pierde la anotacion ni aparta un diario sano', async () => {
+    appendChange('power', { action: 'uno', previousValue: 'a' });
+    await locked('renameSync', 2, () => appendChange('power', { action: 'dos', previousValue: 'a' }));
+    await locked('readFileSync', 2, () => appendChange('power', { action: 'tres', previousValue: 'a' }));
+    assert.deepEqual(actions(), ['uno', 'dos', 'tres']);
+  });
+
+  it('si no se libera, lo dice y no lo aparta', async () => {
+    await locked('readFileSync', 99, () => assert.throws(() => appendChange('power', { action: 'x' }), /EBUSY/));
+    assert.deepEqual(actions(), ['uno', 'dos', 'tres']);
+    assert.deepEqual(listAllChanges().unreadable, ['privacy']);
   });
 });

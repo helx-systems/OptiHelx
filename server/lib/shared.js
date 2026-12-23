@@ -404,9 +404,22 @@ export function loadJsonSafe(filePath, fallback = null) {
  */
 export function writeFileAtomic(filePath, content) {
   mkdirSync(dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp`;
+  // Con el pid: una tarea programada puede escribir a la vez que la app.
+  const tmp = `${filePath}.${process.pid}.tmp`;
   writeFileSync(tmp, content, 'utf-8');
-  renameSync(tmp, filePath);
+  retryLocked(() => renameSync(tmp, filePath));
+}
+
+/** Un antivirus o el indexador pueden tener el archivo abierto un instante. */
+function retryLocked(fn) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fn();
+    } catch (err) {
+      if (attempt === 6 || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 20);
+    }
+  }
 }
 
 export function findLatestReport(moduleDir, prefix) {
@@ -591,8 +604,10 @@ function changesPath(moduleKey) {
 export function readChanges(moduleKey) {
   const path = changesPath(moduleKey);
   if (!existsSync(path)) return [];
+  // No poder leerlo no es que este danado: ese error sube tal cual y no se aparta nada.
+  const text = retryLocked(() => readFileSync(path, 'utf-8'));
   let journal;
-  try { journal = JSON.parse(readFileSync(path, 'utf-8')); } catch (err) { console.warn(`${path}: ${err.message}`); }
+  try { journal = JSON.parse(text); } catch (err) { console.warn(`${path}: ${err.message}`); }
   if (!Array.isArray(journal)) {
     throw Object.assign(new Error(`El diario de cambios de ${moduleKey} está dañado: ${path}`), { statusCode: 409, damagedJournal: path });
   }

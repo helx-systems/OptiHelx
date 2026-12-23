@@ -51,12 +51,12 @@ describe('trabajos SSE', () => {
 
   it('desconexion: mata al hijo vivo', async () => {
     SCAN_HANDLERS.ram = () => spawnCapture('node', ['-e', sleeper], 120000);
-    const p = post('/api/scan/ram', (_res, req) => {
-      waitFor(() => existsSync(pidFile)).then(() => req.destroy());
-    });
-    await waitFor(() => existsSync(pidFile));
+    let request;
+    const p = post('/api/scan/ram', (_res, req) => { request = req; });
+    await waitFor(() => request && existsSync(pidFile) && readFileSync(pidFile, 'utf-8'));
     const pid = Number(readFileSync(pidFile, 'utf-8'));
     assert.ok(isAlive(pid), 'el hijo debe estar vivo antes de cortar');
+    request.destroy();
     await p.catch(() => {});
     await waitFor(() => !isAlive(pid), 8000);
     assert.equal(isAlive(pid), false);

@@ -28,7 +28,7 @@ export const ICONS = {
   dev: 'M16 18l6-6-6-6M8 6l-6 6 6 6M14 4l-4 16',
 };
 
-const fmtSize = (mb) => {
+export const fmtSize = (mb) => {
   const n = Number(mb);
   if (mb == null || Number.isNaN(n)) return '—';
   return n < 1024 ? `${n.toFixed(1)} MB` : `${(n / 1024).toFixed(2)} GB`;

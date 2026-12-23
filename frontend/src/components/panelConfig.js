@@ -1,127 +1,152 @@
-/**
- * Descriptores de UI por módulo para el panel lateral del ReportViewer.
- *
- * Cada entrada describe cómo renderizar la lista de checkboxes del módulo.
- * Los módulos especiales (cleanup, startup, ram, power, network, updates)
- * tienen JSX inline en ReportViewer porque su forma es genuinamente distinta.
- *
- * `bodyKey` es la clave del body que se manda al POST /api/action/:module.
- * `bodyFormat` controla cómo se serializan los IDs: 'csv' (string) o 'array'.
- */
+// Que se puede elegir en cada modulo, como datos: uno o mas grupos de casillas.
+//
+//   field      campo de POST /api/action/:module donde viajan los ids elegidos
+//   id         identificador estable del elemento; nunca su posicion en la lista
+//   from       de donde salen los elementos en la respuesta (por defecto, es la lista)
+//   preselect  si aparece marcado al cargar
+//   renderItem como se muestra
+//   bulk       que marca el boton de marcar varios (true: todos; false: sin boton)
+//   ack        opcion que hay que aceptar para poder elegir en el grupo
+import { fmtSize } from '../modules.js';
 
-export const GENERIC_PANEL_CONFIG = {
-  services: {
+const process = (it) => ({ title: it.name, subtitle: `PID: ${it.pid} — ${it.memMB} MB` });
+const startupItem = (it) => ({ title: it.name, subtitle: it.source });
+
+// Antes del primer escaneo se puede limpiar igual: las categorias son fijas.
+export const CLEAN_CATEGORIES = [
+  { key: 'temp', label: 'Archivos temporales', hint: '%TEMP% y Windows\\Temp', safety: 'SAFE' },
+  { key: 'windowsUpdate', label: 'Windows Update Cache', hint: 'Instaladores descargados ya aplicados', safety: 'SAFE' },
+  { key: 'crashDumps', label: 'Volcados de error y WER', hint: 'Crash dumps y reportes pasados', safety: 'SAFE' },
+  { key: 'devCache', label: 'Cachés de desarrollo', hint: 'npm, pip, yarn, nuget, vscode', safety: 'SAFE' },
+  { key: 'shaderCache', label: 'Caché de Shaders GPU', hint: 'DirectX, Vulkan, NVIDIA, AMD', safety: 'SAFE' },
+  { key: 'browserCache', label: 'Caché de navegadores', hint: 'Chrome, Edge, Brave y Firefox (sin cookies)', safety: 'SAFE' },
+  { key: 'thumbnails', label: 'Miniaturas de Explorer', hint: 'Caché de vistas previas de archivos', safety: 'SAFE' },
+  { key: 'recycle', label: 'Papelera de reciclaje', hint: 'Vacía la papelera del sistema', safety: 'CAUTION' },
+  { key: 'downloads', label: 'Descargas antiguas', hint: 'Archivos viejos en la carpeta Descargas', safety: 'CAUTION' },
+];
+
+export const PANELS = {
+  services: [{
     label: 'Servicios de terceros a deshabilitar:',
     hint: 'Se detendrá el servicio y se cambiará su inicio a "Deshabilitado".',
-    bodyKey: 'services',
-    bodyFormat: 'array',
+    field: 'services',
+    id: (it) => it.name,
     renderItem: (svc) => ({
       title: svc.displayName || svc.name,
-      subtitle: `${svc.name} — ${svc.status}`,
+      subtitle: `${svc.name} — ${svc.state}`,
     }),
-  },
-  apps: {
+  }],
+  apps: [{
     label: 'Aplicaciones a desinstalar:',
     hint: 'Se desinstalarán las aplicaciones seleccionadas via winget.',
-    bodyKey: 'apps',
-    bodyFormat: 'csv',
+    field: 'apps',
+    id: (it) => it.id,
     renderItem: (app) => ({
       title: app.name,
       subtitle: `${app.id} — ${app.version}`,
     }),
-  },
-  privacy: {
+  }],
+  privacy: [{
     label: 'Ajustes a proteger:',
     hint: 'Se aplicará la configuración recomendada de privacidad a los ajustes seleccionados.',
-    bodyKey: 'privacy',
-    bodyFormat: 'csv',
+    field: 'settings',
+    id: (it) => it.id,
+    preselect: (it) => !it.safe,
     renderItem: (item) => ({
       title: item.name,
       subtitle: item.safe ? `✓ Protegido (${item.desc})` : `Pendiente · ${item.desc}`,
       statusColor: item.safe ? 'var(--color-success)' : 'var(--color-warning)',
     }),
-  },
-  gaming: {
+  }],
+  gaming: [{
     label: 'Ajustes a optimizar:',
     hint: 'Seleccioná las optimizaciones de latencia y aceleración gráfica a aplicar:',
-    bodyKey: 'settings',
-    bodyFormat: 'csv',
+    field: 'settings',
+    id: (it) => it.id,
+    preselect: (it) => !it.optimized,
     renderItem: (item) => ({
       title: item.name,
       subtitle: item.optimized ? '✓ Ya optimizado' : `Pendiente · ${item.currentLabel}`,
       statusColor: item.optimized ? 'var(--color-success)' : 'var(--color-warning)',
     }),
-  },
-  integrity: {
+  }],
+  integrity: [{
     label: 'Acciones de mantenimiento:',
     hint: 'Seleccioná las tareas de reparación o limpieza de WinSxS a ejecutar:',
-    bodyKey: 'actions',
-    bodyFormat: 'csv',
+    field: 'actions',
+    id: (it) => it.action,
+    preselect: (it) => it.recommended !== false,
     renderItem: (item) => ({
       title: item.name,
       subtitle: item.desc,
     }),
-  },
-  contextmenu: {
+  }],
+  contextmenu: [{
     label: 'Extensiones a deshabilitar:',
     hint: 'Seleccioná las extensiones de terceros que no usás para acelerar el menú contextual:',
-    bodyKey: 'handlers',
-    bodyFormat: 'csv-raw',
-    filterFn: (item) => !item.isSystem,
+    field: 'handlers',
+    id: (it) => it.regPath,
+    preselect: (it) => it.recommendedDisable === true,
+    from: (raw) => raw.filter((it) => !it.isSystem),
     renderItem: (item) => ({
       title: item.name,
       subtitle: `${item.location} · ${item.isBlocked ? 'Ya desactivado' : 'Activo'}`,
       statusColor: item.isBlocked ? 'var(--color-warning)' : 'var(--color-ink-3)',
     }),
-  },
-  oemdebloat: {
+  }],
+  oemdebloat: [{
     label: 'Servicios OEM detectados:',
-    bodyKey: 'services',
-    bodyFormat: 'csv',
+    field: 'services',
+    id: (it) => it.serviceName,
+    preselect: (it) => it.recommendedManual === true,
     renderItem: (item) => ({
       prefix: item.oem,
       title: item.name,
       subtitle: `${item.desc} · Actual: ${item.startMode}`,
     }),
-  },
-  searchindex: {
+  }],
+  searchindex: [{
     label: 'Directivas de Windows Search:',
     hint: 'Seleccioná las políticas de indexación y búsqueda a optimizar:',
-    bodyKey: 'settings',
-    bodyFormat: 'csv',
+    field: 'settings',
+    id: (it) => it.id,
+    preselect: (it) => !it.isOptimized,
     renderItem: (item) => ({
       title: item.name,
       subtitle: `${item.desc} (Estado: ${item.currentLabel})`,
       statusColor: item.isOptimized ? 'var(--color-success)' : 'var(--color-warning)',
     }),
-  },
-  smartdisk: {
+  }],
+  smartdisk: [{
     label: 'Acciones de Optimización SSD:',
     hint: 'Seleccioná las tareas de mantenimiento de almacenamiento a ejecutar:',
-    bodyKey: 'actions',
-    bodyFormat: 'csv',
+    field: 'actions',
+    id: (it) => it.id,
+    preselect: (it) => it.recommended !== false,
     renderItem: (item) => ({
       title: item.name,
       subtitle: item.desc,
     }),
-  },
-  shadercache: {
+  }],
+  shadercache: [{
     label: 'Cachés de Sombreadores GPU a Purgar:',
     hint: 'Seleccioná las ubicaciones de caché de sombreadores a liberar:',
-    bodyKey: 'caches',
-    bodyFormat: 'csv',
+    field: 'caches',
+    id: (it) => it.id,
+    preselect: (it) => it.files > 0,
     renderItem: (item) => ({
       prefix: item.vendor,
       title: item.name,
       subtitle: `${item.sizeMB} MB (${item.files} archivos) · ${item.path}`,
       statusColor: Number(item.sizeMB) > 0 ? 'var(--color-warning)' : 'var(--color-ink-3)',
     }),
-  },
-  updates: {
+  }],
+  updates: [{
     label: 'Actualizaciones a instalar:',
     hint: 'Seleccioná las aplicaciones y paquetes a actualizar de forma individual y silenciosa:',
-    bodyKey: 'packages',
-    bodyFormat: 'csv',
+    field: 'packages',
+    id: (it) => it.id,
+    preselect: (it) => it.recommendedUpdate !== false && !it.isUnknownVersion,
     renderItem: (item) => {
       const srcTag = item.source === 'msstore' ? '[MSSTORE]' : `[${(item.manager || 'APP').toUpperCase()}]`;
       const adminTag = item.isSystemScope ? ' · Requiere Admin' : '';
@@ -138,5 +163,79 @@ export const GENERIC_PANEL_CONFIG = {
         statusColor,
       };
     },
-  },
+  }],
+  cleanup: [{
+    label: 'Qué liberar:',
+    field: 'cleanCategories',
+    id: (it) => it.key,
+    bulk: (it) => it.safety === 'SAFE',
+    bulkLabel: 'Solo seguras',
+    renderItem: (it) => ({
+      title: it.label,
+      subtitle: [it.sizeMB > 0 && fmtSize(it.sizeMB), it.hint].filter(Boolean).join(' · '),
+      tag: it.safety === 'SAFE' ? ['Seguro', 'var(--color-success)'] : ['Precaución', 'var(--color-warning)'],
+    }),
+  }],
+  startup: [
+    { label: 'Programas de inicio a deshabilitar:', field: 'programs', id: (it) => it.id, from: (raw) => raw.programs, renderItem: startupItem },
+    { label: 'Tareas programadas a deshabilitar:', field: 'tasks', id: (it) => it.id, from: (raw) => raw.tasks, renderItem: startupItem },
+    { label: 'Programas deshabilitados, para reactivar:', field: 'enablePrograms', id: (it) => it.id, from: (raw) => raw.disabledPrograms, renderItem: startupItem },
+    { label: 'Tareas deshabilitadas, para reactivar:', field: 'enableTasks', id: (it) => it.id, from: (raw) => raw.disabledTasks, renderItem: startupItem },
+  ],
+  ram: [
+    { label: 'Procesos identificados a liberar:', field: 'processes', id: (it) => String(it.pid), from: (raw) => raw.known, renderItem: process },
+    {
+      label: 'Procesos no identificados:',
+      hint: 'En segundo plano y sin descripción conocida: revísalos antes de liberarlos. No entran en "Todos".',
+      field: 'unknownProcesses',
+      id: (it) => String(it.pid),
+      from: (raw) => raw.unknown,
+      bulk: false,
+      renderItem: process,
+    },
+    {
+      label: 'No recomendado (editores, navegadores, sincronización, chat):',
+      hint: 'Cerrarlos sin guardar pierde tu trabajo o tu sesión. No entran en "Todos" ni aparecen marcados.',
+      field: 'riskyProcesses',
+      id: (it) => String(it.pid),
+      from: (raw) => raw.risky,
+      bulk: false,
+      ack: { option: 'riskyAck', label: 'Entiendo el riesgo y quiero poder cerrar procesos de esta lista' },
+      renderItem: process,
+    },
+  ],
 };
+
+export const DEFAULT_OPTIONS = {
+  downloadsAgeDays: 30, minRamMB: 50, cleanMode: 'soft', riskyAck: false, bufferbloat: false, mode: 'demand',
+};
+
+/** Los grupos de un modulo con sus elementos, a partir de lo que dejo el ultimo escaneo. */
+export function buildGroups(module, raw) {
+  const source = raw ?? (module === 'cleanup' ? CLEAN_CATEGORIES : []);
+  return (PANELS[module] ?? []).map((g) => ({ ...g, items: (g.from ? g.from(source) : source) ?? [] }));
+}
+
+export const defaultSelection = (groups) => Object.fromEntries(
+  groups.map((g) => [g.field, g.preselect ? g.items.filter(g.preselect).map(g.id) : []]),
+);
+
+/** Lo elegido que existe en la lista a la vista y cuyo riesgo se acepto. */
+export const pickedIds = (group, selection, options) => (group.ack && !options[group.ack.option] ? [] : group.items
+  .map(group.id).filter((id) => selection[group.field]?.includes(id)));
+
+const OPTION_FIELDS = { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRamMB'], oemdebloat: ['mode'] };
+const optionBody = (fields, options) => Object.fromEntries((fields ?? []).map((f) => [f, options[f]]));
+
+export const scanBody = (module, options) => optionBody(
+  { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRamMB'], network: ['bufferbloat'] }[module], options,
+);
+
+export function actionBody(module, groups, selection, options) {
+  const picked = groups.map((g) => {
+    const ids = pickedIds(g, selection, options);
+    // La ruta valida los PID como texto "1,2,3".
+    return [g.field, module === 'ram' ? ids.join(',') : ids];
+  });
+  return { ...Object.fromEntries(picked), ...optionBody(OPTION_FIELDS[module], options) };
+}

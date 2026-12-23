@@ -31,6 +31,7 @@
     "targets": ["nsis"],
     "resources": [
       "../server/server.js",
+      "../server/cli.js",
       "../server/package.json",
       "../server/lib/*",
       "../server/node_modules/**/*",

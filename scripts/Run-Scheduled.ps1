@@ -31,8 +31,15 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Resolver directorio de datos y ubicacion del repositorio/instalacion
-$ProjectRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
-$ReportsDir = Join-Path $ProjectRoot 'reports'
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# La app instalada (Tauri deja sus archivos en _up_) guarda sus datos en AppData: el
+# historial y el diario para deshacer tienen que quedar donde ella los lee.
+$DataDir = $ProjectRoot
+if ((Split-Path $ProjectRoot -Leaf) -eq '_up_') {
+    $DataDir = Join-Path $env:APPDATA 'optihelx'
+    $env:OPTIHELX_DATA_DIR = $DataDir
+}
+$ReportsDir = Join-Path $DataDir 'reports'
 if (-not (Test-Path -LiteralPath $ReportsDir)) {
     New-Item -ItemType Directory -Path $ReportsDir -Force | Out-Null
 }
@@ -40,7 +47,7 @@ $HistoryFile = Join-Path $ReportsDir 'scheduled-automation.jsonl'
 
 function Write-History([string]$prof, [bool]$success, [string]$summary, [double]$freedMB, [int]$durationMs, [string]$errMsg = $null) {
     $entry = [PSCustomObject]@{
-        timestamp   = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+        timestamp   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
         profileId   = $prof
         success     = $success
         summary     = $summary
@@ -97,8 +104,9 @@ if (-not $Force) {
 }
 
 # 2. Localizar interprete de Node.js
-$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-$nodeExe = if ($nodeCmd) { $nodeCmd.Source } else { $null }
+$bundledNode = Join-Path $ProjectRoot 'resources\node\node.exe'
+$nodeCmd = if (Test-Path -LiteralPath $bundledNode) { $null } else { Get-Command node -ErrorAction SilentlyContinue }
+$nodeExe = if ($nodeCmd) { $nodeCmd.Source } elseif (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { $null }
 if (-not $nodeExe) {
     $fallbackNode = Join-Path $env:ProgramFiles 'nodejs\node.exe'
     if (Test-Path -LiteralPath $fallbackNode) {

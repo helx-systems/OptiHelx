@@ -339,7 +339,7 @@ describe('rutas', () => {
 
   it('health avisa solo mientras algo cambia Windows', async () => {
     // El texto exacto que busca server_busy en src-tauri/src/lib.rs.
-    const busy = async () => (await (await fetch(`${base}/api/health`)).text()).includes('"busy":true');
+    const busy = async () => (await (await fetch(`${base}/api/health`)).text()).includes('"busy":false') === false;
     const scan = held();
     const change = held();
     const a = startJob({ key: 'scan:apps', modules: ['apps'], run: scan.run });

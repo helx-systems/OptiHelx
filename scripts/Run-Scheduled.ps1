@@ -135,9 +135,12 @@ $procInfo.UseShellExecute = $false
 $procInfo.CreateNoWindow = $true
 
 $proc = [System.Diagnostics.Process]::Start($procInfo)
-$stdout = $proc.StandardOutput.ReadToEnd()
-$stderr = $proc.StandardError.ReadToEnd()
+# Las dos salidas a la vez: leidas en orden, la CLI se bloquea al llenar la de errores,
+# por donde manda el avance.
+$errTask = $proc.StandardError.ReadToEndAsync()
+$null = $proc.StandardOutput.ReadToEnd()
 $proc.WaitForExit()
+$stderr = $errTask.Result
 $sw.Stop()
 
 $duration = [int]$sw.ElapsedMilliseconds

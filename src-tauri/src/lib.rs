@@ -284,19 +284,21 @@ fn spawn_server() -> Result<ServerState, String> {
 
 const SERVER_PORT: u16 = 3001;
 
-/// El servidor dice si hay una operación cambiando Windows. Si no contesta, no hay nada
-/// que proteger y la ventana se cierra.
+/// El servidor dice si hay una operación cambiando Windows. Sin servidor no hay nada que
+/// proteger; si está pero no contesta bien, no se sabe y conviene preguntar.
 fn server_busy(port: u16) -> bool {
-    let ask = || -> std::io::Result<String> {
-        let timeout = Duration::from_millis(500);
-        let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout)?;
-        stream.set_read_timeout(Some(timeout))?;
+    let address = ([127, 0, 0, 1], port).into();
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(500)) else {
+        return false;
+    };
+    let mut ask = || -> std::io::Result<String> {
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
         stream.write_all(format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes())?;
         let mut answer = String::new();
         stream.read_to_string(&mut answer)?;
         Ok(answer)
     };
-    ask().is_ok_and(|answer| answer.contains("\"busy\":true"))
+    !ask().is_ok_and(|answer| answer.contains("\"busy\":false"))
 }
 
 #[cfg(windows)]
@@ -305,7 +307,7 @@ fn confirm_close() -> bool {
         MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO,
     };
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let text = wide("OptiHelx está cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?");
+    let text = wide("OptiHelx puede estar cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?");
     let title = wide("OptiHelx");
     // SAFETY: ambos textos terminan en cero y viven hasta que MessageBoxW retorna.
     let answer = unsafe {
@@ -399,6 +401,7 @@ mod tests {
             (busy, port)
         };
         assert!(answer(r#"{"status":"ok","busy":true}"#).0);
+        assert!(answer(r#"{"error":"otra cosa"}"#).0, "sin una respuesta clara, pregunta");
         let (busy, closed_port) = answer(r#"{"status":"ok","busy":false}"#);
         assert!(!busy);
         assert!(!server_busy(closed_port), "sin servidor no hay nada que proteger");

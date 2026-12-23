@@ -192,7 +192,7 @@ export default function Scheduler() {
         </p>
 
         {/* Selector de pestañas */}
-        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.25rem', borderBottom: '1px solid var(--color-rule)', paddingBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '1.25rem', borderBottom: '1px solid var(--color-rule)', paddingBottom: '0.75rem' }}>
           <button
             className={`btn ${activeTab === 'profiles' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: 'var(--text-sm)' }}

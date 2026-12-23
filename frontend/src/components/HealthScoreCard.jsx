@@ -130,9 +130,10 @@ export default function HealthScoreCard() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(110px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
             gap: 'var(--space-3) var(--space-4)',
-            flex: 1,
+            flex: '1 1 260px',
+            minWidth: 0,
             maxWidth: 480,
           }}
         >
@@ -142,7 +143,7 @@ export default function HealthScoreCard() {
             const pct = maxVal > 0 ? Math.min(100, Math.max(0, Math.round((scoreVal / maxVal) * 100))) : 0;
             return (
               <div key={b.category} style={{ minWidth: 100 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)', fontSize: '11px', marginBottom: 2 }}>
                   <span style={{ color: 'var(--color-ink-2)' }}>{b.category}</span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? 'Falta' : `${pct}%`}</span>
                 </div>

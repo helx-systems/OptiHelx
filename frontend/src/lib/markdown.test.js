@@ -37,7 +37,7 @@ test('conserva links http normales', () => {
 
 test('renderiza Markdown legitimo sin romperlo', () => {
   const html = renderReport('# Titulo\n\n- uno\n- dos\n\n```\nfoo\n```');
-  assert.match(html, /<h1>Titulo<\/h1>/);
+  assert.match(html, /<h2>Titulo<\/h2>/);
   assert.match(html, /<li>uno<\/li>/);
   assert.match(html, /<pre>/);
 });

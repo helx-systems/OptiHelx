@@ -162,6 +162,7 @@ export default function LargeFilesHunter() {
 
           <select
             className="input-field"
+            aria-label="Categoría de archivo"
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             style={{

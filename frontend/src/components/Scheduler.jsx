@@ -157,7 +157,7 @@ export default function Scheduler() {
   if (loading) {
     return (
       <div className="glass-panel" style={{ padding: '2rem' }}>
-        <h2 className="panel-title">Programador de Tareas y Automatización</h2>
+        <h1 className="panel-title">Programador de Tareas y Automatización</h1>
         {[1, 2, 3].map((i) => (
           <div key={i} className="skeleton" style={{ width: '100%', height: '50px', marginBottom: '1rem' }} />
         ))}
@@ -184,9 +184,9 @@ export default function Scheduler() {
   return (
     <div className="glass-panel" style={{ padding: '2rem' }}>
       <header style={{ marginBottom: '1.5rem' }}>
-        <h2 className="panel-title" style={{ fontSize: 'var(--text-xl)', marginBottom: '0.25rem' }}>
+        <h1 className="panel-title" style={{ fontSize: 'var(--text-xl)', marginBottom: '0.25rem' }}>
           Automatización y Mantenimiento Autónomo
-        </h2>
+        </h1>
         <p style={{ color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)', margin: 0 }}>
           Configura rutinas periódicas en Windows Task Scheduler que corren en segundo plano sin necesidad de abrir la aplicación.
         </p>
@@ -316,7 +316,7 @@ export default function Scheduler() {
                         >
                           <ModuleIcon moduleKey={prof.icon || prof.id} size={18} />
                         </span>
-                        <span style={{ fontWeight: 600, fontSize: 'var(--text-md)', color: prof.color }}>
+                        <span style={{ fontWeight: 600, fontSize: 'var(--text-md)', color: 'var(--color-ink)' }}>
                           {prof.name}
                         </span>
                       </div>

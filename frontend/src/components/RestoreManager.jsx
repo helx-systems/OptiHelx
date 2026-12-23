@@ -76,6 +76,7 @@ export default function RestoreManager() {
           <input
             type="text"
             className="input-field"
+            aria-label="Descripción del punto de restauración"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Descripción (ej. OptiHelx Pre-Clean)"

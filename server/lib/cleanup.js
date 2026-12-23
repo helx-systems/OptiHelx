@@ -257,7 +257,8 @@ const RECYCLE_BIN_ROOT = `${(process.env.SystemDrive || 'C:').replace(/\\$/, '')
  * se toca. Medir y vaciar usan esto mismo.
  */
 async function ownRecycleBin() {
-  const r = await spawnCapture('whoami', ['/user', '/fo', 'csv', '/nh'], 10000);
+  // Ruta completa: Git para Windows trae otro `whoami` que no conoce /user.
+  const r = await spawnCapture(join(WINDIR, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], 10000);
   const sid = r.code === 0 && r.stdout.match(/"(S-1-[\d-]+)"/)?.[1];
   if (!sid) return { error: 'no se pudo identificar al usuario actual' };
   const dir = join(RECYCLE_BIN_ROOT, sid);

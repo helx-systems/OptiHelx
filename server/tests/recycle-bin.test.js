@@ -12,7 +12,7 @@ const { collectFailures, loadItems } = await import('../lib/shared.js');
 const bin = join(root, 'drive', '$Recycle.Bin');
 const mine = join(bin, 'S-1-5-21-1-2-3-1001');
 const other = join(bin, 'S-1-5-21-1-2-3-1002');
-const whoami = (cmd) => (cmd === 'whoami' ? { stdout: '"pc\\yo","S-1-5-21-1-2-3-1001"\r\n' } : {});
+const whoami = (cmd) => (cmd.endsWith('\\System32\\whoami.exe') ? { stdout: '"pc\\yo","S-1-5-21-1-2-3-1001"\r\n' } : {});
 
 beforeEach(() => {
   rmSync(bin, { recursive: true, force: true });

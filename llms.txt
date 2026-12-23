@@ -4,7 +4,7 @@
 
 ## Modules (16)
 - `updates`: winget, pip, npm and Chocolatey updates.
-- `cleanup`: temp files, caches, old downloads and the Recycle Bin, inside allowed folders only.
+- `cleanup`: temp files, caches, old downloads and the Recycle Bin, inside allowed folders only. Old downloads go to the Recycle Bin.
 - `startup`: startup programs, auto-start services and logon tasks.
 - `ram`: memory use per process and closing the ones you pick.
 - `network`: connectivity, latency, adapters, DNS flush.

@@ -116,7 +116,7 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
       })}
 
       {module === 'cleanup' && selection.cleanCategories?.includes('downloads') && (
-        <Range label="Antigüedad de descargas a borrar:" unit="días" min="1" max="365" value={options.downloadsAgeDays} onChange={(downloadsAgeDays) => setOptions({ downloadsAgeDays })} disabled={disabled} />
+        <Range label="Antigüedad de descargas a enviar a la Papelera:" unit="días" min="1" max="365" value={options.downloadsAgeDays} onChange={(downloadsAgeDays) => setOptions({ downloadsAgeDays })} disabled={disabled} />
       )}
 
       {raw === null && module !== 'cleanup' && module !== 'network' && (

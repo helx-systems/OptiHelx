@@ -24,7 +24,7 @@ export const CLEAN_CATEGORIES = [
   { key: 'browserCache', label: 'Caché de navegadores', hint: 'Chrome, Edge, Brave y Firefox (sin cookies)', safety: 'SAFE' },
   { key: 'thumbnails', label: 'Miniaturas de Explorer', hint: 'Caché de vistas previas de archivos', safety: 'SAFE' },
   { key: 'recycle', label: 'Papelera de reciclaje', hint: 'Vacía la papelera del sistema', safety: 'CAUTION' },
-  { key: 'downloads', label: 'Descargas antiguas', hint: 'Archivos viejos en la carpeta Descargas', safety: 'CAUTION' },
+  { key: 'downloads', label: 'Descargas antiguas', hint: 'Archivos viejos de Descargas; van a la Papelera', safety: 'CAUTION' },
 ];
 
 export const PANELS = {

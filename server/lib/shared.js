@@ -795,7 +795,7 @@ export const LONG_COMMAND_MS = 60 * 60000;
 
 const UNKILLABLE_MS = 60000;
 
-export function spawnCapture(cmd, args, timeoutMs = 120000) {
+export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -834,7 +834,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
       resolve({ code: -1, stdout, stderr, timedOut: true });
     }, timeoutMs);
     try {
-      proc = spawn(cmd, args, { windowsHide: true, shell: false });
+      proc = spawn(cmd, args, { windowsHide: true, shell: false, ...(env && { env: { ...process.env, ...env } }) });
     } catch (err) {
       clearTimeout(timer);
       resolve({ code: -1, stdout: '', stderr: err.message });

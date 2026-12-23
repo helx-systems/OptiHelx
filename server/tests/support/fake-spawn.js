@@ -26,9 +26,9 @@ export const scQc = (name, displayName = name, start = '2   AUTO_START') => [
   '        NOMBRE_INICIO_SERVICIO: LocalSystem', '',
 ].join('\r\n');
 
-createRequire(import.meta.url)('child_process').spawn = (cmd, args = []) => {
+createRequire(import.meta.url)('child_process').spawn = (cmd, args = [], opts = {}) => {
   calls.push([cmd, ...args].join(' '));
-  const { code = 0, stdout = '', stderr = '', hang = false } = respond(cmd, args) ?? {};
+  const { code = 0, stdout = '', stderr = '', hang = false } = respond(cmd, args, opts) ?? {};
   const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {}, pid: hang ? 999999 : undefined });
   if (hang) return proc;
   setImmediate(() => {

@@ -128,6 +128,7 @@ export async function runPrivacyScanNative(onOutput) {
     date: today, reportPath,
     total_settings: PRIVACY_SETTINGS.length,
     hardened_count: hardenedCount,
+    pending_ids: results.filter((s) => !s.safe).map((s) => s.id),
     error: scanError,
   }, onOutput,
   // `index` es 1-based y es exactamente lo que espera la accion.

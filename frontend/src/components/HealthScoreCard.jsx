@@ -306,13 +306,13 @@ export default function HealthScoreCard({ onOptimized }) {
             marginTop: 'var(--space-4)',
             padding: 'var(--space-3)',
             borderRadius: 'var(--radius-sm)',
-            backgroundColor: executionResult.dryRun ? 'rgba(56, 189, 248, 0.1)' : 'rgba(34, 197, 94, 0.1)',
-            border: `1px solid ${executionResult.dryRun ? 'var(--color-accent)' : 'var(--color-success)'}`,
+            backgroundColor: executionResult.dryRun ? 'rgba(56, 189, 248, 0.1)' : executionResult.ok ? 'rgba(34, 197, 94, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+            border: `1px solid ${executionResult.dryRun ? 'var(--color-accent)' : executionResult.ok ? 'var(--color-success)' : 'var(--color-warning)'}`,
             fontSize: 'var(--text-xs)',
           }}
         >
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
-            {executionResult.dryRun ? '[SIMULACION] Simulación completada' : '[OK] Optimización rápida finalizada'}: {executionResult.executedCount} módulos procesados.
+            {executionResult.dryRun ? '[SIMULACION] Simulación completada' : executionResult.ok ? '[OK] Optimización rápida finalizada' : '[AVISO] Optimización rápida con errores'}: {executionResult.executedCount} módulos procesados.
           </div>
           {executionResult.results?.map((r) => (
             <div key={r.id} style={{ color: 'var(--color-ink-2)', marginLeft: 'var(--space-2)' }}>

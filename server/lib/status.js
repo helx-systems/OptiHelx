@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { MODULES, loadJsonSafe } from './shared.js';
+import { integrityHealth } from './integrity.js';
 
 // ═══════════════════════════════════════════════════════
 // Estado Consolidado del Sistema (server/lib/status.js)
@@ -163,6 +164,7 @@ export function getConsolidatedStatus() {
         lastScan: p.date,
         totalSettings: p.total_settings || 16,
         hardenedCount: p.hardened_count || 0,
+        pendingIds: p.pending_ids,
         error: p.error,
       };
     })(),
@@ -183,13 +185,13 @@ export function getConsolidatedStatus() {
     integrity: (() => {
       const i = loadJsonSafe(
         join(MODULES.integrity.dir, 'reports', MODULES.integrity.countsFile),
-        { date: null, dismStatus: 'DESCONOCIDO', sfcStatus: 'DESCONOCIDO', healthy: true, error: true },
+        { date: null, dismStatus: 'DESCONOCIDO', sfcStatus: 'DESCONOCIDO', healthy: null, error: true },
       );
       return {
         lastScan: i.date,
         dismStatus: i.dismStatus || 'DESCONOCIDO',
         sfcStatus: i.sfcStatus || 'DESCONOCIDO',
-        healthy: i.healthy !== false,
+        healthy: integrityHealth(i.dismStatus, i.sfcStatus),
         error: i.error,
       };
     })(),

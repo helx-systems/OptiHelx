@@ -39,17 +39,25 @@ export function parseSfcVerify(stdout) {
   return 'DESCONOCIDO';
 }
 
+// true/false solo con un veredicto real; null = no se pudo verificar (sin permisos, timeout, salida no reconocida).
+export function integrityHealth(dism, sfc) {
+  if (dism === 'REPARABLE' || dism === 'CORRUPTO' || sfc === 'ARCHIVOS_CORRUPTOS') return false;
+  return dism === 'SALUDABLE' && sfc === 'INTEGRO' ? true : null;
+}
+
+export const integrityIO = { run: spawnCapture };
+
 export async function runIntegrityScanNative(onOutput) {
   const paths = prepareReport('integrity');
   const { today, reportPath } = paths;
 
   onOutput('Iniciando auditoría rápida de integridad de Windows (DISM /CheckHealth)...');
-  const dismCheck = await spawnCapture('dism', ['/Online', '/Cleanup-Image', '/CheckHealth'], 30000);
+  const dismCheck = await integrityIO.run('dism', ['/Online', '/Cleanup-Image', '/CheckHealth'], 30000);
   const dismStatus = parseDismHealth(dismCheck.stdout);
   onOutput(`- Estado del Almacén de Componentes (DISM): ${dismStatus}`);
 
   onOutput('Verificando archivos de sistema protegidos (SFC /verifyonly)...');
-  const sfcCheck = await spawnCapture('sfc', ['/verifyonly'], 45000);
+  const sfcCheck = await integrityIO.run('sfc', ['/verifyonly'], 45000);
   const sfcStatus = parseSfcVerify(sfcCheck.stdout);
   onOutput(`- Estado de Archivos de Sistema (SFC): ${sfcStatus}`);
 
@@ -64,14 +72,18 @@ export async function runIntegrityScanNative(onOutput) {
 
   if (dismStatus === 'REPARABLE' || dismStatus === 'CORRUPTO') {
     lines.push('- [REQUERIDO] Ejecutar reparación de imagen con DISM /RestoreHealth.');
-  } else {
+  } else if (dismStatus === 'SALUDABLE') {
     lines.push('- Almacén de componentes en estado saludable.');
+  } else {
+    lines.push('- Almacén de componentes: no se pudo verificar. Ejecuta OptiHelx como administrador y repite.');
   }
 
   if (sfcStatus === 'ARCHIVOS_CORRUPTOS') {
     lines.push('- [REQUERIDO] Ejecutar SFC /scannow para reparar archivos dañados.');
-  } else {
+  } else if (sfcStatus === 'INTEGRO') {
     lines.push('- Archivos protegidos del sistema íntegros.');
+  } else {
+    lines.push('- Archivos protegidos: no se pudo verificar. Ejecuta OptiHelx como administrador y repite.');
   }
 
   lines.push('- [OPCIONAL] Limpiar componentes obsoletos de WinSxS (StartComponentCleanup) para recuperar espacio.');
@@ -106,7 +118,7 @@ export async function runIntegrityScanNative(onOutput) {
     reportPath,
     dismStatus,
     sfcStatus,
-    healthy: dismStatus === 'SALUDABLE' && sfcStatus === 'INTEGRO',
+    healthy: integrityHealth(dismStatus, sfcStatus),
   }, onOutput, items);
 }
 

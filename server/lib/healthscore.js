@@ -6,6 +6,9 @@
 // Privacidad y Rendimiento) y sugiere acciones inmediatas.
 // ═══════════════════════════════════════════════════════
 
+// Lo que "Optimizar Todo" no toca: apagar dispositivos pide decision expresa.
+export const QUICK_PRIVACY_EXCLUDED = ['location', 'camera', 'microphone'];
+
 export function calculateHealthScore(status = {}, telemetry = {}) {
   let score = 100;
   const breakdown = [];
@@ -95,11 +98,14 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   } else if (unhardened > 0) {
     privacyScore -= unhardened * 1.5;
   }
-  if (unhardened > 0) {
+  // El boton solo se ofrece por lo que de verdad va a cambiar. Un reporte viejo
+  // no trae pendingIds: se ofrece sin conteo hasta el proximo escaneo.
+  const quickIds = privacy.pendingIds?.filter((id) => !QUICK_PRIVACY_EXCLUDED.includes(id));
+  if (unhardened > 0 && quickIds?.length !== 0) {
     quickFixes.push({
       id: 'privacy',
       title: 'Proteger ajustes de privacidad y telemetría',
-      desc: `Aplicar configuración segura a ${unhardened} opciones de Windows.`,
+      desc: `Aplicar configuración segura a ${quickIds ? `${quickIds.length} opciones de Windows` : 'las opciones pendientes'}. Ubicación, cámara y micrófono no se tocan.`,
       module: 'privacy',
       actionEndpoint: '/action/privacy',
       safety: 'SAFE',

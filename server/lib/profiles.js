@@ -3,6 +3,15 @@ import { runPrivacyActionNative } from './privacy.js';
 import { runNetworkActionNative } from './network.js';
 import { runCleanupActionNative } from './cleanup.js';
 import { runRamActionNative } from './ram.js';
+import { collectFailures, reportFailure } from './shared.js';
+
+export const STEP_HANDLERS = {
+  gaming: runGamingActionNative,
+  privacy: runPrivacyActionNative,
+  network: runNetworkActionNative,
+  cleanup: runCleanupActionNative,
+  ram: runRamActionNative,
+};
 
 // ═══════════════════════════════════════════════════════
 // Motor de Perfiles de Optimización del Sistema (profiles.js)
@@ -96,21 +105,13 @@ export async function applyProfile(profileId, { dryRun = false } = {}, onOutput 
     }
 
     try {
-      let res;
-      if (step.module === 'gaming') {
-        res = await runGamingActionNative(envVars, onOutput);
-      } else if (step.module === 'privacy') {
-        res = await runPrivacyActionNative(envVars, onOutput);
-      } else if (step.module === 'network') {
-        res = await runNetworkActionNative(envVars, onOutput);
-      } else if (step.module === 'cleanup') {
-        res = await runCleanupActionNative(envVars, onOutput);
-      } else if (step.module === 'ram') {
-        res = await runRamActionNative(envVars, onOutput);
-      }
-      results.push({ module: step.module, ok: true, res });
+      const { result: res, failures } = await collectFailures(
+        () => STEP_HANDLERS[step.module](envVars, onOutput),
+      );
+      results.push({ module: step.module, ok: failures.length === 0, res });
     } catch (err) {
       onOutput(`[ERROR] Falló el paso ${step.module}: ${err.message}`);
+      reportFailure(`paso ${step.module}: ${err.message}`);
       results.push({ module: step.module, ok: false, error: err.message });
     }
   }

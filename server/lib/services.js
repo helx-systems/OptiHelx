@@ -238,6 +238,8 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
         `Detener servicio ${info.name}`,
         () => spawnCapture('sc.exe', ['stop', info.name]),
         { target: info.name, previousValue: 'Running', newValue: 'Stopped' },
+        // Se detuvo entre la consulta y el stop: no es un fallo.
+        { tolerate: (r) => r.code === 1062 || /1062|no se ha iniciado|not been started/i.test(errText(r)) },
       );
       if (!stopResult.simulated) {
         if (stopResult.ok) {

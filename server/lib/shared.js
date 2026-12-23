@@ -607,15 +607,18 @@ export function appendChange(moduleKey, entry) {
  * como irreversible en vez de fingir que se puede deshacer.
  */
 export function makeGuard(moduleKey, { dryRun, writeLog }) {
-  return async function guard(description, fn, meta = {}) {
+  return async function guard(description, fn, meta = {}, { tolerate } = {}) {
     if (dryRun) {
       writeLog(`[SIMULACION] ${description}`);
       return { simulated: true, ok: true };
     }
     const result = await fn();
-    const ok = result?.ok ?? (result?.code === 0);
+    // 3010 y 1641 son exito de Windows que pide o inicia un reinicio.
+    const ok = result?.ok ?? [0, 3010, 1641].includes(result?.code);
     if (ok) {
       appendChange(moduleKey, { action: description, ...meta });
+    } else if (!tolerate?.(result)) {
+      reportFailure(description);
     }
     return { ...result, ok, simulated: false };
   };
@@ -638,6 +641,43 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
  * que recibir opciones. Si el cliente se va, el signal aborta y mueren los hijos.
  */
 export const jobContext = new AsyncLocalStorage();
+
+// Los modulos registran el fallo y siguen con el resto de la seleccion; quien
+// lanzo el trabajo decide con esta lista si hubo exito.
+export function reportFailure(what) {
+  jobContext.getStore()?.failures?.push(what);
+}
+
+export async function collectFailures(fn) {
+  const parent = jobContext.getStore();
+  const failures = [];
+  const result = await jobContext.run({ ...parent, failures }, fn);
+  parent?.failures?.push(...failures);
+  return { result, failures };
+}
+
+export function failureMessage(failures) {
+  return `${failures.length} operacion(es) fallaron: ${failures.slice(0, 3).join('; ')}. `
+    + 'Revisa el log; algunas requieren ejecutar como administrador.';
+}
+
+/**
+ * Corre un trabajo y emite su cierre: `error` si algo fallo y `done` con el
+ * exitCode. `claim` devuelve false si otro (timeout, desconexion) ya lo cerro.
+ */
+export async function finishJob(task, send, claim = () => true) {
+  let error = null;
+  try {
+    const { failures } = await collectFailures(task);
+    if (failures.length) error = failureMessage(failures);
+  } catch (err) {
+    error = err.message;
+  }
+  if (!claim()) return false;
+  if (error !== null) send('error', error);
+  send('done', { exitCode: error === null ? 0 : 1, timedOut: false });
+  return true;
+}
 
 function killTree(proc) {
   if (!proc?.pid) return;

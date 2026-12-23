@@ -466,7 +466,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));
         const errRaw = dryRun ? '' : (res.stderr || res.stdout || '').trim();
 
-        if (code === 0 || dryRun) {
+        if (res.ok || dryRun) {
           writeLog(`  - ${item.name} actualizado con éxito.`);
           results.push({ item: item.id, name: item.name, ok: true, status: 'updated' });
         } else if (code === -1978335189 || /elevation|administrator|permisos/i.test(errRaw)) {

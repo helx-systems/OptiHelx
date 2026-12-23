@@ -1,7 +1,7 @@
 import { totalmem, freemem } from 'os';
 import {
   spawnCapture, isAdminWindows, parseCsvLine,
-  makeLogger, makeGuard, prepareReport, finishReport, errText,
+  makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -456,6 +456,8 @@ export async function runRamActionNative(envVars, onOutput) {
       () => spawnCapture('taskkill', ['/PID', String(pid), '/F']),
       // Sin previousValue: un proceso terminado no se puede restaurar.
       { target: `${p.name} (PID ${pid})`, memMB: p.memMB, tier: p.tier },
+      // 128: el proceso ya habia terminado.
+      { tolerate: (res) => res.code === 128 },
     );
     if (r.simulated) return;
     if (r.ok) {
@@ -526,8 +528,10 @@ export async function runRamActionNative(envVars, onOutput) {
       if (purgeResult.code === 0 && status === 0) {
         writeLog('Lista en espera vaciada correctamente.');
       } else if (m && (m[2] === 'False' || m[3] === 'False')) {
+        if (purgeResult.ok) reportFailure('Vaciar la lista en espera de memoria');
         writeLog(`ERROR vaciando lista en espera: el token de administrador no tiene el privilegio necesario (SeProfileSingleProcessPrivilege=${m[2]}, SeIncreaseQuotaPrivilege=${m[3]}). Revisa la directiva de seguridad local "Asignacion de derechos de usuario".`);
       } else {
+        if (purgeResult.ok) reportFailure('Vaciar la lista en espera de memoria');
         writeLog(`ERROR vaciando lista en espera (NTSTATUS=${status ?? 'desconocido'}): ${(purgeResult.stderr || '').trim().slice(0, 200)}`);
       }
     }

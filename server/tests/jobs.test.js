@@ -148,6 +148,19 @@ describe('resultado honesto', () => {
     assert.equal(job.status, 'cancelled');
   });
 
+  it('cancelar algo que no se dejo detener lo dice, aunque la tarea lance', async () => {
+    const { job, done } = startJob({ key: 'x', exclusive: true, run: async ({ signal }) => {
+      await new Promise((r) => { signal.addEventListener('abort', r); });
+      isCancelled();
+      shared.jobContext.getStore().failures.push('winget no se dejó detener'); // lo que hace spawnCapture
+      throw new Error('Cancelado');
+    } });
+    cancelJob(job.id);
+    await done;
+    assert.equal(job.status, 'cancelled');
+    assert.match(job.error, /no se dejó detener/);
+  });
+
   it('un escaneo cancelado no pisa el ultimo reporte bueno', async () => {
     const report = (items) => finishReport(prepareReport('apps'), ['x'], {}, () => {}, items);
     await startJob({ key: 'scan:apps', run: async () => report([{ id: 'buena' }]) }).done;

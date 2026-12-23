@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const dataDir = mkdtempSync(join(tmpdir(), 'optihelx-journal-'));
 process.env.OPTIHELX_DATA_DIR = dataDir;
 
-const { MODULES, appendChange, readChanges } = await import('../lib/shared.js');
+const { MODULES, appendChange, collectFailures, makeGuard, readChanges } = await import('../lib/shared.js');
 const { undoChange, listAllChanges } = await import('../lib/changes.js');
 
 after(() => rmSync(dataDir, { recursive: true, force: true }));
@@ -59,9 +59,17 @@ describe('diario que otro programa tiene abierto', () => {
     assert.deepEqual(actions(), ['uno', 'dos', 'tres']);
   });
 
+  it('un cambio aplicado que no se pudo anotar se informa y no corta lo que sigue', async () => {
+    const guard = makeGuard('power', { dryRun: false, writeLog: () => {} });
+    const { result, failures } = await collectFailures(() => locked('renameSync', 99, () => guard('plan', async () => ({ code: 0 }))));
+    assert.equal(result.ok, true);
+    assert.match(failures[0], /se aplicó, pero no se pudo anotar/);
+  });
+
   it('si no se libera, lo dice y no lo aparta', async () => {
     await locked('readFileSync', 99, () => assert.throws(() => appendChange('power', { action: 'x' }), /EBUSY/));
     assert.deepEqual(actions(), ['uno', 'dos', 'tres']);
     assert.deepEqual(listAllChanges().unreadable, ['privacy']);
+    await locked('readFileSync', 99, () => assert.ok(listAllChanges().unreadable.includes('power'), 'los demas se siguen viendo'));
   });
 });

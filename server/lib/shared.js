@@ -669,7 +669,13 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
     // 3010 y 1641 son exito de Windows que pide o inicia un reinicio.
     const ok = result?.ok ?? [0, 3010, 1641].includes(result?.code);
     if (ok) {
-      appendChange(moduleKey, { action: description, ...meta });
+      try {
+        appendChange(moduleKey, { action: description, ...meta });
+      } catch (err) {
+        // Ya esta aplicado: se dice y se sigue, para que el modulo guarde lo suyo.
+        reportFailure(`${description}: se aplicó, pero no se pudo anotar para deshacerlo`);
+        writeLog(`[ERROR] ${description}: se aplicó, pero no se pudo anotar: ${err.message}`);
+      }
     } else if (!tolerate?.(result)) {
       reportFailure(description);
     }
@@ -717,9 +723,15 @@ export function reportFailure(what) {
 export async function collectFailures(fn) {
   const parent = jobContext.getStore();
   const failures = [];
-  const result = await jobContext.run({ ...parent, failures }, fn);
-  parent?.failures?.push(...failures);
-  return { result, failures };
+  try {
+    const result = await jobContext.run({ ...parent, failures }, fn);
+    return { result, failures };
+  } catch (err) {
+    err.failures = failures;
+    throw err;
+  } finally {
+    parent?.failures?.push(...failures);
+  }
 }
 
 export function failureMessage(failures) {

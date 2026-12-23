@@ -100,7 +100,8 @@ const REVERTERS = {
       // Se habia reactivado: se quita otra vez y vuelve a la lista de deshabilitados.
       // El tipo se lee antes de borrar porque las filas viejas no lo guardaron.
       const current = await spawnCapture('reg', ['query', key, '/v', valueName]);
-      const valueType = current.stdout.match(/\s{2,}(REG_[A-Z_]+)\s{2,}/)?.[1] || change.valueType || 'REG_SZ';
+      // La accion lo nombra; el del registro puede ser el que dejo un deshacer de la 1.6.0.
+      const valueType = change.action?.match(/\((REG_[A-Z_]+)\)$/)?.[1] || current.stdout.match(/\s{2,}(REG_[A-Z_]+)\s{2,}/)?.[1] || change.valueType || 'REG_SZ';
       const r = await spawnCapture('reg', ['delete', key, '/v', valueName, '/f']);
       if (r.code !== 0) return { ok: false, detail: errText(r) };
       setDisabledRegistryEntry(key, valueName, { name: valueName, command: change.newValue, valueType, keyPath: key, source: key });
@@ -134,7 +135,7 @@ export function listAllChanges() {
     try {
       changes.push(...readChanges(key).map((c) => (undoneInVain(c) ? { ...c, undoneAt: undefined } : c)));
     } catch (err) {
-      if (!err.damagedJournal) throw err;
+      if (!err.damagedJournal) console.warn(`Diario de ${key}: ${err.message}`);
       damaged = true;
     }
     if (damaged) unreadable.push(key);

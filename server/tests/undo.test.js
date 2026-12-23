@@ -84,6 +84,12 @@ describe('deshacer emite el comando que de verdad revierte', () => {
     assert.deepEqual(manifest(), [{ name: 'AcmeTray', command: '"C:\\acme.exe" /min', valueType: 'REG_EXPAND_SZ', keyPath: RUN, source: RUN }]);
   });
 
+  it('programa reactivado: usa el tipo que nombra la accion, no el que dejo un deshacer viejo', async () => {
+    const entry = { action: `Reactivar AcmeTray en ${RUN} (REG_EXPAND_SZ)`, target: `${RUN}\\AcmeTray`, previousValue: null, newValue: '%X%\\acme.exe', undoneAt: '2026-01-01T00:00:00.000Z' };
+    await undo('startup', entry, (_c, args) => (args[0] === 'query' ? { stdout: `${RUN}\r\n    AcmeTray    REG_SZ    null` } : {}));
+    assert.deepEqual(manifest().map((e) => e.valueType), ['REG_EXPAND_SZ']);
+  });
+
   it('programa de inicio deshabilitado: lo restaura y deja de figurar como deshabilitado', async () => {
     const entry = { target: `${RUN}\\AcmeTray`, previousValue: '%X%\\acme.exe', valueType: 'REG_EXPAND_SZ' };
     assert.deepEqual(await undo('startup', entry), [`reg add ${RUN} /v AcmeTray /t REG_EXPAND_SZ /d %X%\\acme.exe /f`]);

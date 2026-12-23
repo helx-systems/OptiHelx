@@ -158,7 +158,9 @@ async function settle(rec, run) {
       })));
       if (failures.length) error = failureMessage(failures);
     } catch (err) {
-      error = err.message;
+      // Al cancelar solo cuenta lo que quedo mal, como un proceso que no se dejo detener.
+      failures = err.failures ?? [];
+      error = failures.length && controller.signal.aborted ? failureMessage(failures) : err.message;
     }
   });
 

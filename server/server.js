@@ -344,7 +344,8 @@ const SLOW_RESCAN = new Set(['updates', 'integrity', 'network']);
 async function resyncModule(mod, onOutput) {
   // La accion ya termino: cancelar desde aca solo ahorra el reporte, no la vuelve cancelada.
   const { signal, ...store } = jobContext.getStore();
-  if (signal.aborted) return;
+  const stale = () => onOutput('No se actualizó el reporte: vuelve a escanear el módulo.');
+  if (signal.aborted) return stale();
   if (SLOW_RESCAN.has(mod)) {
     onOutput('Vuelve a escanear el módulo para ver cómo quedó.');
     return;
@@ -355,7 +356,8 @@ async function resyncModule(mod, onOutput) {
     await jobContext.run({ ...store, signal, failures, stats: { changes: 0, interrupted: false } }, () => SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput));
     if (failures.length) throw new Error(failureMessage(failures));
   } catch (err) {
-    if (!signal.aborted) onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);
+    if (signal.aborted) stale();
+    else onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);
   }
 }
 const ACTION_HANDLERS = {

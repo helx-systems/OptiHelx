@@ -46,6 +46,19 @@ describe('servidor en produccion', () => {
     assert.equal(await ask('POST', '/api/jobs/x/cancel', { origin: 'http://tauri.localhost' }), 404);
   });
 
+  it('otra web no gasta el cupo con GET, y la ventana de Tauri sigue entrando', async () => {
+    const cross = { 'sec-fetch-site': 'cross-site' };
+    for (const path of ['/api/health', '/API/status']) {
+      assert.equal(await ask('GET', path, cross), 403, path);
+      assert.equal(await ask('GET', path, { ...cross, referer: 'https://ajeno.example/x' }), 403, path);
+    }
+    for (let i = 0; i < 1100; i++) assert.equal(await ask('GET', '/api/health', cross), 403);
+    // Peticion con CORS, y navegacion (exportar), que manda Referer pero no Origin.
+    assert.equal(await ask('GET', '/api/health', { ...cross, origin: 'http://tauri.localhost' }), 200);
+    assert.equal(await ask('GET', '/api/health', { ...cross, referer: 'http://tauri.localhost/' }), 200);
+    assert.equal(await ask('GET', '/api/health', { 'sec-fetch-site': 'same-origin' }), 200);
+  });
+
   it('agotar las lecturas no impide cancelar ni saber si hay algo en curso', async () => {
     let status;
     for (let i = 0; i < 1100 && status !== 429; i++) status = await ask('GET', '/api/jobs');

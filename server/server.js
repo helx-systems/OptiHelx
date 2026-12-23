@@ -103,9 +103,17 @@ app.use((req, res, next) => {
   // Los GET de solo lectura no cambian estado; el navegador ya impide leer la
   // respuesta cross-origin sin CORS, que es justamente lo que ya no emitimos para origenes no autorizados.
   // Los de trabajos si se filtran: el stream retiene una conexion y hay tope.
-  if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.toLowerCase().startsWith('/api/jobs')) return next(); // Express no distingue mayusculas
-
   const site = req.get('sec-fetch-site');
+  const path = req.path.toLowerCase(); // Express no distingue mayusculas
+  if ((req.method === 'GET' || req.method === 'HEAD') && !path.startsWith('/api/jobs')) {
+    // Aunque no lea la respuesta, otra web gastaria el cupo de peticiones: se corta antes
+    // de los limitadores. Exportar desde Tauri es una navegacion: trae Referer, no Origin.
+    const referer = req.get('referer') ?? '';
+    const from = origin || (URL.canParse(referer) ? new URL(referer).origin : undefined); // URL.parse pide Node 22
+    if (path.startsWith('/api') && site === 'cross-site' && !ALLOWED_ORIGINS.has(from)) return res.status(403).json({ error: 'Origen no permitido' });
+    return next();
+  }
+
   const isAllowedOrigin = origin && ALLOWED_ORIGINS.has(origin);
   const badOrigin = origin && !isAllowedOrigin;
   const crossSiteWithoutAllowedOrigin = !isAllowedOrigin && site && site !== 'same-origin' && site !== 'none';

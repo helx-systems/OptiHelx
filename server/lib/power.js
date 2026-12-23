@@ -468,6 +468,7 @@ export async function runPowerActionNative(envVars, onOutput, onProgress) {
     return;
   }
   if (currentActiveGuid.toLowerCase() === planGuid) {
+    onProgress?.(100);
     writeLog(`${target.name} ya es el plan activo; no se cambia.`);
     writeLog('=== Cambio de plan de energía - fin ===');
     return;

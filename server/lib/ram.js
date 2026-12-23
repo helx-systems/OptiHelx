@@ -77,6 +77,27 @@ Add-Type -TypeDefinition $src -Language CSharp
 Write-Output ("NTSTATUS:" + [D1MemoryPurge]::PurgeStandbyListDiag())
 `;
 
+// EmptyWorkingSet no es un metodo de System.Diagnostics.Process: hay que llamar a psapi.
+// Los procesos de otros usuarios no se dejan abrir sin administrador; por eso se cuentan.
+const EMPTY_WORKING_SETS_SCRIPT = `
+$src = @"
+using System;
+using System.Runtime.InteropServices;
+public class D1WorkingSet {
+    [DllImport("psapi.dll", SetLastError = true)]
+    public static extern bool EmptyWorkingSet(IntPtr hProcess);
+}
+"@
+Add-Type -TypeDefinition $src -Language CSharp
+$done = 0
+$total = 0
+foreach ($p in Get-Process) {
+  $total++
+  try { if ([D1WorkingSet]::EmptyWorkingSet($p.Handle)) { $done++ } } catch {}
+}
+Write-Output "TRIMMED:$done/$total"
+`;
+
 const CRITICAL_PROCESSES = [
   'System Idle Process', 'System', 'svchost.exe', 'services.exe',
   'wininit.exe', 'lsass.exe', 'csrss.exe', 'winlogon.exe', 'smss.exe',
@@ -497,16 +518,19 @@ export async function runRamActionNative(envVars, onOutput) {
   // verdad — justo lo que la simulacion promete no hacer.
   writeLog('Liberando working sets...');
   const standbyResult = await guard(
-    'Vaciar el working set de todos los procesos (EmptyWorkingSet)',
-    () => spawnCapture('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command',
-      'Get-Process | ForEach-Object { try { $_.EmptyWorkingSet() } catch {} }',
-    ]),
+    'Vaciar el working set de los procesos (EmptyWorkingSet)',
+    async () => {
+      const r = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', EMPTY_WORKING_SETS_SCRIPT]);
+      const [, done = 0, total = 0] = r.stdout.match(/TRIMMED:(\d+)\/(\d+)/) ?? [];
+      return { ...r, done: Number(done), total: Number(total), ok: r.code === 0 && Number(done) > 0 };
+    },
     // Sin previousValue: el estado de memoria previo no se puede restaurar.
     { target: 'working sets del sistema' },
   );
   if (!standbyResult.simulated) {
-    writeLog(standbyResult.ok ? 'Working sets liberados.' : 'Error al liberar working sets.');
+    writeLog(standbyResult.ok
+      ? `Working sets liberados en ${standbyResult.done} de ${standbyResult.total} procesos.`
+      : `Error al liberar working sets: no funcionó en ningún proceso. ${errText({ stderr: standbyResult.stderr })}`);
   }
 
   // Vaciado real de la standby list (requiere administrador). Esto SI baja

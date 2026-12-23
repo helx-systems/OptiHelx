@@ -628,6 +628,44 @@ app.post('/api/scan/:module', safeHandler((req, res) => {
 // ═══════════════════════════════════════════════════════
 // POST /api/action/:module — aplica (o simula) lo seleccionado
 // ═══════════════════════════════════════════════════════
+const badRequest = (message) => Object.assign(new Error(message), { statusCode: 400 });
+
+// Listas de ids que elige el usuario: a que variables van y que forma tienen. Son
+// identificadores y no posiciones, porque la lista puede cambiar entre el escaneo y el
+// clic. Que el id este en el ultimo escaneo lo comprueba assertOffered.
+const NAME = /^[A-Za-z0-9_.\-$ ]{1,256}$/;
+const PATH_ID = /^[^\r\n]{1,512}$/;
+// `|` separa donde el nombre puede llevar comas (valores del registro).
+const PIPED_ID = /^[^\r\n|]{1,512}$/;
+const ID_FIELDS = {
+  programs: { env: ['OPTIMIZE_PROGRAMS'], sep: '|', valid: PIPED_ID },
+  tasks: { env: ['OPTIMIZE_TASKS'], sep: '|', valid: PIPED_ID },
+  enablePrograms: { env: ['ENABLE_PROGRAMS'], sep: '|', valid: PIPED_ID },
+  enableTasks: { env: ['ENABLE_TASKS'], sep: '|', valid: PIPED_ID },
+  services: { env: ['OPTIMIZE_SERVICES', 'SERVICES'], valid: NAME },
+  settings: { env: ['SETTINGS'], valid: NAME },
+  actions: { env: ['ACTIONS'], valid: NAME },
+  handlers: { env: ['HANDLERS'], valid: PATH_ID },
+  caches: { env: ['CACHES'], valid: NAME },
+  disks: { env: ['DISKS'], valid: /^[A-Za-z]:?$/ },
+  // Los ids de winget llevan `+`, `&`, espacios y, los MSIX, `\\`.
+  apps: { env: ['OPTIMIZE_APPS', 'APPS'], valid: /^[A-Za-z0-9._+&\-\\ ]{1,200}$/ },
+  cleanCategories: {
+    env: ['CLEAN_CATEGORIES'],
+    module: 'cleanup',
+    valid: /^(temp|windowsUpdate|crashDumps|devCache|shaderCache|browserCache|cache|thumbnails|recycle|downloads)$/,
+  },
+  packages: { env: ['PACKAGES'], module: 'updates', valid: PATH_ID },
+  items: { env: ['ITEMS'], module: 'updates', valid: PATH_ID },
+};
+// Posiciones dentro del ultimo reporte.
+const INDEX_FIELDS = {
+  processes: ['OPTIMIZE_PROCESSES'],
+  unknownProcesses: ['UNKNOWN_PROCESSES'],
+  riskyProcesses: ['RISKY_PROCESSES'],
+  privacy: ['OPTIMIZE_PRIVACY', 'PRIVACY'],
+};
+
 app.post('/api/action/:module', safeHandler((req, res) => {
   validateModule(req.params.module);
   // El guard `if (!mod.action)` que estaba aca leia metadata de los .ps1, que
@@ -647,274 +685,38 @@ app.post('/api/action/:module', safeHandler((req, res) => {
   }
 
   // ── Validacion estricta de body params ──
-
-  // Startup: IDENTIFICADORES, no indices. Un id es `HKCU\...\Run\Nombre` para
-  // el registro o la ruta del .lnk para un acceso directo. Antes eran indices
-  // sobre la lista del reporte: si entre el escaneo y el clic se agregaba o
-  // quitaba una entrada, el indice apuntaba a otra y se deshabilitaba lo que no
-  // era. Mismo bug que ya habia mordido en services.
-  //
-  // Separador `|` y no coma: un nombre de valor del registro puede contener
-  // comas, una barra vertical no puede aparecer en una ruta de Windows.
-  const validateIdList = (value, field) => {
-    const raw = Array.isArray(value) ? value : String(value || '').split('|');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    const bad = picked.filter((id) => id.length > 512 || /[\r\n|]/.test(id));
-    if (bad.length > 0) {
-      const err = new Error(`${field}: identificadores invalidos`);
-      err.statusCode = 400;
-      throw err;
-    }
-    return [...new Set(picked)].join('|');
-  };
-
-
-
-  if (req.body?.programs !== undefined) {
-    envVars.OPTIMIZE_PROGRAMS = validateIdList(req.body.programs, 'programs');
+  for (const [field, { env, module: only, sep = ',', valid }] of Object.entries(ID_FIELDS)) {
+    const value = req.body?.[field];
+    if (value === undefined || (only && only !== req.params.module)) continue;
+    const picked = (Array.isArray(value) ? value : String(value || '').split(sep)).map((s) => String(s).trim()).filter(Boolean);
+    const bad = picked.filter((id) => !valid.test(id));
+    if (bad.length > 0) throw badRequest(`${field}: valores invalidos: ${bad.slice(0, 3).join(', ')}`);
+    for (const name of env) envVars[name] = [...new Set(picked)].join(sep);
+  }
+  for (const [field, env] of Object.entries(INDEX_FIELDS)) {
+    if (req.body?.[field] === undefined) continue;
+    for (const name of env) envVars[name] = validateIndexList(req.body[field], field);
   }
 
-  if (req.body?.tasks !== undefined) {
-    envVars.OPTIMIZE_TASKS = validateIdList(req.body.tasks, 'tasks');
-  }
-
-  if (req.body?.processes !== undefined) {
-    envVars.OPTIMIZE_PROCESSES = validateIndexList(req.body.processes, 'processes');
-  }
-
-  if (req.body?.unknownProcesses !== undefined) {
-    envVars.UNKNOWN_PROCESSES = validateIndexList(req.body.unknownProcesses, 'unknownProcesses');
-  }
-
-  // Services: NOMBRES de servicios de terceros a deshabilitar.
-  // Antes eran indices sobre la lista del reporte, pero el scan la ordenaba por
-  // memoria y la accion no: el indice apuntaba a otro servicio. El nombre es
-  // estable entre scan y accion.
-  if (req.body?.services !== undefined) {
-    const raw = Array.isArray(req.body.services)
-      ? req.body.services
-      : String(req.body.services || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    // Los nombres de servicio de Windows no llevan coma ni comillas.
-    const bad = picked.filter((n) => !/^[A-Za-z0-9_.\-$ ]{1,256}$/.test(n));
-    if (bad.length > 0) {
-      const err = new Error(`Nombres de servicio invalidos: ${bad.slice(0, 3).join(', ')}`);
-      err.statusCode = 400;
-      throw err;
-    }
-    const joined = [...new Set(picked)].join(',');
-    envVars.OPTIMIZE_SERVICES = joined;
-    envVars.SERVICES = joined;
-  }
-
-  // Settings: IDs de directivas o ajustes (gaming, privacy, searchindex)
-  if (req.body?.settings !== undefined) {
-    const raw = Array.isArray(req.body.settings)
-      ? req.body.settings
-      : String(req.body.settings || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    const bad = picked.filter((s) => !/^[A-Za-z0-9_.\-$ ]{1,128}$/.test(s));
-    if (bad.length > 0) {
-      const err = new Error(`Identificadores de ajuste invalidos: ${bad.slice(0, 3).join(', ')}`);
-      err.statusCode = 400;
-      throw err;
-    }
-    envVars.SETTINGS = [...new Set(picked)].join(',');
-  }
-
-  // Actions: IDs de acciones para integrity y smartdisk
-  if (req.body?.actions !== undefined) {
-    const raw = Array.isArray(req.body.actions)
-      ? req.body.actions
-      : String(req.body.actions || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    const bad = picked.filter((s) => !/^[A-Za-z0-9_.\-$ ]{1,128}$/.test(s));
-    if (bad.length > 0) {
-      const err = new Error(`Acciones invalidas: ${bad.slice(0, 3).join(', ')}`);
-      err.statusCode = 400;
-      throw err;
-    }
-    envVars.ACTIONS = [...new Set(picked)].join(',');
-  }
-
-  // Handlers: rutas de registro para contextmenu
-  if (req.body?.handlers !== undefined) {
-    const raw = Array.isArray(req.body.handlers)
-      ? req.body.handlers
-      : String(req.body.handlers || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    const bad = picked.filter((s) => s.length > 512 || /[\r\n]/.test(s));
-    if (bad.length > 0) {
-      const err = new Error('Handlers de menu contextual invalidos');
-      err.statusCode = 400;
-      throw err;
-    }
-    envVars.HANDLERS = [...new Set(picked)].join(',');
-  }
-
-  // Caches: IDs de ubicaciones de caché de shaders para shadercache
-  if (req.body?.caches !== undefined) {
-    const raw = Array.isArray(req.body.caches)
-      ? req.body.caches
-      : String(req.body.caches || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    envVars.CACHES = [...new Set(picked)].join(',');
-  }
-
-
-
-  // Disks: letras de unidad para smartdisk (ej. "C", "D:")
-  if (req.body?.disks !== undefined) {
-    const raw = Array.isArray(req.body.disks)
-      ? req.body.disks
-      : String(req.body.disks || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    const bad = picked.filter((s) => !/^[A-Za-z]:?$/.test(s));
-    if (bad.length > 0) {
-      const err = new Error(`Letras de unidad invalidas: ${bad.slice(0, 3).join(', ')}`);
-      err.statusCode = 400;
-      throw err;
-    }
-    envVars.DISKS = [...new Set(picked)].join(',');
-  }
-
-  // Mode: modo de configuracion para oemdebloat (demand | disable)
-  if (req.body?.mode !== undefined) {
-    const mode = String(req.body.mode).trim().toLowerCase();
-    if (mode !== 'demand' && mode !== 'disable') {
-      const err = new Error('mode: debe ser demand o disable');
-      err.statusCode = 400;
-      throw err;
-    }
-    envVars.MODE = mode;
-  }
-
-  // Power: GUID del plan a activar. Antes era un indice sobre la lista del
-  // reporte, que se desplaza si se crea o borra un plan entre el escaneo y el
-  // clic. El GUID identifica al plan sin ambiguedad.
+  // Un solo plan: no es una lista.
   if (req.params.module === 'power' && req.body?.planGuid !== undefined) {
     const guid = String(req.body.planGuid || '').trim();
-    if (!/^[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}$/.test(guid)) {
-      const err = new Error('planGuid debe ser un GUID valido');
-      err.statusCode = 400;
-      throw err;
-    }
+    if (!/^[\da-fA-F]{8}(-[\da-fA-F]{4}){3}-[\da-fA-F]{12}$/.test(guid)) throw badRequest('planGuid debe ser un GUID valido');
     envVars.PLAN_GUID = guid;
   }
-
-  // Apps: IDs de paquetes winget a desinstalar, separados por coma.
-  if (req.body?.apps !== undefined) {
-    const raw = Array.isArray(req.body.apps) ? req.body.apps : String(req.body.apps || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    // El charset anterior no admitia `+`, asi que IDs reales de winget como
-    // `Notepad++.Notepad++` daban 400. Tampoco `\`, que llevan los IDs MSIX
-    // (`MSIX\Microsoft.Microsoft3DViewer_1.0.125.0_x64__8wekyb3d8bbwe`), ni el
-    // espacio ni `&`, que aparecen en IDs publicados. Nada de esto es riesgoso:
-    // spawn corre con shell:false y los argumentos van como array.
-    // La coma queda fuera a proposito: es el separador.
-    const bad = picked.filter((id) => !/^[A-Za-z0-9._+&\-\\ ]{1,200}$/.test(id));
-    if (bad.length > 0) {
-      const err = new Error(`IDs de paquete invalidos: ${bad.slice(0, 3).join(', ')}`);
-      err.statusCode = 400;
-      throw err;
-    }
-    const joined = [...new Set(picked)].join(',');
-    envVars.OPTIMIZE_APPS = joined;
-    envVars.APPS = joined;
+  // Modo de oemdebloat
+  if (req.body?.mode !== undefined) {
+    const mode = String(req.body.mode).trim().toLowerCase();
+    if (mode !== 'demand' && mode !== 'disable') throw badRequest('mode: debe ser demand o disable');
+    envVars.MODE = mode;
   }
-
-  // Privacy: indices de ajustes de privacidad a proteger.
-  if (req.body?.privacy !== undefined) {
-    const val = validateIndexList(req.body.privacy, 'privacy');
-    envVars.OPTIMIZE_PRIVACY = val;
-    envVars.PRIVACY = val;
-  }
-
-  // Procesos 'risky' (editores/navegadores/sync/chat) seleccionados a mano por
-  // el usuario, bajo su propio criterio - nunca via "todos" desde el frontend.
-  if (req.body?.riskyProcesses !== undefined) {
-    envVars.RISKY_PROCESSES = validateIndexList(req.body.riskyProcesses, 'riskyProcesses');
-  }
-
-  // Reactivacion: solo aplica al modulo startup (programas/tareas previamente
-  // deshabilitados). Indices referidos a la lista de "deshabilitados", no a la
-  // lista de "activos" que usan programs/tasks arriba.
-  if (req.body?.enablePrograms !== undefined) {
-    envVars.ENABLE_PROGRAMS = validateIdList(req.body.enablePrograms, 'enablePrograms');
-  }
-
-  if (req.body?.enableTasks !== undefined) {
-    envVars.ENABLE_TASKS = validateIdList(req.body.enableTasks, 'enableTasks');
-  }
-
-  // DownloadsAgeDays: solo aplica al modulo cleanup. Se pasa via env var
-  // (el script lee $env:DOWNLOADS_AGE_DAYS como override de su parametro -DownloadsAgeDays)
-  // Cleanup: categorias a borrar. Sin esto el modulo borraba las 4 sin condicion.
-  if (req.params.module === 'cleanup' && req.body?.cleanCategories !== undefined) {
-    const VALID_CATEGORIES = [
-      'temp', 'windowsUpdate', 'crashDumps', 'devCache', 'shaderCache',
-      'browserCache', 'cache', 'thumbnails', 'recycle', 'downloads',
-    ];
-    const raw = Array.isArray(req.body.cleanCategories)
-      ? req.body.cleanCategories
-      : String(req.body.cleanCategories || '').split(',');
-    const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-    const invalid = picked.filter((c) => !VALID_CATEGORIES.includes(c));
-    if (invalid.length > 0) {
-      const err = new Error(`cleanCategories invalidas: ${invalid.join(', ')}. Validas: ${VALID_CATEGORIES.join(', ')}`);
-      err.statusCode = 400;
-      throw err;
-    }
-    envVars.CLEAN_CATEGORIES = [...new Set(picked)].join(',');
-  }
-
   if (req.params.module === 'cleanup' && req.body?.downloadsAgeDays !== undefined) {
-    const days = validateDays(req.body.downloadsAgeDays);
-    envVars.DOWNLOADS_AGE_DAYS = String(days);
+    envVars.DOWNLOADS_AGE_DAYS = String(validateDays(req.body.downloadsAgeDays));
   }
-
-  // MinRamMB: solo aplica al modulo ram. Filtra procesos por umbral minimo.
-  if (req.params.module === 'ram' && req.body?.minRamMB !== undefined) {
-    envVars.MIN_RAM_MB = String(validateMinRamMB(req.body.minRamMB));
-  }
-
   if (req.params.module === 'ram') {
-    if (req.body?.cleanMode !== undefined) {
-      envVars.CLEAN_MODE = req.body.cleanMode === 'deep' ? 'deep' : 'soft';
-    }
-    if (req.body?.globalOptimize === true || req.body?.flushMemory === true) {
-      envVars.GLOBAL_OPTIMIZE = 'true';
-    }
-  }
-
-  if (req.params.module === 'updates') {
-    if (req.body?.packages !== undefined) {
-      const raw = Array.isArray(req.body.packages)
-        ? req.body.packages
-        : String(req.body.packages || '').split(',');
-      const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-      // Validar que no contengan saltos de línea ni pipes de inyección
-      const bad = picked.filter((id) => id.length > 512 || /[\r\n]/.test(id));
-      if (bad.length > 0) {
-        const err = new Error('packages: identificadores invalidos');
-        err.statusCode = 400;
-        throw err;
-      }
-      envVars.PACKAGES = [...new Set(picked)].join(',');
-    }
-    if (req.body?.items !== undefined) {
-      const raw = Array.isArray(req.body.items)
-        ? req.body.items
-        : String(req.body.items || '').split(',');
-      const picked = raw.map((s) => String(s).trim()).filter(Boolean);
-      const bad = picked.filter((id) => id.length > 512 || /[\r\n]/.test(id));
-      if (bad.length > 0) {
-        const err = new Error('items: identificadores invalidos');
-        err.statusCode = 400;
-        throw err;
-      }
-      envVars.ITEMS = [...new Set(picked)].join(',');
-    }
+    if (req.body?.minRamMB !== undefined) envVars.MIN_RAM_MB = String(validateMinRamMB(req.body.minRamMB));
+    if (req.body?.cleanMode !== undefined) envVars.CLEAN_MODE = req.body.cleanMode === 'deep' ? 'deep' : 'soft';
+    if (req.body?.globalOptimize === true || req.body?.flushMemory === true) envVars.GLOBAL_OPTIMIZE = 'true';
   }
 
   // Estos modulos solo actuan sobre lo que el usuario selecciono. Una peticion
@@ -938,11 +740,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     updates: ['PACKAGES', 'ITEMS'],
   };
   const required = SELECTION_FIELDS[req.params.module];
-  if (required && !required.some((k) => envVars[k])) {
-    const err = new Error('La accion requiere al menos un elemento seleccionado');
-    err.statusCode = 400;
-    throw err;
-  }
+  if (required && !required.some((k) => envVars[k])) throw badRequest('La accion requiere al menos un elemento seleccionado');
 
   const { module } = req.params;
   assertOffered(module, envVars);

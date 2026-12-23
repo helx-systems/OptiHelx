@@ -12,7 +12,11 @@ after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 it('`optihelx ram` no cierra ningun proceso', async () => {
   // El PID 1234 existe y es de los que se pueden cerrar.
-  fakeWindows((cmd) => (cmd === 'tasklist' ? { stdout: '"ajeno.exe","1234","Console","1","90,000 K","Running","u","0:00:01","N/A"' } : { code: cmd === 'net' ? 2 : 0 })); // net session: sin administrador
+  fakeWindows((cmd) => {
+    if (cmd === 'tasklist') return { stdout: '"ajeno.exe","1234","Console","1","90,000 K","Running","u","0:00:01","N/A"' };
+    if (cmd === 'powershell.exe') return { stdout: 'TRIMMED:1/1' };
+    return { code: cmd === 'net' ? 2 : 0 }; // net session: sin administrador
+  });
   process.argv = [process.argv[0], 'cli.js', 'ram', '--json'];
   await import('../cli.js');
   const journal = join(dataDir, 'ram-optimizer', 'reports', 'changes.json');

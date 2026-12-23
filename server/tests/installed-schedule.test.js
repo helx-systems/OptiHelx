@@ -1,6 +1,6 @@
 // Un perfil programado en la app instalada: mismo arbol que deja el instalador y una
 // CLI falsa. Usa pwsh, que no puede mostrar la notificacion de Windows PowerShell.
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, realpathSync } from 'fs';
 import { spawnSync } from 'child_process';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -9,7 +9,7 @@ import { it, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
-const root = mkdtempSync(join(tmpdir(), 'optihelx-installed-'));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'optihelx-installed-')));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 it('el instalador incluye la CLI que usan las tareas programadas', () => {

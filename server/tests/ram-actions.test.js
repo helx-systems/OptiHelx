@@ -4,8 +4,8 @@ import { calls, fakeWindows } from './support/fake-spawn.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { runRamActionNative } = await import('../lib/ram.js');
-const { collectFailures, readChanges } = await import('../lib/shared.js');
+const { runRamActionNative, runRamScanNative } = await import('../lib/ram.js');
+const { collectFailures, readChanges, loadItems } = await import('../lib/shared.js');
 
 /** Sin administrador; PowerShell informa en cuantos procesos funciono. */
 const windows = (trimmed) => (cmd, args) => {
@@ -35,4 +35,16 @@ describe('working sets', () => {
     assert.doesNotMatch(log, /Working sets liberados/);
     assert.equal(readChanges('ram').length, before);
   });
+});
+
+describe('memoria con separador de miles', () => {
+  const row = (name, pid, mem) => `"${name}","${pid}","Console","1","${mem}","Running","pc\\yo","0:00:01","N/A"`;
+
+  for (const [where, mem] of [['punto', '204.800 KB'], ['coma', '204,800 K'], ['espacio duro', '204\u00A0800 Ko']]) {
+    it(`con ${where}`, async () => {
+      fakeWindows((cmd) => (cmd === 'tasklist' ? { stdout: row('audiodg.exe', 4321, mem) } : {}));
+      await runRamScanNative('soft', 50, () => {});
+      assert.deepEqual(loadItems('ram').known.map((p) => p.memMB), [200]);
+    });
+  }
 });

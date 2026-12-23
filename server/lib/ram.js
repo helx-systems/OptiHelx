@@ -216,6 +216,20 @@ async function getProtectedPids() {
   return protected_;
 }
 
+/** Filas de `tasklist /V /FO CSV /NH`. La memoria usa el separador de miles del equipo. */
+function parseTasklist(stdout) {
+  const processes = [];
+  for (const line of stdout.trim().split(/\r?\n/)) {
+    const cols = parseCsvLine(line);
+    if (cols.length < 9) continue;
+    const memMB = Math.round((parseInt(cols[4].replace(/\D/g, ''), 10) || 0) / 1024);
+    const windowTitle = cols[8].trim();
+    const hasWindow = windowTitle !== '' && windowTitle.toUpperCase() !== 'N/A';
+    if (memMB > 0) processes.push({ name: cols[0], pid: parseInt(cols[1], 10), memMB, hasWindow });
+  }
+  return processes;
+}
+
 /**
  * Clasifica un proceso: 'critical' (sistema, nunca tocar), 'risky' (estado de
  * usuario, requiere seleccion manual), 'safe_known' (identificado, seguro de
@@ -269,21 +283,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   // señal generica de "tiene ventana visible" - no depende del nombre de la app) ──
   onOutput('Listando procesos...');
   const procResult = await spawnCapture('tasklist', ['/V', '/FO', 'CSV', '/NH']);
-  const processes = [];
-  if (procResult.code === 0) {
-    for (const line of procResult.stdout.trim().split(/\r?\n/)) {
-      const cols = parseCsvLine(line);
-      if (cols.length < 9) continue;
-      const name = cols[0];
-      const pid = parseInt(cols[1], 10);
-      const memStr = (cols[4] || '0 K').replace(/,/g, '').trim();
-      const memKB = parseInt(memStr, 10) || 0;
-      const memMB = Math.round(memKB / 1024);
-      const windowTitle = (cols[8] || '').trim();
-      const hasWindow = windowTitle !== '' && windowTitle.toUpperCase() !== 'N/A';
-      if (memMB > 0) processes.push({ name, pid, memMB, hasWindow });
-    }
-  }
+  const processes = procResult.code === 0 ? parseTasklist(procResult.stdout) : [];
 
   processes.sort((a, b) => b.memMB - a.memMB);
   const protectedPids = await getProtectedPids();
@@ -422,25 +422,11 @@ export async function runRamActionNative(envVars, onOutput) {
   const riskyPids = parsePidSelection(envVars.RISKY_PROCESSES);
   const hasPids = knownPids.length > 0 || unknownPids.length > 0 || riskyPids.length > 0;
 
-  const allProcesses = [];
+  let allProcesses = [];
   if (hasPids) {
     // Re-escanear procesos actuales solo si hay PIDs a terminar
     const procResult = await spawnCapture('tasklist', ['/V', '/FO', 'CSV', '/NH']);
-    if (procResult.code === 0) {
-      for (const line of procResult.stdout.trim().split(/\r?\n/)) {
-        const cols = parseCsvLine(line);
-        if (cols.length < 9) continue;
-        const memStr = (cols[4] || '0 K').replace(/,/g, '').trim();
-        const memKB = parseInt(memStr, 10) || 0;
-        const memMB = Math.round(memKB / 1024);
-        if (memMB > 0) {
-          const pid = parseInt(cols[1], 10);
-          const windowTitle = (cols[8] || '').trim();
-          const hasWindow = windowTitle !== '' && windowTitle.toUpperCase() !== 'N/A';
-          allProcesses.push({ name: cols[0], pid, memMB, hasWindow });
-        }
-      }
-    }
+    if (procResult.code === 0) allProcesses = parseTasklist(procResult.stdout);
 
     const protectedPids = await getProtectedPids();
     for (const p of allProcesses) {

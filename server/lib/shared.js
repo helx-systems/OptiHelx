@@ -785,7 +785,6 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
       settled = true;
       clearTimeout(timer);
       isCancelled();
-      killTree(proc);
       // Se espera a que muera de verdad, porque al terminar se suelta el bloqueo. El tope
       // cubre un hijo que no se deja matar, y entonces se dice.
       const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true }); };
@@ -794,6 +793,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
         finish();
       }, UNKILLABLE_MS);
       proc.once('close', finish);
+      killTree(proc);
     });
     const timer = setTimeout(() => {
       timedOut = true;

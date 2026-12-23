@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import {
   spawnCapture, commandExists, padRight,
-  makeLogger, makeGuard, prepareReport, finishReport, reportFailure,
+  makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -153,47 +153,37 @@ export async function checkWingetUpdates() {
   const r = await spawnCapture('winget', [
     'upgrade', '--disable-interactivity', '--accept-source-agreements',
   ]);
-  const lines = r.stdout.split(/\r?\n/);
-  const headerIdx = lines.findIndex((l) => /^Name\s+Id\s+Version\s+Available/i.test(l));
-  if (headerIdx < 0) {
-    if (r.code !== 0 && !r.stdout.trim()) {
-      return { count: 0, error: true, items: [], block: `Error al ejecutar winget: ${r.stderr || 'código ' + r.code}` };
-    }
-    return { count: 0, error: false, items: [], block: 'Todo actualizado.' };
+  // Los titulos salen en el idioma de Windows; la linea de guiones y el orden no cambian.
+  const lines = r.stdout.split(/\r?\n/).map((l) => l.split('\r').pop());
+  const isRule = (l) => /^-{5,}\s*$/.test(l);
+  const rule = lines.findIndex(isRule);
+  if (rule < 1) {
+    // Codigos con que winget dice "no hay ninguna"; Node los entrega sin signo.
+    const none = [0, -1978335212, -1978335189].includes(r.code | 0);
+    return none
+      ? { count: 0, error: false, items: [], block: 'Todo actualizado.' }
+      : { count: 0, error: true, items: [], block: `Error al ejecutar winget: ${errText(r) || 'código ' + r.code}` };
   }
 
-  const headerLine = lines[headerIdx];
-  const idCol = headerLine.indexOf('Id');
-  const verCol = headerLine.indexOf('Version');
-  const availCol = headerLine.indexOf('Available');
-  const sourceCol = headerLine.indexOf('Source');
-
-  const tableLines = lines.slice(headerIdx).filter((l) => l.trim() !== '');
-  const dataRows = tableLines.filter((l, i) => i !== 0 && !/^-+$/.test(l) && !/^\d+\s+upgrades? available/i.test(l) && !/have version numbers that cannot be determined/i.test(l));
+  const header = lines[rule - 1];
+  const [, idCol, verCol, availCol, sourceCol] = [...header.matchAll(/\S+/g)].map((m) => m.index);
+  // Puede venir una segunda tabla (paquetes que hay que pedir por nombre): no entra.
+  const next = lines.findIndex((l, n) => n > rule && isRule(l));
+  const rows = lines.slice(rule + 1, next < 0 ? undefined : next - 1);
 
   const items = [];
-  for (const row of dataRows) {
-    if (row.length < idCol) continue;
-    const name = row.slice(0, idCol).trim();
-    const id = (verCol > idCol ? row.slice(idCol, verCol) : row.slice(idCol)).trim();
-    const version = (availCol > verCol ? row.slice(verCol, availCol) : '').trim();
-    const available = (sourceCol > availCol ? row.slice(availCol, sourceCol) : row.slice(availCol)).trim();
-    const source = sourceCol > -1 ? row.slice(sourceCol).trim() : 'winget';
-
-    if (id && name) {
-      items.push({
-        id,
-        name,
-        manager: 'winget',
-        currentVersion: version,
-        availableVersion: available,
-        source,
-      });
-    }
+  const dataRows = [];
+  for (const row of rows) {
+    const [name, id, currentVersion, availableVersion, source] = [[0, idCol], [idCol, verCol], [verCol, availCol], [availCol, sourceCol], [sourceCol]]
+      .map(([from, to]) => (from === undefined ? '' : row.slice(from, to).trim()));
+    // El pie ("2 actualizaciones disponibles.") no llega a la columna de version nueva.
+    if (!name || !id || !availableVersion) continue;
+    dataRows.push(row);
+    items.push({ id, name, manager: 'winget', currentVersion, availableVersion, source: source || 'winget' });
   }
 
   const count = items.length;
-  const block = count === 0 ? 'Todo actualizado.' : '```\n' + [tableLines[0], ...dataRows].join('\n') + '\n```';
+  const block = count === 0 ? 'Todo actualizado.' : '```\n' + [header, ...dataRows].join('\n') + '\n```';
   return { count, error: false, items, block };
 }
 
@@ -202,6 +192,7 @@ export async function checkPipUpdates() {
     return { count: 0, error: false, items: [], block: 'pip no está disponible en este sistema.' };
   }
   const r = await spawnCapture('pip', ['list', '--outdated', '--format=json']);
+  if (r.code !== 0) return { count: 0, error: true, items: [], block: `Error al ejecutar pip: ${errText(r) || 'código ' + r.code}` };
   try {
     const pkgs = JSON.parse(r.stdout || '[]');
     const count = pkgs.length;
@@ -253,6 +244,8 @@ export async function checkNpmUpdates() {
   const r = await runNpm(['outdated', '-g', '--json']);
   if (r.notFound) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${r.stderr}` };
   const text = (r.stdout || '').trim();
+  // Con pendientes sale con 1 y JSON; sin JSON, el 1 es un fallo.
+  if (r.code !== 0 && !text) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${errText(r) || 'código ' + r.code}` };
   if (!text || text === '{}') return { count: 0, error: false, items: [], block: 'Todos los paquetes npm globales están actualizados.' };
   try {
     const obj = JSON.parse(text);
@@ -282,6 +275,8 @@ export async function checkChocoUpdates() {
   }
   const r = await spawnCapture('choco', ['outdated', '-r', '--no-color']);
   const lines = (r.stdout || '').split(/\r?\n/).filter((l) => l.includes('|'));
+  // 2 es "hay pendientes" si el usuario activo los codigos extendidos.
+  if (![0, 2].includes(r.code)) return { count: 0, error: true, items: [], block: `Error al ejecutar choco: ${errText(r) || 'código ' + r.code}` };
   const count = lines.length;
   if (count === 0) return { count, error: false, items: [], block: 'Todos los paquetes choco están actualizados.' };
   const items = lines.map((l) => {
@@ -332,6 +327,7 @@ export async function runUpdatesScanNative(onOutput, onProgress) {
 
   const resultados = Object.fromEntries(entries);
   const { winget, pip, npm, choco } = resultados;
+  for (const [nombre, r] of entries) if (r.error) reportFailure(`Consultar ${nombre}`);
 
   const fmt = (label, r) => (r.error ? `- ${label}: error (ver detalle abajo)` : `- ${label}: ${r.count} disponibles`);
 

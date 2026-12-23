@@ -556,6 +556,7 @@ export function finishReport({ reportPath, countsPath, itemsPath, moduleKey }, l
   if (items) writeFileAtomic(itemsPath, JSON.stringify(items, null, 2));
   if (moduleKey) recordScanSnapshot(moduleKey, counts);
   onOutput(`Reporte generado en: ${reportPath}`);
+  if (counts.error === true) reportFailure('Leer todos los datos del escaneo');
 }
 
 /** Mensaje de error acotado a partir del resultado de spawnCapture. */

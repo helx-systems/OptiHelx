@@ -10,7 +10,7 @@ import {
   validateWeekdays, validateIntervalDays, validateBooleanField, validateIndexList,
   validateDays, validateMinRamMB, normalizeSchTaskStatus,
   findLatestReport, buildReportPath, safeHandler, loadItems, getScanTimeline, collectFailures, reportFailure,
-  isCancelled, throwIfCancelled, spawnCapture, errText,
+  isCancelled, throwIfCancelled, spawnCapture, errText, jobContext, failureMessage,
 } from './lib/shared.js';
 import {
   startJob, cancelJob, cancelAllJobs, getJob, listJobs, snapshotJobs, subscribeJobs, recoverInterruptedJobs,
@@ -338,7 +338,9 @@ async function resyncModule(mod, onOutput) {
   }
   try {
     onOutput(`Actualizando el reporte de ${mod}...`);
-    await SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput);
+    const failures = [];
+    await jobContext.run({ ...jobContext.getStore(), failures }, () => SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput));
+    if (failures.length) throw new Error(failureMessage(failures));
   } catch (err) {
     // La accion ya se aplico: que falle el reporte no la vuelve un fracaso, pero se dice.
     if (!isCancelled()) onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);

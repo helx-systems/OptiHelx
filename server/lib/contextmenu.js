@@ -140,7 +140,8 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
   const dryRun = envVars.DRY_RUN === 'true';
   const guard = makeGuard('contextmenu', { dryRun, writeLog });
 
-  const rawTargets = String(envVars.HANDLERS || envVars.ITEMS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const asked = envVars.HANDLERS || envVars.ITEMS || '';
+  const rawTargets = (Array.isArray(asked) ? asked : String(asked).split(',')).map((s) => String(s).trim()).filter(Boolean);
 
   if (rawTargets.length === 0) {
     const err = new Error('No se seleccionó ningún handler para deshabilitar.');

@@ -29,7 +29,7 @@ export function assertOffered(module, envVars) {
     const reject = (message) => { throw Object.assign(new Error(message), { statusCode: 400 }); };
     if (!items) reject('Escanea el módulo antes de aplicar cambios');
     const valid = new Set(offered(items).map((id) => String(id).toLowerCase()));
-    const foreign = envVars[field].split(',').map((id) => id.trim()).filter((id) => !valid.has(id.toLowerCase()));
+    const foreign = (Array.isArray(envVars[field]) ? envVars[field] : envVars[field].split(',')).map((id) => id.trim()).filter((id) => !valid.has(id.toLowerCase()));
     if (foreign.length) reject(`No está en el último escaneo: ${foreign.slice(0, 3).join(', ')}. Vuelve a escanear el módulo.`);
   }
 }

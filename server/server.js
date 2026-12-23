@@ -668,7 +668,8 @@ const ID_FIELDS = {
   services: { env: ['OPTIMIZE_SERVICES', 'SERVICES'], valid: LISTED_NAME },
   settings: { env: ['SETTINGS'], valid: NAME },
   actions: { env: ['ACTIONS'], valid: NAME },
-  handlers: { env: ['HANDLERS'], valid: PATH_ID },
+  // Un nombre de handler puede llevar comas: la lista llega como arreglo y asi se conserva.
+  handlers: { env: ['HANDLERS'], valid: PATH_ID, keepArray: true },
   caches: { env: ['CACHES'], valid: NAME },
   disks: { env: ['DISKS'], valid: /^[A-Za-z]:?$/ },
   apps: { env: ['OPTIMIZE_APPS', 'APPS'], valid: LISTED_NAME },
@@ -707,13 +708,14 @@ app.post('/api/action/:module', safeHandler((req, res) => {
   }
 
   // ── Validacion estricta de body params ──
-  for (const [field, { env, module: only, sep = ',', valid }] of Object.entries(ID_FIELDS)) {
+  for (const [field, { env, module: only, sep = ',', valid, keepArray }] of Object.entries(ID_FIELDS)) {
     const value = req.body?.[field];
     if (value === undefined || (only && only !== req.params.module)) continue;
     const picked = (Array.isArray(value) ? value : String(value || '').split(sep)).map((s) => String(s).trim()).filter(Boolean);
     const bad = picked.filter((id) => !valid.test(id));
     if (bad.length > 0) throw badRequest(`${field}: valores invalidos: ${bad.slice(0, 3).join(', ')}`);
-    for (const name of env) envVars[name] = [...new Set(picked)].join(sep);
+    const unique = [...new Set(picked)];
+    for (const name of env) envVars[name] = keepArray && Array.isArray(value) && unique.length ? unique : unique.join(sep);
   }
   for (const [field, env] of Object.entries(INDEX_FIELDS)) {
     if (req.body?.[field] === undefined) continue;

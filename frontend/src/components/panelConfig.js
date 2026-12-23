@@ -6,9 +6,11 @@
 //   preselect  si aparece marcado al cargar
 //   renderItem como se muestra
 //   bulk       que marca el boton de marcar varios (true: todos; false: sin boton)
+//   identity   lo que ademas del id dice que es el mismo elemento (Windows reutiliza los PID)
 //   ack        opcion que hay que aceptar para poder elegir en el grupo
 import { fmtSize } from '../modules.js';
 
+const programName = (it) => it.name;
 const process = (it) => ({ title: it.name, subtitle: `PID: ${it.pid} — ${it.memMB} MB` });
 const startupItem = (it) => ({ title: it.name, subtitle: it.source });
 
@@ -183,12 +185,13 @@ export const PANELS = {
     { label: 'Tareas deshabilitadas, para reactivar:', field: 'enableTasks', id: (it) => it.id, from: (raw) => raw.disabledTasks, renderItem: startupItem },
   ],
   ram: [
-    { label: 'Procesos identificados a liberar:', field: 'processes', id: (it) => String(it.pid), from: (raw) => raw.known, renderItem: process },
+    { label: 'Procesos identificados a liberar:', field: 'processes', id: (it) => String(it.pid), identity: programName, from: (raw) => raw.known, renderItem: process },
     {
       label: 'Procesos no identificados:',
       hint: 'En segundo plano y sin descripción conocida: revísalos antes de liberarlos. No entran en "Todos".',
       field: 'unknownProcesses',
       id: (it) => String(it.pid),
+      identity: programName,
       from: (raw) => raw.unknown,
       bulk: false,
       renderItem: process,
@@ -198,6 +201,7 @@ export const PANELS = {
       hint: 'Cerrarlos sin guardar pierde tu trabajo o tu sesión. No entran en "Todos" ni aparecen marcados.',
       field: 'riskyProcesses',
       id: (it) => String(it.pid),
+      identity: programName,
       from: (raw) => raw.risky,
       bulk: false,
       ack: { option: 'riskyAck', label: 'Entiendo el riesgo y quiero poder cerrar procesos de esta lista' },
@@ -227,10 +231,9 @@ export const defaultSelection = (groups) => Object.fromEntries(
 export function keepSelection(before, groups, selection) {
   return Object.fromEntries(groups.map((g, i) => {
     const suggests = (it) => !!g.preselect?.(it);
-    // El titulo distingue un PID que Windows le dio a otro programa.
     const old = new Map(before[i].items.map((it) => [g.id(it), it]));
     const same = (it) => old.has(g.id(it)) && suggests(old.get(g.id(it))) === suggests(it)
-      && g.renderItem(old.get(g.id(it))).title === g.renderItem(it).title;
+      && g.identity?.(old.get(g.id(it))) === g.identity?.(it);
     return [g.field, g.items.filter((it) => (same(it) ? selection[g.field]?.includes(g.id(it)) : suggests(it))).map(g.id)];
   }));
 }

@@ -82,6 +82,15 @@ describe('pedir un trabajo', () => {
     assert.equal(one().status, 'running');
   });
 
+  it('un rechazo se ve aunque el stream traiga entretanto el resultado anterior', async () => {
+    globalThis.fetch = async () => {
+      receive('snapshot', { jobs: [job({ id: 'viejo', status: 'done' })] });
+      return new Response(JSON.stringify({ error: 'dato invalido' }), { status: 400 });
+    };
+    await start('scan:ram', '/scan/ram');
+    assert.equal(one().error, 'dato invalido');
+  });
+
   it('si ya corria (otra ventana), se engancha a ese', async () => {
     reply(409, { error: 'ocupado', job: job({ id: 'otro' }) });
     await start('scan:ram', '/scan/ram');
@@ -113,6 +122,10 @@ describe('pedir un trabajo', () => {
     reply(200, { job: job({ status: 'cancelling' }) });
     await cancel(one());
     assert.equal(one().cancelError, null);
+    globalThis.fetch = async () => { receive('job', job({ status: 'cancelling' })); throw new TypeError('fetch failed'); };
+    receive('job', job());
+    await cancel(one());
+    assert.equal(one().cancelError, null, 'llego, aunque se perdiera la respuesta');
   });
 });
 

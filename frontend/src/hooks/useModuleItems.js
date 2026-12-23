@@ -9,7 +9,10 @@ const drafts = new Map(); // modulo -> { items, selection, options }
 export function useModuleItems(module) {
   const [raw, setRaw] = useState(undefined); // undefined: cargando; null: sin escanear
   const [error, setError] = useState(null);
-  const [draft, setDraft] = useState(() => drafts.get(module) ?? { items: undefined, selection: {}, options: DEFAULT_OPTIONS });
+  const [draft, setDraft] = useState(() => {
+    const saved = drafts.get(module) ?? { items: undefined, selection: {}, options: DEFAULT_OPTIONS };
+    return { ...saved, options: { ...saved.options, riskyAck: false } };
+  });
 
   useEffect(() => { drafts.set(module, draft); }, [module, draft]);
 
@@ -24,8 +27,8 @@ export function useModuleItems(module) {
       setDraft((d) => ({
         items,
         selection: d.items === undefined ? defaultSelection(next) : keepSelection(buildGroups(module, d.items), next, d.selection),
-        // El riesgo se acepta para la lista que se esta viendo.
-        options: { ...d.options, riskyAck: false },
+        // El riesgo se acepta para la lista que se esta viendo; simular no la cambia.
+        options: JSON.stringify(d.items) === JSON.stringify(items) ? d.options : { ...d.options, riskyAck: false },
       }));
     } catch (err) {
       if (err.name !== 'AbortError') setError(err.message);

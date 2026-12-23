@@ -7,7 +7,7 @@ import { MODULES } from '../modules.js';
 
 const NOTIFY_MS = 50; // un escaneo emite decenas de lineas por segundo
 const RECONNECT_MS = 1000; // se duplica en cada intento fallido, hasta MAX_RECONNECT_MS
-const MAX_RECONNECT_MS = 15000;
+const MAX_RECONNECT_MS = 5000;
 const REQUEST_TIMEOUT_MS = 30000; // el servidor responde al aceptar el trabajo, no al terminarlo
 const RATE_LIMIT_MSG = 'Demasiadas solicitudes seguidas. Espera unos minutos y reintenta.';
 const LOST_MSG = 'Se perdió la conexión con OptiHelx mientras corría: no se sabe si terminó.';
@@ -118,7 +118,8 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
     failure = `No se pudo contactar a OptiHelx: ${err.message}`;
   }
   // Si el stream ya mostro el trabajo, se inicio aunque la respuesta se perdiera.
-  if (jobs.get(key).id) return;
+  const now = jobs.get(key);
+  if (now.id && (isLive(now) || now.startedAt >= local.startedAt)) return;
   put({ ...local, status: 'error', error: failure, finishedAt: Date.now() });
   notify();
 }
@@ -138,7 +139,8 @@ export async function cancel(job) {
     const { res, body } = await request(`/jobs/${job.id}/cancel`, { method: 'POST' });
     if (!res.ok) throw new Error(body?.error || `El servidor respondió ${res.status}`);
   } catch (err) {
-    say(`No se pudo cancelar: ${err.message}`);
+    // Si ya esta cancelando, el pedido llego aunque se perdiera la respuesta.
+    if (jobs.get(job.key)?.status === 'running') say(`No se pudo cancelar: ${err.message}`);
   }
 }
 

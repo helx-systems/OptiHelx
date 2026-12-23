@@ -41,6 +41,8 @@ function JobLog({ job }) {
   );
 }
 
+const BAR_PX = 80; // lo que tapa la barra de actividad con un trabajo
+
 /** Si ya se esta en su pantalla, "Ver" es ir hasta el. */
 const reveal = (key) => document.querySelector(`main [data-job="${key}"]`)?.scrollIntoView({ block: 'center' });
 
@@ -70,8 +72,11 @@ export default function JobStatus({ job, log = false, link = false, children }) 
       setSeen(visible);
     };
     const { top, bottom } = head.current.getBoundingClientRect();
-    update(top < window.innerHeight && bottom > 0);
-    const observer = new IntersectionObserver((entries) => update(entries.at(-1).isIntersecting));
+    update(top >= 0 && bottom <= window.innerHeight - BAR_PX);
+    const observer = new IntersectionObserver(
+      (entries) => update(entries.at(-1).intersectionRatio >= 0.9),
+      { threshold: 0.9, rootMargin: `0px 0px -${BAR_PX}px` },
+    );
     observer.observe(head.current);
     return () => { observer.disconnect(); leave?.(); };
   }, [link, closed, job.key]);

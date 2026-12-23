@@ -56,6 +56,9 @@ describe('lo que se envia a cada modulo', () => {
     const after = buildGroups('shadercache', [cache('nvidia', 6, 12), cache('dx', 0, 0), cache('intel', 1, 1)]);
     // Se habia desmarcado nvidia; dx ya se vacio; intel es nueva.
     assert.deepEqual(keepSelection(before, after, { caches: ['dx'] }), { caches: ['intel'] });
+    // El escaneo nombra las categorias de otra forma que la lista fija previa.
+    const scanned = buildGroups('cleanup', [{ key: 'temp', label: 'Temporales de Windows y del usuario', safety: 'SAFE' }, { key: 'recycle', label: 'Papelera de reciclaje', safety: 'CAUTION' }]);
+    assert.deepEqual(keepSelection(buildGroups('cleanup', null), scanned, { cleanCategories: ['temp', 'recycle'] }).cleanCategories, ['temp', 'recycle']);
     // Un PID reutilizado por otro programa no hereda la marca.
     const ram = (name) => buildGroups('ram', { known: [{ pid: 10, name }], unknown: [], risky: [] });
     assert.deepEqual(keepSelection(ram('a.exe'), ram('b.exe'), { processes: ['10'] }).processes, []);

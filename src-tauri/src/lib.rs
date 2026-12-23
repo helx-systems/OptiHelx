@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -163,6 +163,23 @@ fn resolve_node_binary() -> PathBuf {
     PathBuf::from("node")
 }
 
+/// Copia recursiva: el diario para deshacer vive en `<modulo>/reports/`. Lo que
+/// no se pueda copiar se omite; el original queda en su lugar.
+fn copy_dir(from: &Path, to: &Path) {
+    let Ok(entries) = std::fs::read_dir(from) else { return };
+    let _ = std::fs::create_dir_all(to);
+    for entry in entries.flatten() {
+        let dest = to.join(entry.file_name());
+        match entry.file_type() {
+            Ok(ft) if ft.is_dir() => copy_dir(&entry.path(), &dest),
+            Ok(ft) if ft.is_file() => {
+                let _ = std::fs::copy(entry.path(), dest);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn spawn_server() -> Result<ServerState, String> {
     let raw_script = resolve_server_script();
     let script_path = raw_script
@@ -201,16 +218,7 @@ fn spawn_server() -> Result<ServerState, String> {
         if legacy_dir.exists() {
             if let Ok(entries) = std::fs::read_dir(&optihelx_dir) {
                 if entries.count() == 0 {
-                    if let Ok(legacy_entries) = std::fs::read_dir(&legacy_dir) {
-                        for entry in legacy_entries.flatten() {
-                            let dest = optihelx_dir.join(entry.file_name());
-                            if let Ok(ft) = entry.file_type() {
-                                if ft.is_file() {
-                                    let _ = std::fs::copy(entry.path(), dest);
-                                }
-                            }
-                        }
-                    }
+                    copy_dir(&legacy_dir, &optihelx_dir);
                 }
             }
         }
@@ -313,4 +321,27 @@ pub fn run() {
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::copy_dir;
+    use std::fs;
+
+    #[test]
+    fn la_migracion_copia_los_diarios_de_cada_modulo() {
+        let root = std::env::temp_dir().join(format!("optihelx-migra-{}", std::process::id()));
+        let (from, to) = (root.join("optimizador"), root.join("optihelx"));
+        fs::create_dir_all(from.join("services/reports")).unwrap();
+        fs::write(from.join("config.json"), "{}").unwrap();
+        fs::write(from.join("services/reports/changes.json"), "[1]").unwrap();
+
+        copy_dir(&from, &to);
+
+        let journal = fs::read_to_string(to.join("services/reports/changes.json"));
+        let config = to.join("config.json").exists();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(journal.unwrap(), "[1]");
+        assert!(config);
+    }
 }

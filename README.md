@@ -4,7 +4,7 @@
 
 OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2 or Electron) or in the browser.
 
-> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in three cases: Update Checker queries the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, and the Electron build checks GitHub Releases for updates.
+> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in three cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, and the Electron build checks GitHub Releases for updates.
 
 ## Modules
 
@@ -120,7 +120,7 @@ npm ci                     # reproducible install from the lockfile
 npm run build:frontend     # builds the frontend
 ```
 
-Tauri v2 (the shell used for the v1.5.0 NSIS installer):
+Tauri v2 (the shell used for the published NSIS installer):
 
 ```powershell
 npm run tauri:dev          # run in development
@@ -153,7 +153,7 @@ npm run dev
 
 1. The Express server binds to `127.0.0.1` only, so other machines on the LAN or the internet cannot reach it.
 2. Commands run through `spawn()` with argument arrays and no shell, npm updates included. npm package names are validated before use.
-3. Only the 16 modules registered in `MODULES` can run. Any other module name gets an HTTP 400.
+3. Only the 16 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
 4. Every file deletion resolves the path with `realpath` and checks that it sits inside an allowed folder (`%TEMP%`, caches and similar).
 5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
 6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes.

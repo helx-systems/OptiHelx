@@ -63,7 +63,7 @@ export const MODULES = {
       { label: 'Temporales', value: fmtSize(d.temp?.total_mb), tone: tone(d.temp?.total_mb ?? 0, { warn: 1024, danger: 10240 }) },
       { label: 'Caché de navegadores', value: fmtSize(d.browserCache?.total_mb) },
       { label: 'Descargas viejas', value: `${d.downloads?.count ?? 0} archivos` },
-      { label: 'Papelera', value: `${d.recycleBin?.count ?? 0} elementos` },
+      { label: 'Papelera', value: d.recycleBin?.error ? 'Sin datos' : `${d.recycleBin?.count ?? 0} elementos` },
     ],
   },
   ram: {

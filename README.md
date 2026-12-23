@@ -11,7 +11,7 @@ OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 module
 | Module | What it does |
 |---|---|
 | Update Checker | Checks winget (apps and drivers), pip, global npm and Chocolatey for updates in parallel. |
-| Disk Cleanup | Scans and cleans temp files, the recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
+| Disk Cleanup | Scans and cleans temp files, the current user's recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
 | Startup Optimizer | Audits and disables startup programs, auto-start services and logon tasks. Keeps a manifest to re-enable them and supports `dryRun`. |
 | RAM Optimizer | Shows memory use per process and sorts processes by risk: safe, risky, or critical to the system. |
 | Network Optimizer | Checks connectivity, latency, DNS cache size and network adapters. Can flush and re-register. |

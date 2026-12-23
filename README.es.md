@@ -11,7 +11,7 @@ OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Wi
 | Módulo | Qué hace |
 |---|---|
 | Update Checker | Busca actualizaciones en winget (apps y drivers), pip, npm global y Chocolatey en paralelo. |
-| Disk Cleanup | Escanea y limpia archivos temporales, la papelera de reciclaje, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
+| Disk Cleanup | Escanea y limpia archivos temporales, la papelera de reciclaje del usuario actual, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
 | Startup Optimizer | Audita y deshabilita programas de inicio, servicios automáticos y tareas de inicio de sesión. Guarda un manifiesto para reactivarlos y admite `dryRun`. |
 | RAM Optimizer | Muestra el consumo de memoria por proceso y clasifica los procesos por riesgo: seguro, riesgoso o crítico para el sistema. |
 | Network Optimizer | Revisa conectividad, latencia, tamaño de la caché DNS y adaptadores de red. Permite purgar y volver a registrar. |

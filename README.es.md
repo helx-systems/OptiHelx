@@ -2,9 +2,9 @@
 
 [English](README.md) · **Español**
 
-OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 23 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
+OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 16 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
 
-> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. Solo dos módulos salen a la red: Update Checker consulta los gestores de paquetes oficiales y AdBlock descarga listas públicas de dominios.
+> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker consulta los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la versión de Electron busca actualizaciones en GitHub Releases.
 
 ## Módulos
 
@@ -19,25 +19,18 @@ OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Wi
 | Power Optimizer | Muestra el plan de energía activo, la batería y el consumo estimado. Cambia de plan y registra el cambio para poder deshacerlo. |
 | App Manager | Lista las aplicaciones instaladas con winget y las desinstala en silencio por lotes. |
 | Privacy Optimizer | Audita y endurece las directivas de privacidad de Windows (telemetría, ID de publicidad, Cortana, sensores, diagnósticos). |
-| AdBlock Optimizer | Bloquea dominios de telemetría y publicidad escribiendo listas curadas (`adaway`, `danpollock`, `stevenblack`) en el archivo hosts, con backup automático. |
 | Gaming Mode | Ajusta el sistema para juegos: HAGS, GameDVR, optimizaciones de pantalla completa, DirectStorage y prioridad de GPU. |
 | System Integrity | Ejecuta verificaciones y reparaciones del almacén de componentes de Windows con SFC y DISM, con progreso en vivo. |
 | Context Menu | Quita entradas residuales e innecesarias del menú contextual de Windows sin tocar las del sistema. |
 | OEM Debloat | Detecta y desactiva software preinstalado de fabricantes (Dell, HP, Lenovo, ASUS, Acer) sin tocar controladores. |
-| System Timers | Ajusta la latencia de interrupciones y la configuración de reloj de BCD (`useplatformclock`, `syntheticclock`, `tscsyncpolicy`). |
-| Ghost Devices | Detecta dispositivos desconectados o duplicados en el Administrador de dispositivos y omite los buses del sistema (`PCI\`, `HTREE\`, `UEFI\`). |
 | Search Indexer | Ajusta el servicio Windows Search y desactiva los resultados web y de Bing en el menú Inicio. |
-| DNS Flush | Purga la caché del resolvedor DNS y vuelve a registrar los nombres de host. |
-| Network Privacy | Desactiva protocolos de red inseguros o con fugas de datos (LLMNR, NetBIOS, WPAD, sondeo activo de NCSI). |
-| Virtual Memory / Pagefile | Informa sobre el archivo de paginación, la paginación del kernel y las directivas de memoria. |
-| WerFault Optimizer | Suprime los diálogos de cuelgue, la generación masiva de minidumps y la telemetría de errores de Windows. |
 | SSD Health & TRIM | Lee la salud SMART de las unidades físicas, verifica que TRIM esté activo y ejecuta `defrag.exe /O /C`. |
 | GPU Shader Cache | Busca y purga las cachés de sombreadores de DirectX, NVIDIA, AMD e Intel, útil contra los tirones después de actualizar drivers. |
 
 Todos los módulos siguen el mismo patrón:
 
 - El escaneo lee el sistema y genera un reporte en Markdown, un JSON de conteos y un JSON de elementos seleccionables. No modifica nada.
-- La acción toca solo lo que seleccionaste. Puedes simularla antes con `dryRun`, y cada cambio aplicado queda en un historial (`changes.json`) para poder deshacerlo.
+- La acción toca solo lo que seleccionaste. Puedes simularla antes con `dryRun`. Los cambios de configuración quedan en un historial (`changes.json`) con su valor anterior, para poder deshacerlos.
 
 ## Funciones
 
@@ -90,7 +83,7 @@ OptiHelx/
 ├── server/
 │   ├── server.js            # Express: rutas, seguridad, SSE, rate limiting
 │   ├── cli.js               # CLI sin interfaz
-│   ├── lib/                 # Lógica de los 23 módulos, en Node.js
+│   ├── lib/                 # Lógica de los 16 módulos, en Node.js
 │   │   ├── shared.js        # Whitelist de módulos, validadores, helpers de spawn, historial
 │   │   ├── changes.js       # Deshacer cambios aplicados
 │   │   ├── status.js        # Estado consolidado
@@ -100,7 +93,7 @@ OptiHelx/
 │   │   └── <modulo>.js      # Un archivo por módulo: escaneo + acción
 │   └── tests/               # Pruebas unitarias y de integración
 ├── frontend/                # React + Vite
-│   ├── src/modules.js       # Registro declarativo de los 23 módulos
+│   ├── src/modules.js       # Registro declarativo de los 16 módulos
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
 ├── src-tauri/               # App de escritorio Tauri v2 (empaqueta node.exe y el servidor)
@@ -121,7 +114,7 @@ OptiHelx/
 Clonar e instalar:
 
 ```powershell
-git clone https://github.com/TicoraX/OptiHelx.git
+git clone https://github.com/helx-systems/OptiHelx.git
 cd OptiHelx
 npm ci                     # instalación reproducible desde el lockfile
 npm run build:frontend     # compila el frontend
@@ -159,9 +152,9 @@ npm run dev
 ## Seguridad
 
 1. El servidor Express escucha solo en `127.0.0.1`, así que otras máquinas de la LAN o de internet no pueden alcanzarlo.
-2. Los comandos se ejecutan con `spawn()`, arrays de argumentos y sin shell. La única excepción son las actualizaciones globales de npm, que pasan por el shell porque `npm` es un script `.cmd` en Windows.
-3. Solo pueden ejecutarse los 23 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 400.
+2. Los comandos se ejecutan con `spawn()`, arrays de argumentos y sin shell, incluidas las actualizaciones de npm. Los nombres de paquetes npm se validan antes de usarlos.
+3. Solo pueden ejecutarse los 16 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 400.
 4. Todo borrado en disco resuelve la ruta con `realpath` y verifica que quede dentro de una carpeta permitida (`%TEMP%`, cachés y similares).
-5. Todo cambio en el sistema acepta el flag `dryRun`, que muestra qué cambiaría sin cambiarlo.
-6. Cada cambio aplicado guarda su valor anterior en `changes.json`, así que cada uno se puede deshacer por separado.
+5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
+6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes.
 7. Los endpoints usan `express-rate-limit` y los headers de seguridad de `helmet`.

@@ -1,6 +1,6 @@
 import { Resolver } from 'dns/promises';
 import {
-  spawnCapture, isAdminWindows, makeLogger, prepareReport, finishReport, errText, padRight,
+  spawnCapture, isAdminWindows, makeLogger, prepareReport, finishReport, errText, padRight, reportFailure,
 } from './shared.js';
 
 const OBJETIVO = '8.8.8.8';
@@ -386,6 +386,7 @@ export async function runNetworkActionNative(envVars, onOutput, onProgress) {
   if (flushResult.code === 0) {
     writeLog('Cache DNS limpiada exitosamente.');
   } else {
+    reportFailure('Limpiar la cache DNS');
     writeLog(`ERROR limpiando cache DNS: ${errText(flushResult)}`);
   }
   onProgress?.(50);
@@ -397,6 +398,7 @@ export async function runNetworkActionNative(envVars, onOutput, onProgress) {
     if (regResult.code === 0) {
       writeLog('DNS re-registrado exitosamente.');
     } else {
+      reportFailure('Re-registrar DNS');
       writeLog(`ERROR re-registrando DNS: ${errText(regResult)}`);
     }
   } else {

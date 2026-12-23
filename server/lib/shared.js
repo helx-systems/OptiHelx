@@ -2,11 +2,12 @@ import { spawn } from 'child_process';
 import { readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync, appendFileSync } from 'fs';
 import { join, dirname, resolve, normalize } from 'path';
 import { fileURLToPath } from 'url';
+import { AsyncLocalStorage } from 'async_hooks';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // ponytail: override solo para el empaquetado Electron, donde __dirname cae dentro
 // de app.asar (solo lectura) y no hay carpetas de modulo reales para escribir reportes.
-export const PROJECT_ROOT = process.env.OPTIMIZADOR_DATA_DIR || resolve(__dirname, '..', '..');
+export const PROJECT_ROOT = process.env.OPTIHELX_DATA_DIR || process.env.OPTIMIZADOR_DATA_DIR || resolve(__dirname, '..', '..');
 
 // ── Resolver PATH completo del usuario ──
 // Cuando server.js arranca desde un proceso oculto, no hereda el PATH completo.
@@ -109,13 +110,6 @@ export const MODULES = Object.freeze({
     taskName: 'PrivacyOptimizer_Weekly',
     logFile: 'optimize-log.txt',
   }),
-  adblock: Object.freeze({
-    dir: join(PROJECT_ROOT, 'adblock'),
-    countsFile: 'adblock-counts.json',
-    reportPrefix: 'adblock-report',
-    taskName: 'AdBlock_Weekly',
-    logFile: 'optimize-log.txt',
-  }),
   gaming: Object.freeze({
     dir: join(PROJECT_ROOT, 'gaming-optimizer'),
     countsFile: 'gaming-counts.json',
@@ -144,53 +138,11 @@ export const MODULES = Object.freeze({
     taskName: 'OemDebloat_Monthly',
     logFile: 'optimize-log.txt',
   }),
-  timers: Object.freeze({
-    dir: join(PROJECT_ROOT, 'timers-optimizer'),
-    countsFile: 'timers-counts.json',
-    reportPrefix: 'timers-report',
-    taskName: 'TimersOptimizer_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  ghostdevices: Object.freeze({
-    dir: join(PROJECT_ROOT, 'ghostdevices-optimizer'),
-    countsFile: 'ghostdevices-counts.json',
-    reportPrefix: 'ghostdevices-report',
-    taskName: 'GhostDevices_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
   searchindex: Object.freeze({
     dir: join(PROJECT_ROOT, 'searchindex-optimizer'),
     countsFile: 'searchindex-counts.json',
     reportPrefix: 'searchindex-report',
     taskName: 'SearchIndex_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  dnsflush: Object.freeze({
-    dir: join(PROJECT_ROOT, 'dnsflush-optimizer'),
-    countsFile: 'dnsflush-counts.json',
-    reportPrefix: 'dnsflush-report',
-    taskName: 'DnsFlush_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  networkprivacy: Object.freeze({
-    dir: join(PROJECT_ROOT, 'networkprivacy-optimizer'),
-    countsFile: 'networkprivacy-counts.json',
-    reportPrefix: 'networkprivacy-report',
-    taskName: 'NetworkPrivacy_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  pagefile: Object.freeze({
-    dir: join(PROJECT_ROOT, 'pagefile-optimizer'),
-    countsFile: 'pagefile-counts.json',
-    reportPrefix: 'pagefile-report',
-    taskName: 'Pagefile_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  werfault: Object.freeze({
-    dir: join(PROJECT_ROOT, 'werfault-optimizer'),
-    countsFile: 'werfault-counts.json',
-    reportPrefix: 'werfault-report',
-    taskName: 'WerFault_Monthly',
     logFile: 'optimize-log.txt',
   }),
   smartdisk: Object.freeze({
@@ -655,15 +607,18 @@ export function appendChange(moduleKey, entry) {
  * como irreversible en vez de fingir que se puede deshacer.
  */
 export function makeGuard(moduleKey, { dryRun, writeLog }) {
-  return async function guard(description, fn, meta = {}) {
+  return async function guard(description, fn, meta = {}, { tolerate } = {}) {
     if (dryRun) {
       writeLog(`[SIMULACION] ${description}`);
       return { simulated: true, ok: true };
     }
     const result = await fn();
-    const ok = result?.ok ?? (result?.code === 0);
+    // 3010 y 1641 son exito de Windows que pide o inicia un reinicio.
+    const ok = result?.ok ?? [0, 3010, 1641].includes(result?.code);
     if (ok) {
       appendChange(moduleKey, { action: description, ...meta });
+    } else if (!tolerate?.(result)) {
+      reportFailure(description);
     }
     return { ...result, ok, simulated: false };
   };
@@ -680,6 +635,50 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
  * los hijos: winget, choco y npm dejan nietos corriendo despues del timeout,
  * potencialmente a mitad de una instalacion. taskkill /T recorre el arbol.
  */
+/**
+ * Contexto por request: runNativeOverSSE corre la tarea dentro de
+ * jobContext.run({ signal }), y spawnCapture lo lee sin que cada handler tenga
+ * que recibir opciones. Si el cliente se va, el signal aborta y mueren los hijos.
+ */
+export const jobContext = new AsyncLocalStorage();
+
+// Los modulos registran el fallo y siguen con el resto de la seleccion; quien
+// lanzo el trabajo decide con esta lista si hubo exito.
+export function reportFailure(what) {
+  jobContext.getStore()?.failures?.push(what);
+}
+
+export async function collectFailures(fn) {
+  const parent = jobContext.getStore();
+  const failures = [];
+  const result = await jobContext.run({ ...parent, failures }, fn);
+  parent?.failures?.push(...failures);
+  return { result, failures };
+}
+
+export function failureMessage(failures) {
+  return `${failures.length} operacion(es) fallaron: ${failures.slice(0, 3).join('; ')}. `
+    + 'Revisa el log; algunas requieren ejecutar como administrador.';
+}
+
+/**
+ * Corre un trabajo y emite su cierre: `error` si algo fallo y `done` con el
+ * exitCode. `claim` devuelve false si otro (timeout, desconexion) ya lo cerro.
+ */
+export async function finishJob(task, send, claim = () => true) {
+  let error = null;
+  try {
+    const { failures } = await collectFailures(task);
+    if (failures.length) error = failureMessage(failures);
+  } catch (err) {
+    error = err.message;
+  }
+  if (!claim()) return false;
+  if (error !== null) send('error', error);
+  send('done', { exitCode: error === null ? 0 : 1, timedOut: false });
+  return true;
+}
+
 function killTree(proc) {
   if (!proc?.pid) return;
   try {
@@ -722,8 +721,21 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
     let proc;
     let timedOut = false;
     let settled = false;
+    const signal = jobContext.getStore()?.signal;
+    if (signal?.aborted) {
+      resolve({ code: -1, stdout: '', stderr: 'Cancelado', aborted: true });
+      return;
+    }
+    const onAbort = () => {
+      if (settled || timedOut) return;
+      settled = true;
+      clearTimeout(timer);
+      killTree(proc);
+      resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true });
+    };
     const timer = setTimeout(() => {
       timedOut = true;
+      signal?.removeEventListener('abort', onAbort);
       killTree(proc);
       // Sin esto los listeners siguen acumulando salida de un proceso que ya
       // nadie espera.
@@ -738,45 +750,12 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
       resolve({ code: -1, stdout: '', stderr: err.message });
       return;
     }
+    signal?.addEventListener('abort', onAbort, { once: true });
     const done = (code, errMsg) => {
       if (timedOut || settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ code, stdout, stderr: errMsg || stderr });
-    };
-    proc.stdout?.on('data', (d) => { stdout += d; });
-    proc.stderr?.on('data', (d) => { stderr += d; });
-    proc.on('close', (code) => done(code));
-    proc.on('error', (err) => done(-1, err.message));
-  });
-}
-
-export function spawnCaptureShell(cmd, args, timeoutMs = 120000) {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let proc;
-    let timedOut = false;
-    let settled = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      if (proc) { try { proc.kill(); } catch {} }
-      resolve({ code: -1, stdout, stderr, timedOut: true });
-    }, timeoutMs);
-    try {
-      const fullCmd = Array.isArray(args) && args.length > 0
-        ? `${cmd} ${args.map((a) => (/[ \t"]/i.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ')}`
-        : cmd;
-      proc = spawn(fullCmd, { windowsHide: true, shell: true });
-    } catch (err) {
-      clearTimeout(timer);
-      resolve({ code: -1, stdout: '', stderr: err.message });
-      return;
-    }
-    const done = (code, errMsg) => {
-      if (timedOut || settled) return;
-      settled = true;
-      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       resolve({ code, stdout, stderr: errMsg || stderr });
     };
     proc.stdout?.on('data', (d) => { stdout += d; });

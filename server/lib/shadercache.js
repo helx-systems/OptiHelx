@@ -102,7 +102,7 @@ export async function inspectDirectory(dirPath) {
   return { exists: true, count, bytes };
 }
 
-async function deleteDirectoryContents(dirPath, isDryRun, log) {
+export async function deleteDirectoryContents(dirPath, isDryRun, log) {
   try {
     const entries = await fs.readdir(dirPath, { withFileTypes: true });
     let deletedCount = 0;
@@ -132,9 +132,10 @@ async function deleteDirectoryContents(dirPath, isDryRun, log) {
         log(`  [Aviso] Archivo o directorio en uso o protegido: ${entry.name}`);
       }
     }
-    return { deletedCount, deletedBytes };
+    // Los archivos en uso se avisan arriba y se toleran.
+    return { ok: true, deletedCount, deletedBytes };
   } catch {
-    return { deletedCount: 0, deletedBytes: 0 };
+    return { ok: false, deletedCount: 0, deletedBytes: 0 };
   }
 }
 

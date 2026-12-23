@@ -173,8 +173,10 @@ const STARTUP_REG_PATHS = [
 
 async function getRegistryStartupEntries() {
   const entries = [];
+  const codes = [];
   for (const rp of STARTUP_REG_PATHS) {
     const r = await spawnCapture('reg', ['query', rp.hive]);
+    codes.push(r.code);
     if (r.code !== 0) continue;
     for (const line of r.stdout.split(/\r?\n/)) {
       const m = line.match(/^\s+(.+?)\s{2,}(REG_\w+)\s{2,}(.*)$/);
@@ -187,7 +189,8 @@ async function getRegistryStartupEntries() {
       });
     }
   }
-  return entries;
+  // 1 es "la clave no existe"; otro codigo, o ninguna leida (HKCU\...\Run siempre esta), es no saber.
+  return { entries, error: codes.some((c) => c !== 0 && c !== 1) || codes.every((c) => c !== 0) };
 }
 
 async function getShortcutStartupEntries() {
@@ -255,7 +258,7 @@ export async function runStartupScanNative(onOutput) {
   const { today, reportPath } = paths;
 
   onOutput('Revisando programas de inicio (registro)...');
-  const regEntries = await getRegistryStartupEntries();
+  const { entries: regEntries, error: regError } = await getRegistryStartupEntries();
   onOutput('Revisando carpetas de inicio...');
   const shortcutEntries = await getShortcutStartupEntries();
   const allEntries = [...regEntries, ...shortcutEntries];
@@ -275,13 +278,15 @@ export async function runStartupScanNative(onOutput) {
   const lines = [
     `# Reporte de optimizacion de inicio - ${today}`, '',
     '## Resumen', '',
-    `- Programas de inicio: ${allEntries.length} entradas (${disabledEntries.length} deshabilitadas)`,
+    regError
+      ? `- Programas de inicio: sin datos del registro (${allEntries.length} leídos de las carpetas)`
+      : `- Programas de inicio: ${allEntries.length} entradas (${disabledEntries.length} deshabilitadas)`,
     '- Rendimiento de arranque: no disponible (ver PROJECT_CONTEXT.md)',
     servicesError
-      ? '- Servicios auto-start: error'
+      ? '- Servicios auto-start: sin datos'
       : `- Servicios auto-start: ${services.length} (${nonMsServices.length} no-Microsoft)`,
     tasksError
-      ? '- Tareas programadas al inicio/logon: error'
+      ? '- Tareas programadas al inicio/logon: sin datos'
       : `- Tareas programadas al inicio/logon: ${logonTasks.length} (${enabledTasks.length} habilitadas, ${disabledTasks.length} deshabilitadas)`,
     '',
     `## Programas de inicio (${allEntries.length})`, '',
@@ -296,7 +301,7 @@ export async function runStartupScanNative(onOutput) {
     }
     lines.push('```');
   } else {
-    lines.push('No hay programas registrados para iniciar automaticamente.');
+    lines.push(regError ? 'Sin datos: no se pudo leer el registro.' : 'No hay programas registrados para iniciar automaticamente.');
   }
   lines.push('');
 
@@ -349,7 +354,8 @@ export async function runStartupScanNative(onOutput) {
   finishReport(paths, lines, {
     date: today,
     reportPath,
-    startup_programs: { count: allEntries.length, error: false },
+    error: regError || servicesError || tasksError,
+    startup_programs: { count: allEntries.length, error: regError },
     disabled_programs: { count: disabledEntries.length, error: false },
     boot_performance: { boot_time_ms: 0, trend: 'unknown', error: true },
     auto_services: { count: services.length, nonMicrosoft: nonMsServices.length, error: servicesError },
@@ -493,7 +499,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
 
   // ── Deshabilitar programas seleccionados ──
   if (programIds.length > 0) {
-    const regEntries = await getRegistryStartupEntries();
+    const { entries: regEntries } = await getRegistryStartupEntries();
     const shortcutEntries = await getShortcutStartupEntries();
     const allEntries = [...regEntries, ...shortcutEntries];
     const manifest = loadDisabledRegistryManifest();

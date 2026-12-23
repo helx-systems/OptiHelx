@@ -83,6 +83,8 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
       <div className="card-body">
         {stale ? (
           <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>{mod.blurb}</p>
+        ) : data.error ? (
+          <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>Sin datos: el último escaneo no pudo leer todo de Windows.</p>
         ) : (
           metrics.map((m) => (
             <div className="metric-row" key={m.label}>

@@ -51,10 +51,14 @@ export async function runContextMenuScanNative(onOutput) {
 
   onOutput('Escaneando handlers del menú contextual del Explorador de Windows...');
   const items = [];
+  let read = 0;
+  let failed = false;
 
   for (const loc of CONTEXT_LOCATIONS) {
     const r = await spawnCapture('reg', ['query', loc.key], 5000);
-    if (r.code !== 0) continue;
+    // 1 es "la clave no existe"; cualquier otro codigo, o ninguna leida, es no saber.
+    if (r.code !== 0) { failed ||= r.code !== 1; continue; }
+    read++;
 
     const subkeys = parseRegKeys(r.stdout);
     for (const sub of subkeys) {
@@ -86,14 +90,18 @@ export async function runContextMenuScanNative(onOutput) {
     }
   }
 
+  const unread = failed || read === 0;
+  const none = unread && items.length === 0;
+
   const thirdPartyCount = items.filter((i) => !i.isSystem).length;
   const activeThirdParty = items.filter((i) => !i.isSystem && !i.isBlocked).length;
 
   const lines = [
     `# Reporte de Menú Contextual (Clic Derecho) - ${today}`, '',
-    `## Handlers Detectados (${items.length} totales)`, '',
-    `- **Extensiones de Terceros**: ${thirdPartyCount} (${activeThirdParty} activas)`,
-    `- **Extensiones del Sistema**: ${items.length - thirdPartyCount}`,
+    `## Handlers Detectados (${none ? 'sin datos' : `${items.length} totales`})`, '',
+    ...(unread ? ['- **Sin datos**: no se pudo leer todo el registro; esta lista no está completa.'] : []),
+    `- **Extensiones de Terceros**: ${none ? 'sin datos' : `${thirdPartyCount} (${activeThirdParty} activas)`}`,
+    `- **Extensiones del Sistema**: ${none ? 'sin datos' : items.length - thirdPartyCount}`,
     '',
     `## Lista de Extensiones de Terceros`, '',
   ];
@@ -114,6 +122,7 @@ export async function runContextMenuScanNative(onOutput) {
     totalHandlers: items.length,
     thirdPartyCount,
     activeThirdParty,
+    error: unread,
   }, onOutput, items);
 }
 

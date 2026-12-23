@@ -65,10 +65,10 @@ export const PANELS = {
     hint: 'Seleccioná las optimizaciones de latencia y aceleración gráfica a aplicar:',
     field: 'settings',
     id: (it) => it.id,
-    preselect: (it) => !it.optimized,
+    preselect: (it) => !it.optimized && !it.unknown,
     renderItem: (item) => ({
       title: item.name,
-      subtitle: item.optimized ? '✓ Ya optimizado' : `Pendiente · ${item.currentLabel}`,
+      subtitle: item.unknown ? 'Sin datos: no se pudo leer' : item.optimized ? '✓ Ya optimizado' : `Pendiente · ${item.currentLabel}`,
       statusColor: item.optimized ? 'var(--color-success)' : 'var(--color-warning)',
     }),
   }],

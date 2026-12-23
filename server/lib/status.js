@@ -47,6 +47,7 @@ export function getConsolidatedStatus() {
     },
     startup: {
       lastScan: startupCounts.date,
+      error: startupCounts.error,
       startupPrograms: startupCounts.startup_programs || emptyMetrics,
       bootPerformance: startupCounts.boot_performance || { boot_time_ms: 0, trend: 'unknown', error: false },
       autoServices: startupCounts.auto_services || emptyMetrics,

@@ -45,7 +45,7 @@ export async function checkTrimStatus() {
   // Windows tambien imprime una linea para ReFS, con su propio valor.
   const line = r.stdout.split('\n').find((l) => l.includes('NTFS')) ?? r.stdout;
   const enabled = /=\s*0\b/.test(line);
-  return { enabled, raw: r.stdout.trim() };
+  return { enabled, unknown: !/=\s*\d/.test(line), raw: r.stdout.trim() };
 }
 
 export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64) {
@@ -109,8 +109,9 @@ export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64) {
 async function getPhysicalDisks() {
   const psCmd = 'Get-PhysicalDisk | ForEach-Object { $d = $_; $rel = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction SilentlyContinue; [PSCustomObject]@{ DeviceId=$d.DeviceId; FriendlyName=$d.FriendlyName; MediaType=$d.MediaType; HealthStatus=$d.HealthStatus; OperationalStatus=$d.OperationalStatus; Size=$d.Size; Wear=$rel.Wear; Temperature=$rel.Temperature } } | ConvertTo-Json -Compress';
   const r = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
+  // null: no se pudo consultar (un equipo siempre tiene algun disco).
   if (r.code !== 0 || !r.stdout.trim()) {
-    return [];
+    return null;
   }
   try {
     const parsed = JSON.parse(r.stdout.trim());
@@ -132,7 +133,7 @@ async function getPhysicalDisks() {
       };
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -144,12 +145,13 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
   if (onProgress) onProgress({ percent: 20, message: 'Consultando estado de TRIM en el sistema...' });
 
   const trim = await checkTrimStatus();
-  log(`Estado TRIM (DisableDeleteNotify): ${trim.enabled ? 'Habilitado (Óptimo)' : 'Deshabilitado o no detectado'}`);
+  log(`Estado TRIM (DisableDeleteNotify): ${trim.unknown ? 'sin datos' : trim.enabled ? 'Habilitado (Óptimo)' : 'Deshabilitado'}`);
 
   if (onProgress) onProgress({ percent: 60, message: 'Detectando unidades físicas y estado de salud...' });
-  const disks = await getPhysicalDisks();
+  const found = await getPhysicalDisks();
+  const disks = found ?? [];
 
-  log(`Unidades físicas detectadas: ${disks.length}`);
+  log(`Unidades físicas detectadas: ${found ? disks.length : 'sin datos'}`);
   for (const d of disks) {
     log(`  [Disco ${d.id}] ${d.name} (${d.type}) — ${d.sizeGB} GB | Salud: ${d.health} | Estado: ${d.status}`);
   }
@@ -160,17 +162,20 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     '# Diagnóstico de Salud de Discos y Optimización TRIM',
     '',
     `**Fecha de análisis**: ${new Date().toLocaleString()}`,
-    `**Estado general de TRIM**: ${trim.enabled ? 'ACTIVO' : 'INACTIVO'}`,
+    `**Estado general de TRIM**: ${trim.unknown ? 'sin datos' : trim.enabled ? 'ACTIVO' : 'INACTIVO'}`,
     '',
     '## Unidades de Almacenamiento Detectadas',
     '',
     '| ID | Modelo | Tipo | Capacidad | Salud SMART | Estado |',
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.health}${d.healthPercent === null ? '' : ` (${d.healthPercent}% de vida útil)`} | ${d.status} |`),
+    ...(found ? [] : ['', 'Sin datos: no se pudieron consultar las unidades.']),
     '',
     '## Acciones Recomendadas',
     '',
-    trim.enabled
+    trim.unknown
+      ? '- TRIM: sin datos, no se pudo consultar Windows.'
+      : trim.enabled
       ? '- El comando TRIM se encuentra correctamente habilitado en Windows.'
       : '- Se recomienda habilitar TRIM ejecutando `fsutil behavior set DisableDeleteNotify 0` para evitar degradación de celdas en unidades SSD.',
     '- Ejecutar TRIM periódicamente ayuda a conservar la velocidad sostenida de lectura/escritura.',
@@ -182,12 +187,13 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     totalDisks: disks.length,
     ssdCount: disks.filter((d) => d.type.toUpperCase() === 'SSD').length,
     healthyCount: disks.filter((d) => d.health.toLowerCase() === 'healthy').length,
+    error: !!trim.unknown || !found,
   };
 
   // Lo que se elige son tareas, no discos: con la lista de discos la accion recibia
   // sus numeros como tareas, no reconocia ninguna y terminaba "bien" sin hacer nada.
   const items = SMARTDISK_ACTIONS.map(({ id, name, desc }) => ({
-    id, name, desc, recommended: id === 'enable_trim' ? !trim.enabled : id === 'trim_all',
+    id, name, desc, recommended: id === 'enable_trim' ? !trim.unknown && !trim.enabled : id === 'trim_all',
   }));
   finishReport(paths, lines, counts, onOutput, items);
   log('Diagnóstico de discos completado con éxito.');

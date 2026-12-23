@@ -11,8 +11,17 @@ export const QUICK_PRIVACY_EXCLUDED = ['location', 'camera', 'microphone'];
 
 export function calculateHealthScore(status = {}, telemetry = {}) {
   const breakdown = [];
-  // Sin escaneo no hay medida: el pilar se informa como tal y no suma a la nota.
-  const scanned = (section) => section.lastScan !== null;
+  // Sin escaneo, o con uno que no pudo leer, no hay medida: el pilar no suma a la nota.
+  const scanned = (section, failed) => section.lastScan !== null && !failed;
+  const { cleanup: c = {}, updates: u = {} } = status;
+  const failed = {
+    cleanup: c.temp?.error || c.browserCache?.error,
+    ram: status.ram?.error,
+    startup: status.startup?.startupPrograms?.error,
+    updates: u.winget?.error || u.pip?.error || u.npm?.error,
+    privacy: status.privacy?.error,
+    gaming: status.gaming?.error,
+  };
   const quickFixes = [];
 
   // 1. Almacenamiento (Peso: 20 pts)
@@ -35,12 +44,12 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   storageScore = Math.max(0, storageScore);
-  breakdown.push({ category: 'Almacenamiento', score: storageScore, max: 20, measured: scanned(cleanup) });
+  breakdown.push({ category: 'Almacenamiento', score: storageScore, max: 20, measured: scanned(cleanup, failed.cleanup) });
 
   // 2. Memoria RAM (Peso: 20 pts)
   let ramScore = 20;
   const ram = status.ram || {};
-  const ramMeasure = (scanned(ram) ? ram.usagePercent ?? ram.usedPercent : undefined)
+  const ramMeasure = (scanned(ram, failed.ram) ? ram.usagePercent ?? ram.usedPercent : undefined)
     ?? telemetry.ram?.usagePercent ?? telemetry.ram?.usedPercent;
   const ramUsage = ramMeasure ?? 0;
   if (ramUsage > 85) {
@@ -59,7 +68,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   ramScore = Math.max(0, ramScore);
-  breakdown.push({ category: 'Memoria RAM', score: ramScore, max: 20, measured: scanned(ram) || ramMeasure !== undefined });
+  breakdown.push({ category: 'Memoria RAM', score: ramScore, max: 20, measured: scanned(ram, failed.ram) || ramMeasure !== undefined });
 
   // 3. Inicio y Arranque (Peso: 15 pts)
   let startupScore = 15;
@@ -71,7 +80,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     startupScore -= 4;
   }
   startupScore = Math.max(0, startupScore);
-  breakdown.push({ category: 'Inicio de Sistema', score: startupScore, max: 15, measured: scanned(startup) });
+  breakdown.push({ category: 'Inicio de Sistema', score: startupScore, max: 15, measured: scanned(startup, failed.startup) });
 
   // 4. Actualizaciones de Software (Peso: 15 pts)
   let updatesScore = 15;
@@ -83,7 +92,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     updatesScore -= Math.min(8, pendingUpdates * 2);
   }
   updatesScore = Math.max(0, updatesScore);
-  breakdown.push({ category: 'Actualizaciones', score: updatesScore, max: 15, measured: scanned(updates) });
+  breakdown.push({ category: 'Actualizaciones', score: updatesScore, max: 15, measured: scanned(updates, failed.updates) });
 
   // 5. Privacidad y Seguridad (Peso: 15 pts)
   let privacyScore = 15;
@@ -111,7 +120,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   privacyScore = Math.max(0, Math.round(privacyScore));
-  breakdown.push({ category: 'Privacidad', score: privacyScore, max: 15, measured: scanned(privacy) });
+  breakdown.push({ category: 'Privacidad', score: privacyScore, max: 15, measured: scanned(privacy, failed.privacy) });
 
   // 6. Rendimiento Gráfico & Gaming (Peso: 15 pts)
   let gamingScore = 15;
@@ -133,10 +142,10 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   gamingScore = Math.max(0, Math.round(gamingScore));
-  breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming) });
+  breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming, failed.gaming) });
 
   // Nunca se ofrece aplicar cambios en un modulo que no se escaneo.
-  const offered = quickFixes.filter((f) => scanned(status[f.module] || {}));
+  const offered = quickFixes.filter((f) => scanned(status[f.module] || {}, failed[f.module]));
 
   const measured = breakdown.filter((b) => b.measured);
   const sum = (key) => measured.reduce((acc, b) => acc + b[key], 0);

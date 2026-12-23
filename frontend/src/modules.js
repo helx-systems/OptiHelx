@@ -158,7 +158,7 @@ export const MODULES = {
     description: 'Acelera el paso de frames, reduce la latencia de CPU-a-GPU (HAGS) y desactiva grabaciones en segundo plano para optimizar juegos.',
     icon: ICONS.gaming,
     metrics: (d) => [
-      { label: 'GPU', value: d.gpu ? d.gpu.slice(0, 24) : 'GPU Detectada' },
+      { label: 'GPU', value: d.gpu ? d.gpu.slice(0, 24) : 'Sin datos' },
       { label: 'Ajustes optimizados', value: `${d.optimizedCount ?? 0} / ${d.total ?? 6}`,
         tone: (d.optimizedCount ?? 0) === (d.total ?? 6) ? 'is-success' : 'is-warning' },
       { label: 'Pendientes', value: d.pendingCount ?? 0 },

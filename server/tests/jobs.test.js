@@ -332,10 +332,42 @@ describe('rutas', () => {
     for (const path of ['/api/jobs', '/api/jobs/events']) {
       assert.equal(await rawGet(path, { origin: 'https://ajeno.example' }), 403);
       assert.equal(await rawGet(path, { 'sec-fetch-site': 'cross-site' }), 403);
-      assert.equal(await rawGet(path, { host: 'ajeno.example' }), 403);
+      const { port } = server.address();
+      for (const host of ['ajeno.example', `ajeno.example:${port}`, '127.0.0.1', '127.0.0.1:1', `localhost.ajeno.example:${port}`]) {
+        assert.equal(await rawGet(path, { host }), 403, host);
+      }
+      assert.equal(await rawGet(path, { host: `localhost:${port}` }), 200);
       assert.equal(await rawGet(path, {}), 200);
     }
     assert.equal((await call('/api/jobs/x/cancel', { headers: { origin: 'https://ajeno.example' } })).status, 403);
+  });
+
+  it('exige host y puerto propios en todas las rutas, tambien las de solo lectura', async () => {
+    const { port } = server.address();
+    for (const path of ['/api/health', '/api/changes', '/api/reports/ram/latest', '/api/system/export?format=json']) {
+      assert.equal(await rawGet(path, { host: `ajeno.example:${port}` }), 403, path);
+      assert.equal(await rawGet(path, { host: '127.0.0.1:1' }), 403, path);
+    }
+    assert.equal(await rawGet('/api/health', { host: `127.0.0.1:${port}` }), 200);
+  });
+
+  it('un JSON roto da 400 sin texto interno', async () => {
+    const res = await fetch(`${base}/api/scan/ram`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{mal' });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'El cuerpo de la petición no es JSON válido' });
+  });
+
+  it('rotar el registro conserva lo anterior y, si no puede, no lo vacia', async () => {
+    const log = join(shared.MODULES.ram.dir, 'reports', shared.MODULES.ram.logFile);
+    const backup = log.replace(/\.txt$/, '.1.bak.txt');
+    shared.makeLogger('ram', () => {})('linea');
+    const before = readFileSync(log, 'utf-8');
+    mkdirSync(join(backup, 'ocupado'), { recursive: true });
+    assert.equal((await call('/api/logs/ram?rotate=true', { method: 'DELETE' })).status, 500);
+    assert.equal(readFileSync(log, 'utf-8'), before);
+    rmSync(backup, { recursive: true });
+    assert.equal((await call('/api/logs/ram?rotate=true', { method: 'DELETE' })).status, 200);
+    assert.equal(readFileSync(backup, 'utf-8'), before);
   });
 
   it('pone tope a los streams y los libera al cerrar', async () => {

@@ -80,10 +80,10 @@ const ALLOWED_ORIGINS = new Set([
 
 // Con DNS rebinding una web ajena llega aca con su propio nombre en Host y el
 // navegador la trata como mismo origen: podria leer reportes, archivos y trabajos.
-const ALLOWED_HOSTNAMES = new Set(['127.0.0.1', 'localhost']);
-
+// Se compara con el puerto que atendio la conexion, asi vale para cualquier PORT.
 app.use((req, res, next) => {
-  if (!ALLOWED_HOSTNAMES.has(req.hostname)) return res.status(403).json({ error: 'Host no permitido' });
+  const { localPort } = req.socket;
+  if (![`127.0.0.1:${localPort}`, `localhost:${localPort}`].includes(req.headers.host)) return res.status(403).json({ error: 'Host no permitido' });
   const origin = req.get('origin');
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);

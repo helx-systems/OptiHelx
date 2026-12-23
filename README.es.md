@@ -34,8 +34,9 @@ Todos los módulos siguen el mismo patrón:
 
 ## Funciones
 
+- Cada operación corre como un trabajo del servidor. Sigue aunque cambies de pantalla o recargues, se ve en una barra de actividad desde cualquier vista, se puede cancelar y no se lanza dos veces por accidente. La ventana de Tauri pregunta antes de cerrarse si algo está cambiando Windows.
 - Perfiles en un clic para escenarios frecuentes (Gaming, Oficina, Laptop y batería, Desarrollador). Cada perfil encadena varias acciones y admite `dryRun`.
-- Una CLI sin interfaz (`server/cli.js`) ejecuta diagnósticos, limpieza, optimización de RAM, TRIM y perfiles desde PowerShell o CMD.
+- Una CLI sin interfaz (`server/cli.js`) ejecuta diagnósticos, limpieza, liberación de memoria en espera, TRIM y perfiles desde PowerShell o CMD.
 - La versión Electron se minimiza a la bandeja del sistema y ofrece acciones rápidas desde el menú del icono.
 - Telemetría de hardware en vivo: CPU (uso, núcleos, frecuencia, gráfico histórico), RAM (usada, libre, sparkline en vivo), espacio libre por unidad y adaptadores de red activos con IP local y nombre del equipo.
 - Una paleta de comandos (`Ctrl+K` / `Cmd+K`) lleva a cualquier módulo o vista, alterna el modo claro y oscuro y exporta reportes.
@@ -66,7 +67,7 @@ node server/cli.js profile gaming
 # Limpiar archivos temporales
 node server/cli.js clean
 
-# Optimizar la RAM
+# Liberar memoria en espera (no cierra programas)
 node server/cli.js ram
 
 # Ejecutar TRIM en los SSD
@@ -81,10 +82,11 @@ node server/cli.js shaders
 ```
 OptiHelx/
 ├── server/
-│   ├── server.js            # Express: rutas, seguridad, SSE, rate limiting
+│   ├── server.js            # Express: rutas, seguridad, rate limiting
 │   ├── cli.js               # CLI sin interfaz
 │   ├── lib/                 # Lógica de los 16 módulos, en Node.js
 │   │   ├── shared.js        # Whitelist de módulos, validadores, helpers de spawn, historial
+│   │   ├── jobs.js          # Operaciones en curso: avance, cancelación, exclusión
 │   │   ├── changes.js       # Deshacer cambios aplicados
 │   │   ├── status.js        # Estado consolidado
 │   │   ├── profiles.js      # Perfiles de optimización
@@ -94,6 +96,7 @@ OptiHelx/
 │   └── tests/               # Pruebas unitarias y de integración
 ├── frontend/                # React + Vite
 │   ├── src/modules.js       # Registro declarativo de los 16 módulos
+│   ├── src/lib/jobs.js      # Espejo de los trabajos del servidor, por un único stream
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
 ├── src-tauri/               # App de escritorio Tauri v2 (empaqueta node.exe y el servidor)

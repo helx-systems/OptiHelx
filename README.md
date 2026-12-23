@@ -34,8 +34,9 @@ Every module follows the same pattern:
 
 ## Features
 
+- Every operation runs as a job owned by the server. It keeps going when you change screens or reload, shows up in an activity bar on every screen, can be cancelled, and cannot be started twice by accident. The Tauri window asks before closing while one is changing Windows.
 - One-click profiles for common setups (Gaming, Office, Laptop and battery, Developer). Each profile chains several actions and supports `dryRun`.
-- A headless CLI (`server/cli.js`) runs diagnostics, cleanup, RAM optimization, TRIM and profiles from PowerShell or CMD.
+- A headless CLI (`server/cli.js`) runs diagnostics, cleanup, standby memory release, TRIM and profiles from PowerShell or CMD.
 - The Electron build minimizes to the system tray and offers quick actions from the tray icon menu.
 - Live hardware stats: CPU (usage, cores, clock speed, history chart), RAM (used, free, live sparkline), free space per drive, and active network adapters with local IP and hostname.
 - A command palette (`Ctrl+K` / `Cmd+K`) jumps to any module or view, toggles light and dark mode, and exports reports.
@@ -66,7 +67,7 @@ node server/cli.js profile gaming
 # Clean temp files
 node server/cli.js clean
 
-# Optimize RAM
+# Free standby memory (closes no programs)
 node server/cli.js ram
 
 # Run TRIM on SSDs
@@ -81,10 +82,11 @@ node server/cli.js shaders
 ```
 OptiHelx/
 ├── server/
-│   ├── server.js            # Express: routes, security, SSE, rate limiting
+│   ├── server.js            # Express: routes, security, rate limiting
 │   ├── cli.js               # Headless CLI
 │   ├── lib/                 # Logic for the 16 modules, plain Node.js
 │   │   ├── shared.js        # Module whitelist, validators, spawn helpers, change log
+│   │   ├── jobs.js          # Running operations: progress, cancel, mutual exclusion
 │   │   ├── changes.js       # Undo for applied changes
 │   │   ├── status.js        # Combined status
 │   │   ├── profiles.js      # Optimization profiles
@@ -94,6 +96,7 @@ OptiHelx/
 │   └── tests/               # Unit and integration tests
 ├── frontend/                # React + Vite
 │   ├── src/modules.js       # Declarative registry of the 16 modules
+│   ├── src/lib/jobs.js      # Mirror of the server's jobs, over one event stream
 │   ├── src/styles/tokens.css# Design tokens (color, spacing, type)
 │   └── src/components/      # UI components
 ├── src-tauri/               # Tauri v2 desktop shell (bundles node.exe and the server)

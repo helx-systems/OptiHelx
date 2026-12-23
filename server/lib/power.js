@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
 
 // Una sola consulta para bateria, CPU, GPU, RAM y discos.
@@ -454,7 +454,9 @@ export async function runPowerActionNative(envVars, onOutput, onProgress) {
 
   const target = plans.find((p) => p.guid.toLowerCase() === planGuid);
   if (!target) {
-    writeLog(`El plan ${planGuid} ya no existe en este equipo. Volvé a escanear.`);
+    const reason = listResult.code === 0 ? `El plan ${planGuid} ya no existe en este equipo` : 'No se pudieron listar los planes de energía';
+    if (!dryRun) reportFailure(reason);
+    writeLog(`${reason}. Vuelve a escanear.`);
     writeLog('=== Cambio de plan de energía - fin ===');
     return;
   }

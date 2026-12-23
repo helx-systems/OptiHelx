@@ -5,9 +5,9 @@ import { calculateHealthScore } from '../lib/healthscore.js';
 describe('Motor de Diagnóstico Global y Health Score (healthscore.js)', () => {
   it('otorga puntuación 100/100 cuando el sistema está completamente optimizado', () => {
     const perfectStatus = {
-      cleanup: { temp: { total_mb: 0 }, browser_cache: { total_mb: 0 } },
+      cleanup: { temp: { total_mb: 0 }, browserCache: { total_mb: 0 } },
       ram: { usagePercent: 40, knownProcesses: 0 },
-      startup: { startup_programs: { count: 2 } },
+      startup: { startupPrograms: { count: 2 } },
       updates: { winget: { count: 0 }, pip: { count: 0 }, npm: { count: 0 } },
       privacy: { totalSettings: 8, hardenedCount: 8 },
       gaming: { pendingCount: 0 },
@@ -22,9 +22,9 @@ describe('Motor de Diagnóstico Global y Health Score (healthscore.js)', () => {
 
   it('aplica penalizaciones acumuladas cuando hay problemas detectados', () => {
     const degradedStatus = {
-      cleanup: { temp: { total_mb: 6000 }, browser_cache: { total_mb: 2000 } }, // -12
+      cleanup: { temp: { total_mb: 6000 }, browserCache: { total_mb: 2000 } }, // -12
       ram: { usagePercent: 92, knownProcesses: 4 }, // -12
-      startup: { startup_programs: { count: 15 } }, // -8
+      startup: { startupPrograms: { count: 15 } }, // -8
       updates: { winget: { count: 12 }, pip: { count: 0 }, npm: { count: 0 } }, // -10
       privacy: { totalSettings: 8, hardenedCount: 1 }, // -8
       gaming: { pendingCount: 4 }, // -8

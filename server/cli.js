@@ -76,7 +76,7 @@ async function main() {
       console.log(`\n=== HEALTH SCORE DEL SISTEMA: ${health.score}/100 [${health.grade || 'Óptimo'}] ===`);
       console.log('\nMétricas evaluadas:');
       for (const m of health.breakdown || []) {
-        console.log(`  - ${m.category}: ${m.score}/${m.max} pts`);
+        console.log(`  - ${m.category}: ${m.measured ? `${m.score}/${m.max} pts` : 'sin escanear'}`);
       }
       if (health.quickFixes && health.quickFixes.length > 0) {
         console.log('\nAcciones recomendadas inmediatas:');

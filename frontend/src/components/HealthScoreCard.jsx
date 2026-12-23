@@ -81,6 +81,7 @@ export default function HealthScoreCard({ onOptimized }) {
   }
 
   const { score, grade, badgeTone } = data;
+  const unscanned = (data.breakdown || []).filter((b) => b.measured === false).length;
 
   // Color del score radial / gauge
   const getScoreColor = (s) => {
@@ -90,7 +91,7 @@ export default function HealthScoreCard({ onOptimized }) {
     return 'var(--color-danger)';
   };
 
-  const scoreColor = getScoreColor(score);
+  const scoreColor = unscanned ? 'var(--color-warning)' : getScoreColor(score);
 
   return (
     <div
@@ -139,7 +140,9 @@ export default function HealthScoreCard({ onOptimized }) {
               </span>
             </div>
             <p style={{ margin: 'var(--space-1) 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-              {data?.quickFixes?.length
+              {unscanned > 0
+                ? `${unscanned === 1 ? 'Falta 1 escaneo' : `Faltan ${unscanned} escaneos`}. La nota solo cuenta lo que ya se midió.`
+                : data?.quickFixes?.length
                 ? `${data.quickFixes.length} optimizaciones recomendadas para máxima eficiencia.`
                 : 'Tu sistema se encuentra en estado óptimo.'}
             </p>
@@ -164,13 +167,13 @@ export default function HealthScoreCard({ onOptimized }) {
               <div key={b.category} style={{ minWidth: 100 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
                   <span style={{ color: 'var(--color-ink-2)' }}>{b.category}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{pct}%</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? 'Sin escanear' : `${pct}%`}</span>
                 </div>
                 <div style={{ height: 4, background: 'var(--color-border-subtle)', borderRadius: 2, overflow: 'hidden' }}>
                   <div
                     style={{
                       height: '100%',
-                      width: `${pct}%`,
+                      width: b.measured === false ? 0 : `${pct}%`,
                       background: getScoreColor(pct),
                       transition: 'width 0.4s ease',
                     }}
@@ -219,7 +222,7 @@ export default function HealthScoreCard({ onOptimized }) {
                 ? 'Optimizando…'
                 : (data?.quickFixes?.length ?? 0) > 0
                   ? `Optimizar Todo (${data.quickFixes.length})`
-                  : 'Sistema Óptimo'}
+                  : unscanned > 0 ? 'Escanea primero' : 'Sistema Óptimo'}
             </button>
           </div>
 

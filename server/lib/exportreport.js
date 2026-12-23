@@ -62,7 +62,9 @@ export async function generateSystemExport(status, format = 'markdown') {
   ];
 
   for (const b of health.breakdown || []) {
-    lines.push(`| **${b.category}** | ${b.score} / ${b.max} pts | ${b.score === b.max ? 'Óptimo' : 'Requiere optimización'} |`);
+    lines.push(b.measured
+      ? `| **${b.category}** | ${b.score} / ${b.max} pts | ${b.score === b.max ? 'Óptimo' : 'Requiere optimización'} |`
+      : `| **${b.category}** | - | Sin escanear |`);
   }
 
   lines.push(
@@ -88,13 +90,15 @@ export async function generateSystemExport(status, format = 'markdown') {
   lines.push('|---|---|---|');
 
   if (status.cleanup) {
-    lines.push(`| **Limpieza de Disco** | ${status.cleanup.lastScan || 'Nunca'} | ${status.cleanup.totalRecoverableMB || 0} MB recuperables |`);
+    const { temp, browserCache, downloads, recycleBin } = status.cleanup;
+    const recoverableMB = [temp, browserCache, downloads, recycleBin].reduce((sum, c) => sum + (c?.total_mb || 0), 0);
+    lines.push(`| **Limpieza de Disco** | ${status.cleanup.lastScan || 'Nunca'} | ${Math.round(recoverableMB)} MB recuperables |`);
   }
   if (status.startup) {
-    lines.push(`| **Inicio de Windows** | ${status.startup.lastScan || 'Nunca'} | ${status.startup.total || 0} elementos en inicio |`);
+    lines.push(`| **Inicio de Windows** | ${status.startup.lastScan || 'Nunca'} | ${status.startup.startupPrograms?.count || 0} elementos en inicio |`);
   }
   if (status.ram) {
-    lines.push(`| **Optimización de RAM** | ${status.ram.lastScan || 'Nunca'} | ${status.ram.standbyMb || 0} MB en standby |`);
+    lines.push(`| **Optimización de RAM** | ${status.ram.lastScan || 'Nunca'} | ${status.ram.usedMB || 0} de ${status.ram.totalMB || 0} MB en uso |`);
   }
   if (status.gaming) {
     lines.push(`| **Gaming & GPU** | ${status.gaming.lastScan || 'Nunca'} | ${status.gaming.optimizedCount || 0}/${status.gaming.total || 6} ajustes activos |`);

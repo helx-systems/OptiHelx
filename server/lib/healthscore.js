@@ -10,14 +10,15 @@
 export const QUICK_PRIVACY_EXCLUDED = ['location', 'camera', 'microphone'];
 
 export function calculateHealthScore(status = {}, telemetry = {}) {
-  let score = 100;
   const breakdown = [];
+  // Sin escaneo no hay medida: el pilar se informa como tal y no suma a la nota.
+  const scanned = (section) => section.lastScan !== null;
   const quickFixes = [];
 
   // 1. Almacenamiento (Peso: 20 pts)
   let storageScore = 20;
   const cleanup = status.cleanup || {};
-  const tempMb = (cleanup.temp?.total_mb || 0) + (cleanup.browser_cache?.total_mb || 0);
+  const tempMb = (cleanup.temp?.total_mb || 0) + (cleanup.browserCache?.total_mb || 0);
   if (tempMb > 5120) { // > 5 GB
     storageScore -= 12;
   } else if (tempMb > 1024) { // > 1 GB
@@ -34,13 +35,14 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   storageScore = Math.max(0, storageScore);
-  breakdown.push({ category: 'Almacenamiento', score: storageScore, max: 20 });
-  score -= (20 - storageScore);
+  breakdown.push({ category: 'Almacenamiento', score: storageScore, max: 20, measured: scanned(cleanup) });
 
   // 2. Memoria RAM (Peso: 20 pts)
   let ramScore = 20;
   const ram = status.ram || {};
-  const ramUsage = ram.usagePercent ?? ram.usedPercent ?? telemetry.ram?.usagePercent ?? telemetry.ram?.usedPercent ?? 0;
+  const ramMeasure = (scanned(ram) ? ram.usagePercent ?? ram.usedPercent : undefined)
+    ?? telemetry.ram?.usagePercent ?? telemetry.ram?.usedPercent;
+  const ramUsage = ramMeasure ?? 0;
   if (ramUsage > 85) {
     ramScore -= 12;
   } else if (ramUsage > 70) {
@@ -57,21 +59,19 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   ramScore = Math.max(0, ramScore);
-  breakdown.push({ category: 'Memoria RAM', score: ramScore, max: 20 });
-  score -= (20 - ramScore);
+  breakdown.push({ category: 'Memoria RAM', score: ramScore, max: 20, measured: scanned(ram) || ramMeasure !== undefined });
 
   // 3. Inicio y Arranque (Peso: 15 pts)
   let startupScore = 15;
   const startup = status.startup || {};
-  const startupCount = startup.startup_programs?.count || 0;
+  const startupCount = startup.startupPrograms?.count || 0;
   if (startupCount > 10) {
     startupScore -= 8;
   } else if (startupCount > 5) {
     startupScore -= 4;
   }
   startupScore = Math.max(0, startupScore);
-  breakdown.push({ category: 'Inicio de Sistema', score: startupScore, max: 15 });
-  score -= (15 - startupScore);
+  breakdown.push({ category: 'Inicio de Sistema', score: startupScore, max: 15, measured: scanned(startup) });
 
   // 4. Actualizaciones de Software (Peso: 15 pts)
   let updatesScore = 15;
@@ -83,8 +83,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     updatesScore -= Math.min(8, pendingUpdates * 2);
   }
   updatesScore = Math.max(0, updatesScore);
-  breakdown.push({ category: 'Actualizaciones', score: updatesScore, max: 15 });
-  score -= (15 - updatesScore);
+  breakdown.push({ category: 'Actualizaciones', score: updatesScore, max: 15, measured: scanned(updates) });
 
   // 5. Privacidad y Seguridad (Peso: 15 pts)
   let privacyScore = 15;
@@ -112,8 +111,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   privacyScore = Math.max(0, Math.round(privacyScore));
-  breakdown.push({ category: 'Privacidad', score: privacyScore, max: 15 });
-  score -= (15 - privacyScore);
+  breakdown.push({ category: 'Privacidad', score: privacyScore, max: 15, measured: scanned(privacy) });
 
   // 6. Rendimiento Gráfico & Gaming (Peso: 15 pts)
   let gamingScore = 15;
@@ -135,14 +133,18 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   gamingScore = Math.max(0, Math.round(gamingScore));
-  breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15 });
-  score -= (15 - gamingScore);
+  breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming) });
 
-  score = Math.max(0, Math.min(100, Math.round(score)));
+  const measured = breakdown.filter((b) => b.measured);
+  const sum = (key) => measured.reduce((acc, b) => acc + b[key], 0);
+  const score = measured.length ? Math.round((sum('score') / sum('max')) * 100) : null;
 
   let grade = 'Excelente';
   let badgeTone = 'is-success';
-  if (score < 50) {
+  if (measured.length < breakdown.length) {
+    grade = 'Parcial';
+    badgeTone = 'is-warning';
+  } else if (score < 50) {
     grade = 'Crítico';
     badgeTone = 'is-danger';
   } else if (score < 75) {

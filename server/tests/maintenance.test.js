@@ -162,3 +162,29 @@ describe('integridad sin verificar', () => {
     assert.equal(getConsolidatedStatus().integrity.healthy, null);
   });
 });
+
+describe('salud del sistema', () => {
+  const write = (key, counts) => {
+    const dir = join(MODULES[key].dir, 'reports');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, MODULES[key].countsFile), JSON.stringify(counts));
+  };
+  const pillar = (health, category) => health.breakdown.find((b) => b.category === category);
+
+  it('sin escaneos la nota es parcial y no presenta pilares como perfectos', () => {
+    for (const key of Object.keys(MODULES)) rmSync(join(MODULES[key].dir, 'reports'), { recursive: true, force: true });
+    const health = calculateHealthScore(getConsolidatedStatus(), { ram: { usedPercent: 90 } });
+    assert.deepEqual(health.breakdown.filter((b) => b.measured).map((b) => b.category), ['Memoria RAM']);
+    assert.equal(health.grade, 'Parcial');
+    assert.equal(health.score, 40);
+    assert.equal(calculateHealthScore(getConsolidatedStatus()).score, null);
+  });
+
+  it('el inicio y la cache del navegador del reporte real restan puntos', () => {
+    write('startup', { date: '2026-01-01', startup_programs: { count: 15 } });
+    write('cleanup', { date: '2026-01-01', temp: { total_mb: 0 }, browser_cache: { total_mb: 6000 } });
+    const health = calculateHealthScore(getConsolidatedStatus());
+    assert.equal(pillar(health, 'Inicio de Sistema').score, 7);
+    assert.equal(pillar(health, 'Almacenamiento').score, 8);
+  });
+});

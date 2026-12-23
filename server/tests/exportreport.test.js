@@ -4,9 +4,9 @@ import { generateSystemExport } from '../lib/exportreport.js';
 
 describe('Exportador de Informes Técnicos (exportreport.js)', () => {
   const dummyStatus = {
-    cleanup: { lastScan: '2026-08-19', totalRecoverableMB: 1500, error: false },
-    startup: { lastScan: '2026-08-19', total: 10, error: false },
-    ram: { lastScan: '2026-08-19', standbyMb: 800, error: false },
+    cleanup: { lastScan: '2026-08-19', temp: { total_mb: 1000 }, browserCache: { total_mb: 500 } },
+    startup: { lastScan: '2026-08-19', startupPrograms: { count: 10 } },
+    ram: { lastScan: '2026-08-19', usedMB: 800, totalMB: 1600, error: false },
     gaming: { lastScan: '2026-08-19', optimizedCount: 5, total: 6, error: false },
     integrity: { lastScan: '2026-08-19', dismStatus: 'SALUDABLE', sfcStatus: 'INTEGRO', healthy: true },
     contextmenu: { lastScan: '2026-08-19', activeThirdParty: 2, totalHandlers: 15 },
@@ -20,6 +20,8 @@ describe('Exportador de Informes Técnicos (exportreport.js)', () => {
     assert.ok(md.includes('Health Score'));
     assert.ok(md.includes('Telemetría de Hardware'));
     assert.ok(md.includes('1500 MB recuperables'));
+    assert.ok(md.includes('10 elementos en inicio'));
+    assert.ok(md.includes('800 de 1600 MB en uso'));
   });
 
   it('generateSystemExport genera un payload JSON válido y parseable', async () => {
@@ -28,6 +30,6 @@ describe('Exportador de Informes Técnicos (exportreport.js)', () => {
     assert.ok(parsed.hostname);
     assert.ok(parsed.healthScore);
     assert.ok(parsed.telemetry);
-    assert.equal(parsed.status.cleanup.totalRecoverableMB, 1500);
+    assert.equal(parsed.status.cleanup.temp.total_mb, 1000);
   });
 });

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
+import { profileFailure } from '../lib/profiles.js';
 
 const PROFILE_ACCENTS = {
   gaming: {
@@ -131,7 +132,7 @@ export default function ProfilesSelector({ onProfileApplied }) {
               if (d.exitCode === 0) {
                 setResult({ ok: true, dryRun, profileId });
               } else {
-                setError('El proceso finalizó con advertencias.');
+                setError((prev) => prev || 'El proceso finalizó con advertencias.');
               }
             } catch {
               // Sin un done legible no hay prueba de exito: nunca se marca ok.
@@ -169,7 +170,9 @@ export default function ProfilesSelector({ onProfileApplied }) {
         }
       } else {
         const json = await res.json();
-        setResult(json);
+        const failure = profileFailure(json);
+        if (failure) setError(failure);
+        else setResult(json);
       }
 
       if (onProfileApplied) onProfileApplied();

@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -226,7 +226,9 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
       { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: '1' },
     );
     results.push(rTrim);
-    writeLog('- Soporte TRIM habilitado en el sistema de archivos.');
+    writeLog(rTrim.ok
+      ? '- Soporte TRIM habilitado en el sistema de archivos.'
+      : `- ERROR habilitando TRIM: ${errText(rTrim)}`);
   }
 
   // 2. Manejo de TRIM / Defrag por discos o general
@@ -246,7 +248,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
           { target: targetDesc, action: 'TRIM_OPTIMIZE' },
         );
         results.push(rDefrag);
-        writeLog(`- TRIM ejecutado en ${targetDesc}.`);
+        writeLog(rDefrag.ok ? `- TRIM ejecutado en ${targetDesc}.` : `- ERROR en TRIM de ${targetDesc}: ${errText(rDefrag)}`);
       }
     } else {
       const rDefrag = await guard(
@@ -255,7 +257,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
         { target: 'All_SSD_Volumes', action: 'TRIM_OPTIMIZE' },
       );
       results.push(rDefrag);
-      writeLog('- TRIM ejecutado en todas las unidades SSD.');
+      writeLog(rDefrag.ok ? '- TRIM ejecutado en todas las unidades SSD.' : `- ERROR en TRIM: ${errText(rDefrag)}`);
     }
   }
 
@@ -274,6 +276,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
       });
       writeLog(`- Benchmark completado: Escritura: ${bench.writeSpeedMBs} MB/s | Lectura (buffer cache): ${bench.readSpeedMBs} MB/s.`);
     } catch (err) {
+      reportFailure('Benchmark de disco');
       writeLog(`- Advertencia: no se pudo completar el benchmark de disco: ${err.message}`);
       results.push({
         action: 'DISK_BENCHMARK',
@@ -284,6 +287,6 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   }
 
   if (onProgress) onProgress({ percent: 100, message: 'Optimización y análisis finalizados' });
-  writeLog('Operación de unidades de disco completada exitosamente.');
+  writeLog('Operación de unidades de disco finalizada.');
   return { ok: true, dryRun, results };
 }

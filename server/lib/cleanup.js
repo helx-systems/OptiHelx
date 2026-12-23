@@ -2,7 +2,7 @@ import { rm, readdir, stat, unlink, realpath } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
-  WINDIR, makeLogger, prepareReport, finishReport, appendChange,
+  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -533,6 +533,23 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
 // Acción de Limpieza
 // ═══════════════════════════════════════════════════════
 
+// Los archivos en uso se toleran; no poder abrir la carpeta es un fallo.
+export function reportRecycle({ ok, freedBytes }) {
+  if (!ok) {
+    reportFailure('Vaciar la Papelera');
+    return 'ERROR: no se pudo abrir la Papelera; no se vació.';
+  }
+  return `Papelera: vaciada con éxito (${(freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`;
+}
+
+export function reportDownloads({ error, deleted, freedBytes }) {
+  if (error) {
+    reportFailure('Limpiar descargas antiguas');
+    return 'ERROR: no se pudo leer la carpeta Descargas; no se borró nada.';
+  }
+  return `Descargas antiguas: eliminados ${deleted} archivos (${(freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`;
+}
+
 export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('cleanup', onOutput);
   const dryRun = envVars.DRY_RUN === 'true';
@@ -704,7 +721,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         const r = await emptyRecycleBinNative();
         totalFreedBytes += r.freedBytes;
         totalDeletedFiles += r.deleted;
-        writeLog(`Papelera: vaciada con éxito (${(r.freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`);
+        writeLog(reportRecycle(r));
       }
     }
 
@@ -718,7 +735,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         const r = await deleteOldDownloads(ageDays, { dryRun: false });
         totalFreedBytes += r.freedBytes;
         totalDeletedFiles += r.deleted;
-        writeLog(`Descargas antiguas: eliminados ${r.deleted} archivos (${(r.freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`);
+        writeLog(reportDownloads(r));
       }
     }
   }

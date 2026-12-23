@@ -3,7 +3,7 @@ import { getConsolidatedStatus } from './lib/status.js';
 import { getProfiles, applyProfile } from './lib/profiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
 import { getSystemTelemetry } from './lib/system.js';
-import { MODULES, VALID_MODULES } from './lib/shared.js';
+import { MODULES, VALID_MODULES, collectFailures, failureMessage } from './lib/shared.js';
 import { runCleanupActionNative } from './lib/cleanup.js';
 import { runRamActionNative } from './lib/ram.js';
 import { runSmartDiskActionNative } from './lib/smartdisk.js';
@@ -192,7 +192,12 @@ async function main() {
   process.exit(1);
 }
 
-main().catch((err) => {
+collectFailures(main).then(({ failures }) => {
+  if (failures.length) {
+    console.error(`Error: ${failureMessage(failures)}`);
+    process.exitCode = 1;
+  }
+}).catch((err) => {
   console.error(`Error: ${err.message}`);
   process.exit(1);
 });

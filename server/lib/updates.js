@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import {
   spawnCapture, commandExists, padRight,
-  makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS,
+  makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS, loadItems,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -386,11 +386,13 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
 
   let targetItems = [];
   if (selectedSet) {
+    const scanned = new Map((loadItems('updates') ?? []).map((it) => [it.id, it.source]));
     targetItems = Array.from(selectedSet).map((id) => {
       if (id.startsWith('pip:')) return { id, name: id.slice(4), manager: 'pip' };
       if (id.startsWith('npm:')) return { id, name: id.slice(4), manager: 'npm' };
       if (id.startsWith('choco:')) return { id, name: id.slice(6), manager: 'choco' };
-      return { id, name: id, manager: 'winget' };
+      // El origen (winget o msstore) lo dijo el escaneo; el id solo no lo dice.
+      return { id, name: id, manager: 'winget', source: scanned.get(id) };
     });
   } else if (!hasExplicitSelection) {
     onOutput('Consultando catálogo de actualizaciones pendientes...');

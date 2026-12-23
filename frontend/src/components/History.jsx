@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { MODULES } from '../modules';
 import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
+import JobStatus, { BlockedBy } from './JobStatus';
+import { isLive, latest, onJobFinished, start, useBlocker, usePick } from '../lib/jobs';
 
 /**
  * Formatea métricas resumidas de un snapshot según su módulo.
@@ -49,7 +51,8 @@ export default function History() {
   const [timeline, setTimeline] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [undoing, setUndoing] = useState(null);
+  const job = usePick((all) => latest(all, (key) => key.startsWith('undo:')));
+  const blocker = useBlocker({ key: 'undo', mutates: true });
   const [selectedModuleFilter, setSelectedModuleFilter] = useState('all');
 
   const fetchChanges = useCallback(async () => {
@@ -67,7 +70,6 @@ export default function History() {
   }, []);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
       const [cData, tData] = await Promise.all([fetchChanges(), fetchTimeline()]);
       setChanges(cData || []);
@@ -82,26 +84,10 @@ export default function History() {
 
   useEffect(() => {
     loadData();
+    return onJobFinished(loadData);
   }, [loadData]);
 
-  const undo = async (change) => {
-    setUndoing(`${change.module}-${change.id}`);
-    try {
-      const res = await fetch(`${API_BASE}/changes/${change.module}/${change.id}/undo`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo deshacer');
-      const freshChanges = await fetchChanges();
-      setChanges(freshChanges || []);
-      setError(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setUndoing(null);
-    }
-  };
+  const undo = (c) => start(`undo:${c.module}`, `/changes/${c.module}/${c.id}/undo`, {}, { meta: { changeId: c.id } });
 
   const filteredTimeline = timeline.filter((item) => {
     if (selectedModuleFilter === 'all') return true;
@@ -142,6 +128,9 @@ export default function History() {
         </div>
       )}
 
+      {job && <div className="glass-panel job-panel"><JobStatus job={job} /></div>}
+      {!isLive(job) && <BlockedBy job={blocker} />}
+
       {loading ? (
         <div className="glass-panel" style={{ padding: 'var(--space-6)' }}>
           {[1, 2, 3].map((i) => (
@@ -170,12 +159,12 @@ export default function History() {
               <tbody>
                 {changes.map((c) => {
                   const key = `${c.module}-${c.id}`;
-                  const isUndoing = undoing === key;
+                  const isUndoing = isLive(job) && job.key === `undo:${c.module}` && job.meta.changeId === c.id;
                   const modLabel = MODULES[c.module]?.label || c.module;
                   return (
                     <tr key={key}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--color-ink-2)' }}>
-                        {c.timestamp}
+                        {new Date(c.at).toLocaleString()}
                       </td>
                       <td>
                         <span className="badge badge-neutral">{modLabel}</span>
@@ -188,13 +177,13 @@ export default function History() {
                         {c.previousValue !== undefined ? JSON.stringify(c.previousValue) : '—'}
                       </td>
                       <td>
-                        {c.undone ? (
+                        {c.undoneAt ? (
                           <span className="badge badge-neutral">Deshecho</span>
                         ) : c.reversible ? (
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => undo(c)}
-                            disabled={isUndoing}
+                            disabled={!!blocker}
                           >
                             {isUndoing ? 'Deshaciendo…' : 'Deshacer'}
                           </button>

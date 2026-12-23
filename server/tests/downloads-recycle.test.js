@@ -75,3 +75,15 @@ describe('descargas antiguas', () => {
     assert.equal(readChanges('cleanup').at(-1)?.freedMB ?? 0, 0);
   });
 });
+
+describe('historial de limpieza', () => {
+  it('anota lo que borro o movio aunque sume 0 MB', async () => {
+    const temp = join(root, 'temp');
+    writeFileSync(join(temp, 'chico.tmp'), 'x');
+    fakeWindows();
+    const before = readChanges('cleanup').length;
+    await runCleanupActionNative({ CLEAN_CATEGORIES: 'temp' }, () => {});
+    assert.equal(readChanges('cleanup').length, before + 1);
+    assert.equal(readChanges('cleanup').at(-1).deletedFiles, 1);
+  });
+});

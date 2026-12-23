@@ -804,7 +804,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   }
 
   const totalFreedMB = Math.round((totalFreedBytes / (1024 * 1024)) * 10) / 10;
-  if (!dryRun && totalFreedMB > 0) {
+  if (!dryRun && totalDeletedFiles > 0) {
     appendChange('cleanup', {
       action: 'disk_clean',
       categories: [...selected],

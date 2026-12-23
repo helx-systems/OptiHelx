@@ -2,7 +2,7 @@ import { rm, readdir, stat, unlink, realpath } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
-  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure,
+  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure, isCancelled,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -27,6 +27,7 @@ async function getDirSizeBytes(dirPath) {
   try {
     const entries = await readdir(dirPath, { withFileTypes: true });
     for (const entry of entries) {
+      if (isCancelled()) break;
       const full = join(dirPath, entry.name);
       try {
         if (entry.isDirectory()) {
@@ -82,10 +83,12 @@ export async function removeDirContents(dirPath) {
   }
 
   for (const entry of entries) {
+    if (isCancelled()) break;
     const full = join(realDirPath, entry.name);
     try {
       if (entry.isDirectory()) {
         const size = await getDirSizeBytes(full);
+        if (isCancelled()) break;
         await rm(full, { recursive: true, force: true });
         deleted++;
         freedBytes += size;
@@ -129,6 +132,7 @@ async function removeMatchingFiles(dirPath, regexPattern) {
   }
 
   for (const entry of entries) {
+    if (isCancelled()) break;
     if (entry.isFile() && regexPattern.test(entry.name)) {
       const full = join(realDirPath, entry.name);
       try {
@@ -164,6 +168,7 @@ export async function deleteOldDownloads(ageDays, { dryRun = false } = {}) {
   const files = [];
 
   for (const name of entries) {
+    if (isCancelled()) break;
     const filePath = join(downloadsPath, name);
     try {
       const info = await stat(filePath);
@@ -572,6 +577,10 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   let totalErrors = 0;
 
   for (let i = 0; i < categoryList.length; i++) {
+    if (isCancelled()) {
+      writeLog(`Cancelado. Sin tocar: ${categoryList.slice(i).join(', ')}.`);
+      break;
+    }
     const cat = categoryList[i];
     if (onProgress) {
       onProgress({ current: i + 1, total: categoryList.length, percentage: Math.round(((i + 1) / categoryList.length) * 100) });

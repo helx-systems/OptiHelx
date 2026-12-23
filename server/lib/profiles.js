@@ -3,7 +3,7 @@ import { runPrivacyActionNative } from './privacy.js';
 import { runNetworkActionNative } from './network.js';
 import { runCleanupActionNative } from './cleanup.js';
 import { runRamActionNative } from './ram.js';
-import { collectFailures, reportFailure } from './shared.js';
+import { collectFailures, reportFailure, isCancelled } from './shared.js';
 
 export const STEP_HANDLERS = {
   gaming: runGamingActionNative,
@@ -92,6 +92,10 @@ export async function applyProfile(profileId, { dryRun = false } = {}, onOutput 
   const total = profile.steps.length;
 
   for (let i = 0; i < total; i++) {
+    if (isCancelled()) {
+      onOutput(`[PERFIL] Cancelado: quedaron ${total - i} módulo(s) sin tocar.`);
+      break;
+    }
     const step = profile.steps[i];
     onProgress({ current: i + 1, total, module: step.module, percentage: Math.round(((i + 1) / total) * 100) });
     onOutput(`[PERFIL] (${i + 1}/${total}) Ejecutando módulo: ${step.module}...`);

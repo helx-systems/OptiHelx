@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  makeLogger, makeGuard, prepareReport, finishReport,
+  makeLogger, makeGuard, prepareReport, finishReport, isCancelled,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -84,6 +84,7 @@ export async function inspectDirectory(dirPath) {
     try {
       const entries = await fs.readdir(current, { withFileTypes: true });
       for (const entry of entries) {
+        if (isCancelled()) return;
         const full = path.join(current, entry.name);
         if (entry.isDirectory()) {
           await walk(full);
@@ -109,6 +110,7 @@ export async function deleteDirectoryContents(dirPath, isDryRun, log) {
     let deletedBytes = 0;
 
     for (const entry of entries) {
+      if (isCancelled()) break;
       const full = path.join(dirPath, entry.name);
       try {
         let size = 0;
@@ -123,6 +125,7 @@ export async function deleteDirectoryContents(dirPath, isDryRun, log) {
           size = st.size;
         }
 
+        if (isCancelled()) break;
         if (!isDryRun) {
           await fs.rm(full, { recursive: true, force: true });
         }
@@ -244,8 +247,9 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
     );
 
     if (result) {
-      purgedCount += result.deletedCount || 0;
-      purgedBytes += result.deletedBytes || 0;
+      // El guard no ejecuta nada al simular: lo que se liberaria es lo medido arriba.
+      purgedCount += (dryRun ? info.count : result.deletedCount) || 0;
+      purgedBytes += (dryRun ? info.bytes : result.deletedBytes) || 0;
     }
   }
 

@@ -4,7 +4,7 @@
 
 OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 16 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
 
-> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker consulta los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la versión de Electron busca actualizaciones en GitHub Releases.
+> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la versión de Electron busca actualizaciones en GitHub Releases.
 
 ## Módulos
 
@@ -120,7 +120,7 @@ npm ci                     # instalación reproducible desde el lockfile
 npm run build:frontend     # compila el frontend
 ```
 
-Tauri v2 (la que se usó para el instalador NSIS de la v1.5.0):
+Tauri v2 (la que se usa para el instalador NSIS publicado):
 
 ```powershell
 npm run tauri:dev          # modo desarrollo
@@ -153,7 +153,7 @@ npm run dev
 
 1. El servidor Express escucha solo en `127.0.0.1`, así que otras máquinas de la LAN o de internet no pueden alcanzarlo.
 2. Los comandos se ejecutan con `spawn()`, arrays de argumentos y sin shell, incluidas las actualizaciones de npm. Los nombres de paquetes npm se validan antes de usarlos.
-3. Solo pueden ejecutarse los 16 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 400.
+3. Solo pueden ejecutarse los 16 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
 4. Todo borrado en disco resuelve la ruta con `realpath` y verifica que quede dentro de una carpeta permitida (`%TEMP%`, cachés y similares).
 5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
 6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes.

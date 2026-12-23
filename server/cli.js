@@ -3,7 +3,7 @@ import { getConsolidatedStatus } from './lib/status.js';
 import { getProfiles, applyProfile } from './lib/profiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
 import { getSystemTelemetry } from './lib/system.js';
-import { MODULES, VALID_MODULES, collectFailures, failureMessage } from './lib/shared.js';
+import { VALID_MODULES, collectFailures, failureMessage } from './lib/shared.js';
 import { runCleanupActionNative } from './lib/cleanup.js';
 import { runRamActionNative } from './lib/ram.js';
 import { runSmartDiskActionNative } from './lib/smartdisk.js';

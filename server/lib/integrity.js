@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, WINDIR,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════

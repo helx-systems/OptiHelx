@@ -1,6 +1,6 @@
 import { stat, opendir } from 'fs/promises';
 import { existsSync } from 'fs';
-import { join, extname, basename, isAbsolute } from 'path';
+import { join, extname, basename } from 'path';
 import { spawnCapture, isCancelled, throwIfCancelled } from './shared.js';
 
 // ═══════════════════════════════════════════════════════

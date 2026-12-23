@@ -1,4 +1,4 @@
-import { useState, useCallback, memo, lazy, Suspense } from 'react';
+import { useState, useCallback, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MODULES, MODULE_KEYS } from '../modules';
 import { ModuleIcon } from './ModuleIcon';
@@ -8,10 +8,6 @@ import ProfilesSelector from './ProfilesSelector';
 import { API_BASE } from '../config';
 import JobStatus from './JobStatus';
 import { isLive, start, startScan, useBlocker, useJob, usePick } from '../lib/jobs';
-
-// recharts pesa ~500 KB y alimenta un solo grafico que ni siquiera se muestra
-// si no hay historial de arranque. Antes se importaba estatico.
-const BootChart = lazy(() => import('./BootChart'));
 
 // ponytail: persistencia en localStorage, sin backend ni libreria de drag&drop
 function usePersistedModuleLayout() {
@@ -163,10 +159,6 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
     );
   }
 
-  const chartData = (systemStatus?.startup?.bootHistory || [])
-    .filter((d) => d.boot_time_ms > 0)
-    .map((d) => ({ fecha: d.date, tiempo: parseFloat((d.boot_time_ms / 1000).toFixed(2)) }));
-
   const visible = order.filter((id) => !hidden.includes(id));
 
   return (
@@ -279,17 +271,6 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
             revealIndex={i}
           />
         ))}
-
-        {chartData.length > 0 && (
-          <div className="glass-panel chart-card reveal" style={{ '--reveal-index': visible.length }}>
-            <h2 style={{ fontSize: 'var(--text-lg)', marginBottom: 'var(--space-4)' }}>
-              Tiempo de arranque
-            </h2>
-            <Suspense fallback={<div className="skeleton" style={{ height: 220 }} />}>
-              <BootChart data={chartData} />
-            </Suspense>
-          </div>
-        )}
       </div>
     </>
   );

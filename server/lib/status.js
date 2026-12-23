@@ -24,11 +24,6 @@ export function getConsolidatedStatus() {
     { date: null, startup_programs: emptyMetrics, boot_performance: { boot_time_ms: 0, trend: 'unknown', error: false }, auto_services: emptyMetrics, logon_tasks: emptyMetrics },
   );
 
-  const bootHistory = loadJsonSafe(
-    join(MODULES.startup.dir, 'reports', 'boot-history.json'),
-    [],
-  );
-
   const ramCounts = loadJsonSafe(
     join(MODULES.ram.dir, 'reports', MODULES.ram.countsFile),
     { date: null, total_mb: 0, used_mb: 0, free_mb: 0, usage_percent: 0, total_processes: 0, known_processes: 0, unknown_processes: 0, risky_processes: 0, critical_processes: 0, top_processes: [], error: true },
@@ -56,7 +51,6 @@ export function getConsolidatedStatus() {
       bootPerformance: startupCounts.boot_performance || { boot_time_ms: 0, trend: 'unknown', error: false },
       autoServices: startupCounts.auto_services || emptyMetrics,
       logonTasks: startupCounts.logon_tasks || emptyMetrics,
-      bootHistory: Array.isArray(bootHistory) ? bootHistory : [bootHistory],
     },
     ram: {
       lastScan: ramCounts.date,

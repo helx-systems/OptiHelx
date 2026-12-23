@@ -173,7 +173,7 @@ export const MODULES = {
       { label: 'DISM (Componentes)', value: d.dismStatus || 'DESCONOCIDO',
         tone: d.dismStatus === 'SALUDABLE' ? 'is-success' : 'is-danger' },
       { label: 'SFC (Archivos de Sistema)', value: d.sfcStatus || 'DESCONOCIDO',
-        tone: d.sfcStatus === 'INTEGRO' ? 'is-success' : 'is-danger' },
+        tone: d.sfcStatus === 'INTEGRO' ? 'is-success' : d.sfcStatus === 'OMITIDO' ? 'is-warning' : 'is-danger' },
       { label: 'Estado global', value: d.healthy === true ? 'Saludable' : d.healthy === false ? 'Requiere atención' : 'No verificado',
         tone: d.healthy === true ? 'is-success' : 'is-warning' },
     ],

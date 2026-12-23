@@ -15,6 +15,7 @@ const CleanupBreakdownChart = lazy(() => import('./CleanupBreakdownChart'));
 const SCAN_HINTS = {
   updates: 'Busca actualizaciones de winget, pip, npm y Chocolatey. No instala nada sin tu confirmación.',
   cleanup: 'Mide espacio recuperable en temporales, caché de navegadores, descargas y papelera. Solo lectura.',
+  integrity: 'Revisa el almacén de componentes (DISM) y los archivos protegidos (SFC). Puede tardar hasta 15 minutos; "Escanear Todo" omite SFC.',
   startup: 'Analiza programas, servicios y tareas que se inician con tu sesión. Deshabilitar es reversible.',
   ram: 'Escanea procesos por consumo de RAM, los clasifica por riesgo (seguro, riesgoso, crítico) y te permite liberar memoria de forma selectiva.',
   network: 'Mide jitter, pérdida, latencia por salto, MTU y DNS. La acción solo limpia la caché DNS: no reduce la latencia.',

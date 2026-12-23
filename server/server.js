@@ -570,12 +570,12 @@ app.get('/api/reports/:module/:date', safeHandler((req, res) => {
 // POST /api/scan-all      — escanea los modulos pedidos, uno tras otro
 // POST /api/scan/:module  — escanea un modulo
 // ═══════════════════════════════════════════════════════
-const scanJob = (module, args, meta) => ({
+const scanJob = (module, args, meta, options) => ({
   key: `scan:${module}`,
   meta,
   modules: [module],
   timeoutMs: SCAN_TIMEOUT_MS,
-  run: ({ onOutput, onProgress }) => SCAN_HANDLERS[module](...args, onOutput, onProgress),
+  run: ({ onOutput, onProgress }) => SCAN_HANDLERS[module](...args, onOutput, onProgress, options),
 });
 
 app.post('/api/scan-all', safeHandler((req, res) => {
@@ -597,7 +597,8 @@ app.post('/api/scan-all', safeHandler((req, res) => {
         if (isCancelled()) break;
         onProgress({ current: i + 1, total: modules.length, module });
         try {
-          const child = startJob(scanJob(module, DEFAULT_SCAN_ARGS[module] ?? [], { parent: 'scan-all' }));
+          const options = module === 'integrity' ? { skipSfc: true } : undefined;
+          const child = startJob(scanJob(module, DEFAULT_SCAN_ARGS[module] ?? [], { parent: 'scan-all' }, options));
           const stop = () => cancelJob(child.job.id);
           signal.addEventListener('abort', stop, { once: true });
           const { status, error } = await child.done;

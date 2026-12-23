@@ -55,7 +55,7 @@ export default function LogViewer({ module }) {
       if (!res.ok) throw new Error('No se pudo limpiar el log');
       await fetchLogs();
     } catch (err) {
-      alert(`Error: ${err.message}`);
+      setError(err.message);
     } finally {
       setClearing(false);
     }

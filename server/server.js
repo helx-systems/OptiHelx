@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import { readFileSync, existsSync, writeFileSync, statSync } from 'fs';
+import { readFileSync, existsSync, writeFileSync, statSync, renameSync } from 'fs';
 import { join, dirname, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -141,7 +141,12 @@ app.use(helmet({
   // La app es local y se sirve por http; HSTS forzaria https y la romperia.
   hsts: false,
   crossOriginEmbedderPolicy: false,
+  frameguard: { action: 'deny' },
 }));
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=()');
+  next();
+});
 
 // ── Rate limiting ──
 // El frontend dispara varios requests por vista, de ahi el global holgado.
@@ -1165,9 +1170,7 @@ app.delete('/api/logs/:module', safeHandler((req, res) => {
   if (rotate) {
     // Rotar: renombrar a .1.bak y crear nuevo vacio
     const bakPath = logPath.replace(/\.txt$/, '.1.bak.txt');
-    try {
-      writeFileSync(bakPath, readFileSync(logPath, 'utf-8'), 'utf-8');
-    } catch { /* ignorar si falla el backup */ }
+    renameSync(logPath, bakPath); // si falla, el registro queda como estaba
     writeFileSync(logPath, '', 'utf-8');
     res.json({ module: req.params.module, action: 'rotated', backup: bakPath });
   } else {
@@ -1200,9 +1203,8 @@ app.use((err, _req, res, _next) => {
   // Solo loguea internamente; NUNCA envia stack al cliente
   console.error(`[${new Date().toISOString()}] Error: ${err.message}`);
   const statusCode = err.statusCode || 500;
-  const message = statusCode >= 500
-    ? 'Error interno del servidor'
-    : err.message;
+  const message = statusCode >= 500 ? 'Error interno del servidor'
+    : err.type === 'entity.parse.failed' ? 'El cuerpo de la petición no es JSON válido' : err.message;
   res.status(statusCode).json({ error: message, ...(err.job ? { job: err.job } : {}) });
 });
 

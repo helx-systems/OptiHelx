@@ -186,6 +186,10 @@ export function findUndoable(moduleKey, id) {
   if (!change) reject(404, 'Ese cambio no existe');
   if (change.undoneAt && !undoneInVain(change)) reject(409, 'Ese cambio ya se deshizo');
   if (!change.reversible) reject(400, 'Ese cambio no se puede deshacer: no se guardo un valor anterior');
+  // Filas anotadas por una version que leia mal los acentos: escribirlas romperia la ruta.
+  if ([change.target, change.previousValue, change.newValue].some((v) => String(v ?? '').includes('\uFFFD'))) {
+    reject(400, 'Ese cambio no se puede deshacer: el valor anterior no se leyo con exactitud');
+  }
   if (!REVERTERS[moduleKey]) reject(400, `El modulo ${moduleKey} no soporta deshacer`);
   return change;
 }

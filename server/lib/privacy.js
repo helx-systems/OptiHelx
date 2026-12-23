@@ -1,5 +1,6 @@
 import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  reportFailure, isInexact, INEXACT_REASON,
 } from './shared.js';
 
 export const PRIVACY_SETTINGS = [
@@ -190,6 +191,13 @@ export async function runPrivacyActionNative(envVars, onOutput, onProgress) {
     // el microfono para Teams) es imposible desde la app.
     const before = await readRegValue(s.key, s.value);
     const previousValue = before.code === 0 ? parseRegValue(s, before.stdout) : null;
+
+    if (isInexact(previousValue)) {
+      errors++;
+      if (!dryRun) reportFailure(`${s.name}: ${INEXACT_REASON}`);
+      writeLog(`  ${s.name}: ${INEXACT_REASON}; no se toca.`);
+      continue;
+    }
 
     writeLog(`Protegiendo: ${s.name} (${s.desc})... [valor actual: ${previousValue ?? 'no definido'}]`);
 

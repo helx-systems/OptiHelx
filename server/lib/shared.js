@@ -795,10 +795,71 @@ export const LONG_COMMAND_MS = 60 * 60000;
 
 const UNKILLABLE_MS = 60000;
 
+// ── Salida de los comandos ──
+// reg.exe, sc.exe y PowerShell escriben en la pagina OEM del equipo; sfc, en UTF-16. Leer
+// todo como UTF-8 rompia los acentos, y con ellos lo que se guardaba para deshacer.
+
+// Bytes 0x80-0xFF de cada pagina.
+const CODE_PAGES = {
+  437: "\u00c7\u00fc\u00e9\u00e2\u00e4\u00e0\u00e5\u00e7\u00ea\u00eb\u00e8\u00ef\u00ee\u00ec\u00c4\u00c5\u00c9\u00e6\u00c6\u00f4\u00f6\u00f2\u00fb\u00f9\u00ff\u00d6\u00dc\u00a2\u00a3\u00a5\u20a7\u0192\u00e1\u00ed\u00f3\u00fa\u00f1\u00d1\u00aa\u00ba\u00bf\u2310\u00ac\u00bd\u00bc\u00a1\u00ab\u00bb\u2591\u2592\u2593\u2502\u2524\u2561\u2562\u2556\u2555\u2563\u2551\u2557\u255d\u255c\u255b\u2510\u2514\u2534\u252c\u251c\u2500\u253c\u255e\u255f\u255a\u2554\u2569\u2566\u2560\u2550\u256c\u2567\u2568\u2564\u2565\u2559\u2558\u2552\u2553\u256b\u256a\u2518\u250c\u2588\u2584\u258c\u2590\u2580\u03b1\u00df\u0393\u03c0\u03a3\u03c3\u00b5\u03c4\u03a6\u0398\u03a9\u03b4\u221e\u03c6\u03b5\u2229\u2261\u00b1\u2265\u2264\u2320\u2321\u00f7\u2248\u00b0\u2219\u00b7\u221a\u207f\u00b2\u25a0\u00a0",
+  850: "\u00c7\u00fc\u00e9\u00e2\u00e4\u00e0\u00e5\u00e7\u00ea\u00eb\u00e8\u00ef\u00ee\u00ec\u00c4\u00c5\u00c9\u00e6\u00c6\u00f4\u00f6\u00f2\u00fb\u00f9\u00ff\u00d6\u00dc\u00f8\u00a3\u00d8\u00d7\u0192\u00e1\u00ed\u00f3\u00fa\u00f1\u00d1\u00aa\u00ba\u00bf\u00ae\u00ac\u00bd\u00bc\u00a1\u00ab\u00bb\u2591\u2592\u2593\u2502\u2524\u00c1\u00c2\u00c0\u00a9\u2563\u2551\u2557\u255d\u00a2\u00a5\u2510\u2514\u2534\u252c\u251c\u2500\u253c\u00e3\u00c3\u255a\u2554\u2569\u2566\u2560\u2550\u256c\u00a4\u00f0\u00d0\u00ca\u00cb\u00c8\u0131\u00cd\u00ce\u00cf\u2518\u250c\u2588\u2584\u00a6\u00cc\u2580\u00d3\u00df\u00d4\u00d2\u00f5\u00d5\u00b5\u00fe\u00de\u00da\u00db\u00d9\u00fd\u00dd\u00af\u00b4\u00ad\u00b1\u2017\u00be\u00b6\u00a7\u00f7\u00b8\u00b0\u00a8\u00b7\u00b9\u00b3\u00b2\u25a0\u00a0",
+  1252: "\u20ac\ufffd\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\ufffd\u017d\ufffd\ufffd\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\ufffd\u017e\u0178\u00a0\u00a1\u00a2\u00a3\u00a4\u00a5\u00a6\u00a7\u00a8\u00a9\u00aa\u00ab\u00ac\u00ad\u00ae\u00af\u00b0\u00b1\u00b2\u00b3\u00b4\u00b5\u00b6\u00b7\u00b8\u00b9\u00ba\u00bb\u00bc\u00bd\u00be\u00bf\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00c6\u00c7\u00c8\u00c9\u00ca\u00cb\u00cc\u00cd\u00ce\u00cf\u00d0\u00d1\u00d2\u00d3\u00d4\u00d5\u00d6\u00d7\u00d8\u00d9\u00da\u00db\u00dc\u00dd\u00de\u00df\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00e6\u00e7\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef\u00f0\u00f1\u00f2\u00f3\u00f4\u00f5\u00f6\u00f7\u00f8\u00f9\u00fa\u00fb\u00fc\u00fd\u00fe\u00ff",
+};
+
+/** UTF-16LE o UTF-8 valido; null si hace falta la pagina del equipo. */
+function decodeUnicode(buf) {
+  let zeros = 0;
+  for (let i = 1; i < buf.length; i += 2) if (buf[i] === 0) zeros++;
+  if ((buf[0] === 0xFF && buf[1] === 0xFE) || zeros > (buf.length >> 1) * 0.3) return new TextDecoder('utf-16le').decode(buf);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    return null;
+  }
+}
+
+/** Con una pagina desconocida queda U+FFFD, que `isInexact` detecta. */
+export function decodeOutput(buf, codePage) {
+  const text = decodeUnicode(buf);
+  if (text !== null) return text;
+  const high = CODE_PAGES[codePage];
+  if (high) return buf.toString('latin1').replace(/[\x80-\xff]/g, (c) => high[c.charCodeAt(0) - 128]);
+  try {
+    return new TextDecoder(codePage === 866 ? 'ibm866' : `windows-${codePage}`).decode(buf);
+  } catch {
+    return buf.toString('utf-8');
+  }
+}
+
+let oemCodePage;
+/** Se lee una vez. Fuera del trabajo actual: cancelarlo no debe dejarla sin leer. */
+function readOemCodePage() {
+  oemCodePage ??= jobContext.exit(() => spawnCapture('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'OEMCP'], 10000))
+    .then((r) => {
+      const page = Number(r.stdout.match(/OEMCP\s+REG_SZ\s+(\d+)/)?.[1]) || null;
+      if (!page) oemCodePage = undefined;
+      return page;
+    });
+  return oemCodePage;
+}
+
+/**
+ * Un valor que no se leyo tal cual esta en Windows: U+FFFD es un byte que no se supo
+ * decodificar y '?' es lo que reg.exe escribe cuando su pagina no tiene el caracter.
+ * Guardarlo para deshacer escribiria otra cosa.
+ */
+export const isInexact = (value) => /[\uFFFD?]/.test(value ?? '');
+export const INEXACT_REASON = 'su valor actual no se pudo leer con exactitud';
+
 export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
   return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
+    const out = [];
+    const err = [];
+    const bytes = () => [Buffer.concat(out), Buffer.concat(err)];
+    const text = (page) => {
+      const [stdout, stderr] = bytes().map((b) => decodeOutput(b, page));
+      return { stdout, stderr };
+    };
     let proc;
     let timedOut = false;
     let settled = false;
@@ -815,7 +876,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
       isCancelled();
       // Se espera a que muera de verdad, porque al terminar se suelta el bloqueo. El tope
       // cubre un hijo que no se deja matar, y entonces se dice.
-      const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true }); };
+      const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout: text().stdout, stderr: 'Cancelado', aborted: true }); };
       const cap = setTimeout(() => {
         failures?.push(`${cmd} no se dejó detener y puede seguir trabajando; si no termina solo, reinicia Windows antes de repetir`);
         finish();
@@ -831,7 +892,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
       // nadie espera.
       proc?.stdout?.removeAllListeners('data');
       proc?.stderr?.removeAllListeners('data');
-      resolve({ code: -1, stdout, stderr, timedOut: true });
+      resolve({ code: -1, ...text(), timedOut: true });
     }, timeoutMs);
     try {
       proc = spawn(cmd, args, { windowsHide: true, shell: false, ...(env && { env: { ...process.env, ...env } }) });
@@ -841,15 +902,18 @@ export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
       return;
     }
     signal?.addEventListener('abort', onAbort, { once: true });
-    const done = (code, errMsg) => {
+    const done = async (code, errMsg) => {
       if (timedOut || settled) return;
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
-      resolve({ code, stdout, stderr: errMsg || stderr });
+      const page = bytes().some((b) => decodeUnicode(b) === null) ? await readOemCodePage() : null;
+      const decoded = text(page);
+      resolve({ code, stdout: decoded.stdout, stderr: errMsg || decoded.stderr });
     };
-    proc.stdout?.on('data', (d) => { stdout += d; });
-    proc.stderr?.on('data', (d) => { stderr += d; });
+    // Se juntan los bytes y se decodifica al final: un caracter puede llegar partido.
+    proc.stdout?.on('data', (d) => { out.push(Buffer.from(d)); });
+    proc.stderr?.on('data', (d) => { err.push(Buffer.from(d)); });
     proc.on('close', (code) => done(code));
     proc.on('error', (err) => done(-1, err.message));
   });

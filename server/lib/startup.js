@@ -4,7 +4,7 @@ import { join, dirname } from 'path';
 import {
   MODULES, spawnCapture, isAdminWindows, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
-  loadJsonSafe, normalizeSchTaskStatus,
+  loadJsonSafe, normalizeSchTaskStatus, isInexact, INEXACT_REASON,
 } from './shared.js';
 
 /**
@@ -421,6 +421,13 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         // El tipo sale del manifiesto, que lo guardo al deshabilitar. Sin el,
         // una entrada REG_EXPAND_SZ volvia como REG_SZ y el programa no arrancaba.
         const valueType = e.valueType || 'REG_SZ';
+        // Lo guardo una version que leia mal los acentos: escribirlo dejaria otra ruta.
+        if (`${e.name}${e.command}`.includes('\uFFFD')) {
+          if (!dryRun) reportFailure(`${e.name}: el comando guardado no se pudo leer con exactitud`);
+          writeLog(`OMITIDO (el comando guardado no se pudo leer con exactitud): ${e.name}`);
+          notifyProgress();
+          continue;
+        }
         const r = await guard(
           `Reactivar ${e.name} en ${e.keyPath} (${valueType})`,
           () => spawnCapture('reg', ['add', e.keyPath, '/v', e.name, '/t', valueType, '/d', e.command, '/f']),
@@ -502,6 +509,12 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
           if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
           writeLog(`OMITIDO (admin requerido): ${e.name} desde ${e.keyPath}`);
+          notifyProgress();
+          continue;
+        }
+        if (isInexact(e.name) || isInexact(e.command)) {
+          if (!dryRun) reportFailure(`${e.name}: ${INEXACT_REASON}`);
+          writeLog(`OMITIDO (${INEXACT_REASON}): ${e.name} desde ${e.keyPath}`);
           notifyProgress();
           continue;
         }

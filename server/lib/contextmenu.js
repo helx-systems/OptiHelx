@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isInexact, INEXACT_REASON,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -172,6 +172,12 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
 
     if (currentClsid && (currentClsid.startsWith('-') || currentClsid === '-')) {
       writeLog(`- ${targetKey}: Ya está deshabilitado.`);
+      continue;
+    }
+
+    if (isInexact(currentClsid)) {
+      if (!dryRun) reportFailure(`${targetKey}: ${INEXACT_REASON}`);
+      writeLog(`- ${targetKey}: ${INEXACT_REASON}; no se toca.`);
       continue;
     }
 

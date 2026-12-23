@@ -1,5 +1,5 @@
-import { runGamingActionNative } from './gaming.js';
-import { runPrivacyActionNative } from './privacy.js';
+import { runGamingActionNative, GAMING_SETTINGS } from './gaming.js';
+import { runPrivacyActionNative, PRIVACY_SETTINGS } from './privacy.js';
 import { runNetworkActionNative } from './network.js';
 import { runCleanupActionNative } from './cleanup.js';
 import { runRamActionNative } from './ram.js';
@@ -68,6 +68,16 @@ export const PROFILES = [
   },
 ];
 
+const settingsOf = {
+  gaming: (id) => GAMING_SETTINGS.find((s) => s.id === id),
+  privacy: (id) => PRIVACY_SETTINGS.find((s) => s.id === id || s.aliases?.includes(id)),
+};
+
+/** Escribir en HKLM pide administrador, y las tareas programadas corren sin el. */
+export const profileRequiresAdmin = (profile) => profile.steps.some(
+  ({ module, params }) => String(params.SETTINGS ?? '').split(',').some((id) => settingsOf[module]?.(id)?.key.startsWith('HKLM')),
+);
+
 export function getProfiles() {
   return PROFILES.map((p) => ({
     id: p.id,
@@ -76,6 +86,7 @@ export function getProfiles() {
     icon: p.icon,
     accent: p.accent,
     stepCount: p.steps.length,
+    requiresAdmin: profileRequiresAdmin(p),
   }));
 }
 

@@ -60,12 +60,15 @@ const AVAILABLE_PROFILES = [
 // El mismo nombre que arma el servidor (lib/automation.js, buildProfileTaskName).
 const profileTask = (id) => `Optimizador_Profile_${id[0].toUpperCase()}${id.slice(1)}`;
 const isOn = (status) => ['ready', 'running'].includes((status ?? '').toLowerCase());
+const ADMIN_NOTE = 'Necesita administrador y las tareas programadas corren sin él: no se puede programar.';
+const ADMIN_TASK_NOTE = 'Esta tarea no puede aplicarse sin administrador: falla en cada ejecución. Puedes eliminarla.';
 
 export default function Scheduler() {
   const [activeTab, setActiveTab] = useState('profiles'); // 'profiles' | 'modules' | 'history'
   const [tasks, setTasks] = useState([]);
   const [scheduledProfiles, setScheduledProfiles] = useState([]);
   const [history, setHistory] = useState([]);
+  const [adminProfiles, setAdminProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [editingItem, setEditingItem] = useState(null); // { type: 'profile' | 'module', id: string, name: string }
@@ -88,7 +91,8 @@ export default function Scheduler() {
         if (!res.ok) throw new Error(body?.error || `El servidor respondió ${res.status}`);
         return body;
       };
-      const [modules, profiles, runs] = await Promise.all([get('/scheduler'), get('/scheduler/profiles'), get('/scheduler/history')]);
+      const [modules, profiles, runs, catalog] = await Promise.all([get('/scheduler'), get('/scheduler/profiles'), get('/scheduler/history'), get('/profiles')]);
+      setAdminProfiles(catalog.profiles.filter((p) => p.requiresAdmin).map((p) => p.id));
       setTasks(modules.tasks);
       setScheduledProfiles(profiles.profiles);
       setHistory(runs.history);
@@ -252,10 +256,11 @@ export default function Scheduler() {
                   className="btn btn-secondary"
                   style={{ width: '100%', fontSize: 'var(--text-xs)', padding: '0.35rem 0.6rem' }}
                   onClick={() => applyPreset('gaming', '18:00', ['FRI', 'SAT'])}
-                  disabled={isBusy(profileTask('gaming'))}
+                  disabled={adminProfiles.includes('gaming') || isBusy(profileTask('gaming'))}
                 >
                   Programar Rutina
                 </button>
+                {adminProfiles.includes('gaming') && <p className="field-hint">{ADMIN_NOTE}</p>}
               </div>
 
               <div style={{ padding: '0.75rem', background: 'var(--color-paper)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-rule)' }}>
@@ -267,10 +272,11 @@ export default function Scheduler() {
                   className="btn btn-secondary"
                   style={{ width: '100%', fontSize: 'var(--text-xs)', padding: '0.35rem 0.6rem' }}
                   onClick={() => applyPreset('work', '08:30', ['MON'])}
-                  disabled={isBusy(profileTask('work'))}
+                  disabled={adminProfiles.includes('work') || isBusy(profileTask('work'))}
                 >
                   Programar Rutina
                 </button>
+                {adminProfiles.includes('work') && <p className="field-hint">{ADMIN_NOTE}</p>}
               </div>
             </div>
           </section>
@@ -284,6 +290,7 @@ export default function Scheduler() {
               const profStatus = (taskInfo?.status || '').toLowerCase();
               const isEnabled = isOn(profStatus);
               const isEditing = editingItem && editingItem.type === 'profile' && editingItem.id === prof.id;
+              const needsAdmin = adminProfiles.includes(prof.id);
 
               return (
                 <div
@@ -349,6 +356,7 @@ export default function Scheduler() {
                   </div>
 
                   <div>
+                    {needsAdmin && <p className="field-hint" style={{ marginBottom: '0.75rem' }}>{isRegistered ? ADMIN_TASK_NOTE : ADMIN_NOTE}</p>}
                     <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                       {isRegistered && (
                         <>
@@ -360,22 +368,24 @@ export default function Scheduler() {
                           >
                             Eliminar
                           </button>
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              checked={isEnabled}
-                              disabled={isBusy(taskInfo.taskName)}
-                              onChange={() => handleToggleProfile(taskInfo.taskName, taskInfo.status)}
-                            />
-                            <span className="slider"></span>
-                          </label>
+                          {!needsAdmin && (
+                            <label className="switch">
+                              <input
+                                type="checkbox"
+                                checked={isEnabled}
+                                disabled={isBusy(taskInfo.taskName)}
+                                onChange={() => handleToggleProfile(taskInfo.taskName, taskInfo.status)}
+                              />
+                              <span className="slider"></span>
+                            </label>
+                          )}
                         </>
                       )}
                       <button
                         className={`btn ${isRegistered ? 'btn-secondary' : 'btn-primary'}`}
                         style={{ width: 'auto', padding: '0.35rem 0.8rem', fontSize: 'var(--text-xs)' }}
                         onClick={() => isEditing ? closeScheduleEditor() : openScheduleEditor('profile', prof.id, prof.defaultTime, prof.defaultDays)}
-                        disabled={isBusy(profileTask(prof.id))}
+                        disabled={needsAdmin || isBusy(profileTask(prof.id))}
                       >
                         {isEditing ? 'Cerrar' : isRegistered ? 'Modificar Horario' : 'Programar Tarea'}
                       </button>

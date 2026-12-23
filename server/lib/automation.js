@@ -9,7 +9,7 @@ import {
   normalizeSchTaskStatus,
   spawnCapture,
 } from './shared.js';
-import { PROFILES } from './profiles.js';
+import { PROFILES, profileRequiresAdmin } from './profiles.js';
 
 // ═══════════════════════════════════════════════════════
 // Automatización y Tareas Programadas de Perfiles
@@ -65,6 +65,11 @@ export async function registerProfileSchedule({
   const cleanProfile = validateProfileId(profileId);
   const validFreq = validateFrequency(frequency);
   const validTime = validateTime(time);
+  if (profileRequiresAdmin(PROFILES.find((p) => p.id === cleanProfile))) {
+    const err = new Error('Este perfil cambia ajustes que necesitan administrador y las tareas programadas corren sin él: no se puede programar. Aplícalo desde la app abierta como administrador.');
+    err.statusCode = 400;
+    throw err;
+  }
   const taskName = buildProfileTaskName(cleanProfile);
 
   const baseScriptsDir = scriptsDir || process.env.OPTIMIZADOR_SCRIPTS_DIR || join(PROJECT_ROOT, 'scripts');
@@ -166,6 +171,7 @@ export async function listScheduledProfiles() {
     tasks.push({
       taskName: rawName,
       profileId,
+      requiresAdmin: profileRequiresAdmin(PROFILES.find((p) => p.id === profileId)),
       nextRun,
       status,
       schedule,

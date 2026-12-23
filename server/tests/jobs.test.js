@@ -138,6 +138,16 @@ describe('resultado honesto', () => {
     assert.match(job.error, /Tiempo de espera/);
   });
 
+  it('si el usuario ya cancelo, que ademas venza el tiempo no lo convierte en error', async () => {
+    let stop;
+    const { job, done } = startJob({ key: 'x', timeoutMs: 40, run: async () => { await new Promise((r) => { stop = r; }); isCancelled(); } });
+    cancelJob(job.id);
+    await new Promise((r) => setTimeout(r, 80));
+    stop();
+    await done;
+    assert.equal(job.status, 'cancelled');
+  });
+
   it('un escaneo cancelado no pisa el ultimo reporte bueno', async () => {
     const report = (items) => finishReport(prepareReport('apps'), ['x'], {}, () => {}, items);
     await startJob({ key: 'scan:apps', run: async () => report([{ id: 'buena' }]) }).done;
@@ -293,6 +303,16 @@ describe('rutas', () => {
     assert.equal((await call('/api/jobs/no-existe/cancel')).status, 404);
     h.release();
     await finished(first.body.job.id);
+  });
+
+  it('cancelar mientras se actualiza el reporte no llama cancelado a lo que ya se aplico', async () => {
+    ACTION_HANDLERS.gaming = async () => {};
+    let rescanning = false;
+    SCAN_HANDLERS.gaming = () => { rescanning = true; return untilAborted({ signal: shared.jobContext.getStore().signal }); };
+    const { body } = await call('/api/action/gaming', { body: { settings: ['gamemode'] } });
+    await waitFor(() => rescanning);
+    await call(`/api/jobs/${body.job.id}/cancel`);
+    assert.equal((await finished(body.job.id)).status, 'done');
   });
 
   it('escanear todo sigue tras un fallo, omite lo ocupado y se cancela entero', async () => {

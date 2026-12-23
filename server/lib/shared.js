@@ -765,6 +765,8 @@ export async function queryRegistryValue(key, value) {
 /** Para lo que no se puede cortar a mitad: instaladores, desinstaladores y defrag. */
 export const LONG_COMMAND_MS = 60 * 60000;
 
+const UNKILLABLE_MS = 60000;
+
 export function spawnCapture(cmd, args, timeoutMs = 120000) {
   return new Promise((resolve) => {
     let stdout = '';
@@ -784,9 +786,13 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
       clearTimeout(timer);
       isCancelled();
       killTree(proc);
-      // Se espera a que muera de verdad; el tope cubre un hijo que no se deja matar.
+      // Se espera a que muera de verdad, porque al terminar se suelta el bloqueo. El tope
+      // cubre un hijo que no se deja matar, y entonces se dice.
       const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true }); };
-      const cap = setTimeout(finish, 5000);
+      const cap = setTimeout(() => {
+        jobContext.getStore()?.failures?.push(`${cmd} no se dejó detener y puede seguir trabajando`);
+        finish();
+      }, UNKILLABLE_MS);
       proc.once('close', finish);
     });
     const timer = setTimeout(() => {

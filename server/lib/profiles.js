@@ -3,7 +3,7 @@ import { runPrivacyActionNative } from './privacy.js';
 import { runNetworkActionNative } from './network.js';
 import { runCleanupActionNative } from './cleanup.js';
 import { runRamActionNative } from './ram.js';
-import { collectFailures, reportFailure, isCancelled } from './shared.js';
+import { collectFailures, failureMessage, reportFailure, isCancelled } from './shared.js';
 
 export const STEP_HANDLERS = {
   gaming: runGamingActionNative,
@@ -112,7 +112,7 @@ export async function applyProfile(profileId, { dryRun = false } = {}, onOutput 
       const { result: res, failures } = await collectFailures(
         () => STEP_HANDLERS[step.module](envVars, onOutput),
       );
-      results.push({ module: step.module, ok: failures.length === 0, res });
+      results.push({ module: step.module, ok: failures.length === 0, res, ...(failures.length ? { error: failureMessage(failures) } : {}) });
     } catch (err) {
       onOutput(`[ERROR] Falló el paso ${step.module}: ${err.message}`);
       reportFailure(`paso ${step.module}: ${err.message}`);

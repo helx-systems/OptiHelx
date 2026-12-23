@@ -180,6 +180,7 @@ async function settle(rec, run) {
 // soltarlos antes dejaba arrancar otra encima de la que todavia estaba escribiendo.
 function abort(rec) {
   rec.job.status = 'cancelling';
+  clearTimeout(rec.timer); // el tope no convierte en error lo que cancelo el usuario
   rec.stuckTimer = setTimeout(() => {
     appendLog(rec, 'Windows todavía no responde a la cancelación. Se sigue esperando para no pisar lo que está haciendo.', 'error');
   }, STUCK_NOTICE_MS);

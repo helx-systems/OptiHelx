@@ -33,8 +33,8 @@ before(async () => {
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   scanned('updates', [{ id: 'pip:requests' }, { id: 'Vendor.App' }]);
-  scanned('apps', [{ id: 'Vendor.App' }]);
-  scanned('services', [{ name: 'VendorSvc' }]);
+  scanned('apps', [{ id: 'Vendor.App' }, { id: 'ARP\\Machine\\X64\\{1A2B}' }]);
+  scanned('services', [{ name: 'VendorSvc' }, { name: 'Intel(R) TPM Provisioning Service' }]);
   scanned('oemdebloat', [{ serviceName: 'SupportAssistAgent' }]);
   scanned('ram', { known: [{ pid: 10 }], unknown: [{ pid: 20 }], risky: [{ pid: 30 }] });
   scanned('contextmenu', [{ regPath: `${HANDLERS}\\Sharing`, isSystem: true }, { regPath: `${HANDLERS}\\Zip` }]);
@@ -69,8 +69,8 @@ describe('la ruta solo acepta lo que ofrecio el ultimo escaneo', () => {
     fakeWindows();
     const ok = [
       ['updates', { packages: ['pip:requests', 'Vendor.App'] }],
-      ['apps', { apps: ['Vendor.App'] }],
-      ['services', { services: ['VendorSvc'] }],
+      ['apps', { apps: ['Vendor.App', 'ARP\\Machine\\X64\\{1A2B}'] }],
+      ['services', { services: ['VendorSvc', 'Intel(R) TPM Provisioning Service'] }],
       ['oemdebloat', { services: ['SupportAssistAgent'] }],
       ['ram', { processes: '10', unknownProcesses: '20', riskyProcesses: '30' }],
       ['contextmenu', { handlers: [`${HANDLERS}\\Zip`] }],

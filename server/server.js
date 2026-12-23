@@ -10,7 +10,7 @@ import {
   validateWeekdays, validateIntervalDays, validateBooleanField, validateIndexList,
   validateDays, validateMinRamMB, normalizeSchTaskStatus,
   findLatestReport, buildReportPath, safeHandler, loadItems, getScanTimeline, collectFailures, reportFailure,
-  isCancelled, throwIfCancelled, spawnCapture, errText, jobContext, failureMessage,
+  isCancelled, spawnCapture, errText, jobContext, failureMessage,
 } from './lib/shared.js';
 import {
   startJob, cancelJob, cancelAllJobs, getJob, listJobs, snapshotJobs, subscribeJobs, recoverInterruptedJobs,
@@ -71,8 +71,8 @@ const PORT = process.env.PORT || 3001;
 const ALLOWED_ORIGINS = new Set([
   `http://127.0.0.1:${PORT}`,
   `http://localhost:${PORT}`,
-  'http://127.0.0.1:5173', // vite dev
-  'http://localhost:5173',
+  // Vite, solo en desarrollo: en la app instalada seria cualquier cosa que use ese puerto.
+  ...(process.env.NODE_ENV === 'production' ? [] : ['http://127.0.0.1:5173', 'http://localhost:5173']),
   'tauri://localhost',
   'http://tauri.localhost',
   'https://tauri.localhost',
@@ -102,7 +102,7 @@ app.use((req, res, next) => {
   // Los GET de solo lectura no cambian estado; el navegador ya impide leer la
   // respuesta cross-origin sin CORS, que es justamente lo que ya no emitimos para origenes no autorizados.
   // Los de trabajos si se filtran: el stream retiene una conexion y hay tope.
-  if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api/jobs')) return next();
+  if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.toLowerCase().startsWith('/api/jobs')) return next(); // Express no distingue mayusculas
 
   const site = req.get('sec-fetch-site');
   const isAllowedOrigin = origin && ALLOWED_ORIGINS.has(origin);
@@ -161,10 +161,12 @@ const onLimit = (req, res, _next, options) => {
 
 const isTest = process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT !== undefined;
 
-// Los trabajos llevan cupo propio: agotar el general no puede impedir cancelar.
+// Los trabajos llevan cupo propio, y cancelar el suyo: ni una ventana de mas que reintenta
+// el stream ni los sondeos de Notify.ps1 pueden impedir detener algo.
 app.use('/api/jobs', rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: isTest ? 10000 : 600,
+  max: isTest ? 10000 : 1000,
+  keyGenerator: (req) => (req.method === 'POST' ? 'cancelar' : 'leer'),
   message: limiterMsg(15),
   handler: onLimit,
 }));
@@ -173,7 +175,7 @@ app.use('/api', rateLimit({
   max: isTest ? 10000 : 1000,
   message: limiterMsg(15),
   handler: onLimit,
-  skip: (req) => req.path.startsWith('/jobs'),
+  skip: (req) => /^\/(jobs|health)/i.test(req.path),
 }));
 app.use('/api/scan', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -275,7 +277,6 @@ app.post('/api/restore/create', safeHandler((req, res) => {
     timeoutMs: QUICK_TIMEOUT_MS,
     run: async () => {
       const result = await createRestorePoint(description);
-      throwIfCancelled();
       if (!result.ok) throw new Error(result.error);
       return { description };
     },
@@ -341,7 +342,9 @@ const SLOW_RESCAN = new Set(['updates', 'integrity', 'network']);
 
 /** Tras cambiar un modulo, vuelve a escanearlo para que reporte y lista digan la verdad. */
 async function resyncModule(mod, onOutput) {
-  if (isCancelled()) return;
+  // La accion ya termino: cancelar desde aca solo ahorra el reporte, no la vuelve cancelada.
+  const { signal, ...store } = jobContext.getStore();
+  if (signal.aborted) return;
   if (SLOW_RESCAN.has(mod)) {
     onOutput('Vuelve a escanear el módulo para ver cómo quedó.');
     return;
@@ -349,11 +352,10 @@ async function resyncModule(mod, onOutput) {
   try {
     onOutput(`Actualizando el reporte de ${mod}...`);
     const failures = [];
-    await jobContext.run({ ...jobContext.getStore(), failures }, () => SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput));
+    await jobContext.run({ ...store, signal, failures, stats: { changes: 0, interrupted: false } }, () => SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput));
     if (failures.length) throw new Error(failureMessage(failures));
   } catch (err) {
-    // La accion ya se aplico: que falle el reporte no la vuelve un fracaso, pero se dice.
-    if (!isCancelled()) onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);
+    if (!signal.aborted) onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);
   }
 }
 const ACTION_HANDLERS = {
@@ -514,7 +516,6 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
     meta: { changeId: id, action: change.action },
     modules: [module],
     exclusive: true,
-    timeoutMs: QUICK_TIMEOUT_MS,
     run: async ({ onOutput }) => {
       await undoChange(module, id);
       await resyncModule(module, onOutput);
@@ -633,6 +634,8 @@ const badRequest = (message) => Object.assign(new Error(message), { statusCode: 
 // Listas de ids que elige el usuario: a que variables van y que forma tienen. Son
 // identificadores y no posiciones, porque la lista puede cambiar entre el escaneo y el
 // clic. Que el id este en el ultimo escaneo lo comprueba assertOffered.
+// Nombres reales llevan de todo: `Intel(R) TPM`, `ARP\Machine\X64\{GUID}`, `Notepad++`.
+const LISTED_NAME = /^[^\r\n,|"]{1,256}$/;
 const NAME = /^[A-Za-z0-9_.\-$ ]{1,256}$/;
 const PATH_ID = /^[^\r\n]{1,512}$/;
 // `|` separa donde el nombre puede llevar comas (valores del registro).
@@ -642,14 +645,13 @@ const ID_FIELDS = {
   tasks: { env: ['OPTIMIZE_TASKS'], sep: '|', valid: PIPED_ID },
   enablePrograms: { env: ['ENABLE_PROGRAMS'], sep: '|', valid: PIPED_ID },
   enableTasks: { env: ['ENABLE_TASKS'], sep: '|', valid: PIPED_ID },
-  services: { env: ['OPTIMIZE_SERVICES', 'SERVICES'], valid: NAME },
+  services: { env: ['OPTIMIZE_SERVICES', 'SERVICES'], valid: LISTED_NAME },
   settings: { env: ['SETTINGS'], valid: NAME },
   actions: { env: ['ACTIONS'], valid: NAME },
   handlers: { env: ['HANDLERS'], valid: PATH_ID },
   caches: { env: ['CACHES'], valid: NAME },
   disks: { env: ['DISKS'], valid: /^[A-Za-z]:?$/ },
-  // Los ids de winget llevan `+`, `&`, espacios y, los MSIX, `\\`.
-  apps: { env: ['OPTIMIZE_APPS', 'APPS'], valid: /^[A-Za-z0-9._+&\-\\ ]{1,200}$/ },
+  apps: { env: ['OPTIMIZE_APPS', 'APPS'], valid: LISTED_NAME },
   cleanCategories: {
     env: ['CLEAN_CATEGORIES'],
     module: 'cleanup',
@@ -802,7 +804,7 @@ app.get('/api/scheduler', safeHandler(async (_req, res) => {
 
 // Cambios al Programador de tareas: un trabajo por tarea.
 const launchSchedule = (res, task, meta, run) => launch(res, {
-  key: `schedule:${task}`, meta, timeoutMs: QUICK_TIMEOUT_MS, run: async () => { await run(); throwIfCancelled(); },
+  key: `schedule:${task}`, meta, timeoutMs: QUICK_TIMEOUT_MS, run,
 });
 
 async function schtasks(args) {

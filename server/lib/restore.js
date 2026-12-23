@@ -84,31 +84,19 @@ export function validateRestoreDescription(desc) {
  * Consulta la lista de puntos de restauración existentes en Windows.
  */
 export async function getRestorePoints() {
-  try {
-    const { stdout, code } = await spawnCapture('powershell.exe', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      'Get-ComputerRestorePoint | Select-Object SequenceNumber, Description, CreationTime, RestorePointType, EventType | ConvertTo-Json -Compress',
-    ], 10000);
+  const { stdout, stderr, code } = await spawnCapture('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    'Get-ComputerRestorePoint | Select-Object SequenceNumber, Description, CreationTime, RestorePointType, EventType | ConvertTo-Json -Compress',
+  ], 10000);
 
-    if (code === 0 && stdout) {
-      const points = parseRestorePointsJson(stdout);
-      return {
-        ok: true,
-        points,
-        protectionEnabled: true,
-      };
-    }
-  } catch {
-    // Si falla o no tiene permisos
+  const points = parseRestorePointsJson(stdout);
+  // Sin puntos no escribe nada y sale con 0; sin permisos escribe en stderr.
+  if (code !== 0 || (points.length === 0 && (stdout.trim() || stderr.trim()))) {
+    return { ok: false, points: [], error: `Windows no dejó leer los puntos de restauración; suele pedir permisos de administrador. ${stderr.trim().slice(0, 200)}`.trim() };
   }
-
-  return {
-    ok: false,
-    points: [],
-    protectionEnabled: false,
-  };
+  return { ok: true, points };
 }
 
 /**
@@ -127,12 +115,14 @@ export async function createRestorePoint(rawDescription) {
     psCmd,
   ], 120000);
 
-  if (code !== 0) {
+  // Con un punto reciente Windows no crea otro: solo avisa, y sale con 0.
+  const tooSoon = /\b1440\b/.test(stdout + stderr);
+  if (code !== 0 || tooSoon) {
     const errorMsg = (stderr || stdout || 'Error desconocido al crear punto de restauración').trim();
     let userMsg = `No se pudo crear el punto de restauración: ${errorMsg.slice(0, 200)}`;
     if (errorMsg.includes('Access is denied') || errorMsg.includes('administrador') || errorMsg.includes('permission')) {
       userMsg = 'Se requieren permisos de Administrador para crear puntos de restauración de Windows.';
-    } else if (errorMsg.includes('0x80042306') || errorMsg.includes('24') || errorMsg.toLowerCase().includes('frequency')) {
+    } else if (tooSoon || errorMsg.includes('0x80042306') || errorMsg.toLowerCase().includes('frequency')) {
       userMsg = 'Windows limita la creación de puntos de restauración automáticos a uno cada 24 horas por directiva del sistema.';
     }
     return {

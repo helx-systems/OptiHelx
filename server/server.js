@@ -253,6 +253,7 @@ app.post('/api/jobs/:id/cancel', (req, res) => {
 // ═══════════════════════════════════════════════════════
 app.get('/api/restore/points', safeHandler(async (_req, res) => {
   const result = await getRestorePoints();
+  if (!result.ok) return res.status(502).json({ error: result.error });
   res.json(result);
 }));
 

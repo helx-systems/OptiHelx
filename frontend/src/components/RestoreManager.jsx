@@ -17,9 +17,9 @@ export default function RestoreManager() {
       setLoading(true);
       setError(null);
       const res = await fetch(`${API_BASE}/restore/points`);
-      if (!res.ok) throw new Error('No se pudo consultar los puntos de restauración');
-      const data = await res.json();
-      setPoints(data.points || []);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'No se pudieron consultar los puntos de restauración');
+      setPoints(data.points);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -127,7 +127,7 @@ export default function RestoreManager() {
       {/* Lista de Puntos de Restauración Existentes */}
       <section aria-labelledby="points-list-title">
         <h2 id="points-list-title" style={{ fontSize: 'var(--text-lg)', marginBottom: 'var(--space-3)', fontWeight: 600 }}>
-          Puntos Existentes ({points.length})
+          Puntos Existentes{error || loading ? '' : ` (${points.length})`}
         </h2>
 
         {loading ? (

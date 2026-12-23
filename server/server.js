@@ -1,7 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import { spawn } from 'child_process';
 import { readFileSync, existsSync, writeFileSync, statSync } from 'fs';
 import { join, dirname, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
@@ -10,9 +9,13 @@ import {
   validateModule, validateDate, validateTask, validateTime, validateFrequency,
   validateWeekdays, validateIntervalDays, validateBooleanField, validateIndexList,
   validateDays, validateMinRamMB, normalizeSchTaskStatus,
-  findLatestReport, buildReportPath, safeHandler, loadItems, getScanTimeline, jobContext, collectFailures, finishJob,
+  findLatestReport, buildReportPath, safeHandler, loadItems, getScanTimeline, collectFailures, reportFailure,
+  isCancelled, throwIfCancelled, spawnCapture, errText,
 } from './lib/shared.js';
-import { listAllChanges, undoChange } from './lib/changes.js';
+import {
+  startJob, cancelJob, cancelAllJobs, getJob, listJobs, snapshotJobs, subscribeJobs, recoverInterruptedJobs,
+} from './lib/jobs.js';
+import { listAllChanges, findUndoable, undoChange } from './lib/changes.js';
 import { runCleanupScanNative, runCleanupActionNative } from './lib/cleanup.js';
 import { runUpdatesScanNative, runUpdatesActionNative } from './lib/updates.js';
 import { runStartupScanNative, runStartupActionNative } from './lib/startup.js';
@@ -31,7 +34,7 @@ import { runSearchIndexScanNative, runSearchIndexActionNative } from './lib/sear
 import { runSmartDiskScanNative, runSmartDiskActionNative } from './lib/smartdisk.js';
 import { runShaderCacheScanNative, runShaderCacheActionNative } from './lib/shadercache.js';
 import { getSystemTelemetry } from './lib/system.js';
-import { getRestorePoints, createRestorePoint } from './lib/restore.js';
+import { getRestorePoints, createRestorePoint, validateRestoreDescription } from './lib/restore.js';
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
 import { generateSystemExport } from './lib/exportreport.js';
@@ -74,7 +77,12 @@ const ALLOWED_ORIGINS = new Set([
   'https://tauri.localhost',
 ]);
 
+// Con DNS rebinding una web ajena llega aca con su propio nombre en Host y el
+// navegador la trata como mismo origen: podria leer reportes, archivos y trabajos.
+const ALLOWED_HOSTNAMES = new Set(['127.0.0.1', 'localhost']);
+
 app.use((req, res, next) => {
+  if (!ALLOWED_HOSTNAMES.has(req.hostname)) return res.status(403).json({ error: 'Host no permitido' });
   const origin = req.get('origin');
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -92,7 +100,8 @@ app.use((req, res, next) => {
 
   // Los GET de solo lectura no cambian estado; el navegador ya impide leer la
   // respuesta cross-origin sin CORS, que es justamente lo que ya no emitimos para origenes no autorizados.
-  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  // Los de trabajos si se filtran: el stream retiene una conexion y hay tope.
+  if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api/jobs')) return next();
 
   const site = req.get('sec-fetch-site');
   const isAllowedOrigin = origin && ALLOWED_ORIGINS.has(origin);
@@ -146,11 +155,19 @@ const onLimit = (req, res, _next, options) => {
 
 const isTest = process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT !== undefined;
 
+// Los trabajos llevan cupo propio: agotar el general no puede impedir cancelar.
+app.use('/api/jobs', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTest ? 10000 : 600,
+  message: limiterMsg(15),
+  handler: onLimit,
+}));
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 1000,
   message: limiterMsg(15),
   handler: onLimit,
+  skip: (req) => req.path.startsWith('/jobs'),
 }));
 app.use('/api/scan', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -158,11 +175,12 @@ app.use('/api/scan', rateLimit({
   message: limiterMsg(15),
   handler: onLimit,
 }));
-app.use('/api/action', rateLimit({
+app.use(['/api/action', '/api/profiles', '/api/changes', '/api/restore', '/api/quick-optimize'], rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 120,
   message: limiterMsg(15),
   handler: onLimit,
+  skip: (req) => req.method === 'GET',
 }));
 
 // ── Limitar tamanio del body JSON para mitigar DoS ──
@@ -180,6 +198,56 @@ app.get('/api/system/metrics', safeHandler(async (_req, res) => {
 }));
 
 // ═══════════════════════════════════════════════════════
+// Trabajos (lib/jobs.js)
+//
+// Toda ruta que tarda responde 202 con el trabajo, o 409 con el que lo impide. El
+// avance, la salida y el resultado llegan por un unico stream para toda la app:
+//   snapshot  todos los trabajos con su bitacora; reconectar es volver a pedirlo
+//   job       cambio de estado o avance de un trabajo
+//   log       una linea nueva
+// ═══════════════════════════════════════════════════════
+const SCAN_TIMEOUT_MS = 300000;
+const ACTION_TIMEOUT_MS = 600000;
+const QUICK_TIMEOUT_MS = 150000;
+
+const launch = (res, spec) => {
+  const { job } = startJob(spec);
+  res.status(202).json({ job });
+};
+
+// Un navegador no abre mas de 6 conexiones por origen: con mas streams que estos
+// las demas peticiones de la app se quedarian esperando.
+const MAX_STREAMS = 4;
+let streams = 0;
+
+app.get('/api/jobs', (_req, res) => res.json({ jobs: listJobs() }));
+
+app.get('/api/jobs/events', (req, res) => {
+  if (streams >= MAX_STREAMS) return res.status(503).json({ error: 'Demasiadas ventanas abiertas' });
+  streams++;
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-store',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('retry: 1000\n\n');
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  send('snapshot', { jobs: snapshotJobs() });
+  const unsubscribe = subscribeJobs(send);
+  res.on('close', () => { unsubscribe(); streams--; });
+});
+
+app.get('/api/jobs/:id', (req, res) => {
+  const job = getJob(req.params.id);
+  return job ? res.json({ job }) : res.status(404).json({ error: 'Ese trabajo ya no existe' });
+});
+
+app.post('/api/jobs/:id/cancel', (req, res) => {
+  const job = cancelJob(req.params.id);
+  return job ? res.json({ job }) : res.status(404).json({ error: 'Ese trabajo ya no existe' });
+});
+
+// ═══════════════════════════════════════════════════════
 // Puntos de Restauración de Windows
 // ═══════════════════════════════════════════════════════
 app.get('/api/restore/points', safeHandler(async (_req, res) => {
@@ -187,13 +255,20 @@ app.get('/api/restore/points', safeHandler(async (_req, res) => {
   res.json(result);
 }));
 
-app.post('/api/restore/create', safeHandler(async (req, res) => {
-  const description = req.body?.description;
-  const result = await createRestorePoint(description);
-  if (!result.ok) {
-    return res.status(500).json({ error: result.error });
-  }
-  res.json(result);
+app.post('/api/restore/create', safeHandler((req, res) => {
+  const description = validateRestoreDescription(req.body?.description);
+  launch(res, {
+    key: 'restore',
+    meta: { description },
+    exclusive: true,
+    timeoutMs: QUICK_TIMEOUT_MS,
+    run: async () => {
+      const result = await createRestorePoint(description);
+      throwIfCancelled();
+      if (!result.ok) throw new Error(result.error);
+      return { description };
+    },
+  });
 }));
 
 // ═══════════════════════════════════════════════════════
@@ -207,10 +282,14 @@ app.get('/api/timeline', safeHandler((_req, res) => {
 // ═══════════════════════════════════════════════════════
 // Buscador de Archivos Gigantes
 // ═══════════════════════════════════════════════════════
-app.get('/api/large-files', safeHandler(async (req, res) => {
-  const minSizeMB = Math.max(50, Math.min(10000, Number(req.query.minSizeMB) || 250));
-  const result = await findLargeFiles(minSizeMB);
-  res.json(result);
+app.post('/api/large-files/search', safeHandler((req, res) => {
+  const minSizeMB = Math.max(50, Math.min(10000, Number(req.body?.minSizeMB) || 250));
+  launch(res, {
+    key: 'large-files',
+    meta: { minSizeMB },
+    timeoutMs: SCAN_TIMEOUT_MS,
+    run: ({ onProgress }) => findLargeFiles(minSizeMB, onProgress),
+  });
 }));
 
 app.post('/api/large-files/reveal', safeHandler(async (req, res) => {
@@ -242,20 +321,27 @@ const SCAN_HANDLERS = {
   shadercache: runShaderCacheScanNative,
 };
 
-// Defaults de re-escaneo por modulo: solo los que tienen firma distinta a (onOutput).
-// cleanup(ageDays, onOutput), ram(cleanMode, minMB, onOutput), network(bufferbloat, onOutput, onProgress).
-const RESCAN_ARGS = {
-  cleanup: (noop) => [30, noop],
-  ram: (noop) => ['soft', 100, noop],
-  network: (noop) => [false, noop, () => {}],
-};
+// Los que reciben algo antes de (onOutput, onProgress): cleanup(ageDays),
+// ram(cleanMode, minMB) y network(bufferbloat).
+const DEFAULT_SCAN_ARGS = { cleanup: [30], ram: ['soft', 50], network: [false] };
 
-/** Re-escanea un modulo con los argumentos correctos segun su firma. */
-async function rescanModule(mod, onOutput = () => {}) {
-  const handler = SCAN_HANDLERS[mod];
-  if (!handler) return;
-  const argsFn = RESCAN_ARGS[mod];
-  await handler(...(argsFn ? argsFn(onOutput) : [onOutput]));
+// Su escaneo tarda minutos: despues de una accion lo decide el usuario.
+const SLOW_RESCAN = new Set(['updates', 'integrity', 'network']);
+
+/** Tras cambiar un modulo, vuelve a escanearlo para que reporte y lista digan la verdad. */
+async function resyncModule(mod, onOutput) {
+  if (isCancelled()) return;
+  if (SLOW_RESCAN.has(mod)) {
+    onOutput('Vuelve a escanear el módulo para ver cómo quedó.');
+    return;
+  }
+  try {
+    onOutput(`Actualizando el reporte de ${mod}...`);
+    await SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput);
+  } catch (err) {
+    // La accion ya se aplico: que falle el reporte no la vuelve un fracaso, pero se dice.
+    if (!isCancelled()) onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);
+  }
 }
 const ACTION_HANDLERS = {
   cleanup: runCleanupActionNative,
@@ -277,7 +363,7 @@ const ACTION_HANDLERS = {
 };
 
 import { getConsolidatedStatus } from './lib/status.js';
-import { getProfiles, applyProfile } from './lib/profiles.js';
+import { PROFILES, getProfiles, applyProfile } from './lib/profiles.js';
 
 app.get('/api/status', safeHandler((_req, res) => {
   res.json(getConsolidatedStatus());
@@ -287,13 +373,24 @@ app.get('/api/profiles', safeHandler((_req, res) => {
   res.json({ profiles: getProfiles() });
 }));
 
-app.post('/api/profiles/:id/apply', safeHandler(async (req, res) => {
-  const dryRun = req.body?.dryRun === true;
-  if (req.headers.accept?.includes('text/event-stream')) {
-    return runNativeOverSSE(res, (onOutput, onProgress) => applyProfile(req.params.id, { dryRun }, onOutput, onProgress), 300000);
-  }
-  const result = await applyProfile(req.params.id, { dryRun });
-  res.json(result);
+app.post('/api/profiles/:id/apply', safeHandler((req, res) => {
+  const profile = PROFILES.find((p) => p.id === req.params.id);
+  if (!profile) return res.status(404).json({ error: 'Ese perfil no existe' });
+  const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
+  const modules = profile.steps.map((s) => s.module);
+  launch(res, {
+    key: 'profile',
+    meta: { profileId: profile.id, name: profile.name },
+    dryRun,
+    modules,
+    exclusive: !dryRun,
+    timeoutMs: ACTION_TIMEOUT_MS,
+    run: async ({ onOutput, onProgress }) => {
+      const { results } = await applyProfile(profile.id, { dryRun }, onOutput, onProgress);
+      if (!dryRun) for (const m of modules) await resyncModule(m, onOutput);
+      return { results: results.map(({ module, ok, error }) => ({ module, ok, error })) };
+    },
+  });
 }));
 
 app.get('/api/system/export', safeHandler(async (req, res) => {
@@ -327,8 +424,8 @@ app.get('/api/health-score', safeHandler(async (_req, res) => {
 
 app.post('/api/quick-optimize', rateLimit({
   windowMs: 15 * 60 * 1000, max: 10, message: limiterMsg(15), handler: onLimit,
-}), safeHandler(async (req, res) => {
-  const dryRun = req.body?.dryRun === true;
+}), safeHandler((req, res) => {
+  const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
   const rawActions = req.body?.actions;
   if (rawActions !== undefined && !Array.isArray(rawActions)) {
     const err = new Error('El campo actions debe ser una lista.');
@@ -337,50 +434,35 @@ app.post('/api/quick-optimize', rateLimit({
   }
   const actions = Array.isArray(rawActions) ? rawActions.map(String) : ['cleanup', 'privacy', 'gaming'];
 
-  const status = getConsolidatedStatus();
-  const health = calculateHealthScore(status);
-  const selectedFixes = health.quickFixes.filter((f) => actions.includes(f.id));
+  const fixes = calculateHealthScore(getConsolidatedStatus()).quickFixes
+    .filter((f) => actions.includes(f.id) && ACTION_HANDLERS[f.module]);
+  if (fixes.length === 0) return res.status(400).json({ error: 'No hay optimizaciones pendientes para aplicar' });
 
-  const results = [];
-  for (const fix of selectedFixes) {
-    const handler = ACTION_HANDLERS[fix.module];
-    if (handler) {
-      const logs = [];
-      try {
-        const env = quickOptimizeEnv(fix.module, dryRun);
-
-        const { failures } = await collectFailures(() => handler(env, (msg) => logs.push(msg)));
-
-        // Re-escaneo automático post-optimización para persistir el nuevo estado en reportes y conteos
-        if (!dryRun && SCAN_HANDLERS[fix.module]) {
-          try {
-            await rescanModule(fix.module);
-          } catch (scanErr) {
-            logs.push(`Advertencia de sincronización de estado: ${scanErr.message}`);
-          }
-        }
-
-        results.push(quickFixResult(fix, failures, logs));
-      } catch (err) {
-        results.push({ id: fix.id, module: fix.module, success: false, error: err.message });
-      }
-    }
-  }
-
-  // Recalcular diagnóstico global con métricas frescas si hubo cambios reales
-  let updatedHealth = null;
-  if (!dryRun) {
-    const updatedStatus = getConsolidatedStatus();
-    const updatedTelemetry = await getSystemTelemetry();
-    updatedHealth = calculateHealthScore(updatedStatus, updatedTelemetry);
-  }
-
-  res.json({
-    ok: results.every((r) => r.success),
+  launch(res, {
+    key: 'optimize',
     dryRun,
-    executedCount: results.length,
-    results,
-    healthScore: updatedHealth,
+    modules: fixes.map((f) => f.module),
+    exclusive: !dryRun,
+    timeoutMs: ACTION_TIMEOUT_MS,
+    run: async ({ onOutput, onProgress }) => {
+      const results = [];
+      for (const [i, fix] of fixes.entries()) {
+        if (isCancelled()) break;
+        onProgress({ current: i + 1, total: fixes.length, module: fix.module });
+        onOutput(`${fix.title}...`);
+        try {
+          const { failures } = await collectFailures(
+            () => ACTION_HANDLERS[fix.module](quickOptimizeEnv(fix.module, dryRun), onOutput),
+          );
+          if (!dryRun) await resyncModule(fix.module, onOutput);
+          results.push(quickFixResult(fix, failures));
+        } catch (err) {
+          reportFailure(`${fix.title}: ${err.message}`);
+          results.push({ id: fix.id, module: fix.module, success: false, error: err.message });
+        }
+      }
+      return { results };
+    },
   });
 }));
 
@@ -406,7 +488,7 @@ app.get('/api/changes', safeHandler((_req, res) => {
   res.json({ changes: listAllChanges() });
 }));
 
-app.post('/api/changes/:module/:id/undo', safeHandler(async (req, res) => {
+app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
   validateModule(req.params.module);
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 0) {
@@ -414,9 +496,19 @@ app.post('/api/changes/:module/:id/undo', safeHandler(async (req, res) => {
     err.statusCode = 400;
     throw err;
   }
-  const result = await undoChange(req.params.module, id);
-  if (!result.ok) return res.status(result.status).json({ error: result.error });
-  res.json({ ok: true, change: result.change });
+  const { module } = req.params;
+  const change = findUndoable(module, id);
+  launch(res, {
+    key: `undo:${module}`,
+    meta: { changeId: id, action: change.action },
+    modules: [module],
+    exclusive: true,
+    timeoutMs: QUICK_TIMEOUT_MS,
+    run: async ({ onOutput }) => {
+      await undoChange(module, id);
+      await resyncModule(module, onOutput);
+    },
+  });
 }));
 
 // Elementos seleccionables del ultimo escaneo, ya estructurados.
@@ -444,93 +536,58 @@ app.get('/api/reports/:module/:date', safeHandler((req, res) => {
 }));
 
 // ═══════════════════════════════════════════════════════
-// POST /api/scan/:module — ejecuta escaneo, SSE stream
+// POST /api/scan-all      — escanea los modulos pedidos, uno tras otro
+// POST /api/scan/:module  — escanea un modulo
 // ═══════════════════════════════════════════════════════
-function startNativeSSE(res) {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-store, must-revalidate',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.flushHeaders();
-  return (event, data) => {
-    if (res.writable) {
-      res.write(`event: ${event}\n`);
-      res.write(`data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`);
-    }
-  };
-}
+const scanJob = (module, args, meta) => ({
+  key: `scan:${module}`,
+  meta,
+  modules: [module],
+  timeoutMs: SCAN_TIMEOUT_MS,
+  run: ({ onOutput, onProgress }) => SCAN_HANDLERS[module](...args, onOutput, onProgress),
+});
 
-/**
- * Corre `task` (una de las funciones runXNative) sobre SSE con un timeout
- * de seguridad. A diferencia de los procesos de PowerShell que reemplaza,
- * `task` no se puede "matar" a mitad de camino (es codigo async de Node,
- * no un proceso aparte) — si vence el timeout, simplemente se deja de
- * esperar y se le avisa al cliente. Evita que un `spawnCapture` colgado
- * (ej. `schtasks /query` en un sistema con miles de tareas) deje la
- * conexion SSE abierta para siempre.
- */
-// Timeouts por tipo. El frontend espera 330 s en escaneo y 660 s en accion:
-// el servidor corta antes para que el cliente reciba el `done` y no su propio timeout.
-const SCAN_TIMEOUT_MS = 300000;
-const ACTION_TIMEOUT_MS = 600000;
-
-// Single-flight: un trabajo por clave `scan:<modulo>` / `action:<modulo>`.
-const runningJobs = new Set();
-
-function runNativeOverSSE(res, task, timeoutMs = SCAN_TIMEOUT_MS, lockKey = null) {
-  if (lockKey && runningJobs.has(lockKey)) {
-    return res.status(409).json({ error: `Ya hay una operacion en curso (${lockKey}). Espera a que termine.` });
+app.post('/api/scan-all', safeHandler((req, res) => {
+  const raw = req.body?.modules ?? VALID_MODULES;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    const err = new Error('modules debe ser una lista con al menos un modulo');
+    err.statusCode = 400;
+    throw err;
   }
-  if (lockKey) runningJobs.add(lockKey);
+  const modules = [...new Set(raw.map(String))];
+  modules.forEach(validateModule);
 
-  const send = startNativeSSE(res);
-  const controller = new AbortController();
-  let settled = false;
-
-  // Un solo punto de cierre: libera el lock y aborta los hijos vivos.
-  const finish = () => {
-    settled = true;
-    clearTimeout(timer);
-    if (lockKey) runningJobs.delete(lockKey);
-    controller.abort();
-  };
-
-  const timer = setTimeout(() => {
-    if (settled) return;
-    finish();
-    send('error', 'Tiempo de espera agotado.');
-    send('done', { exitCode: 1, timedOut: true });
-    res.end();
-  }, timeoutMs);
-
-  // El cliente cerro la conexion antes del `done`: nadie espera el resultado.
-  res.on('close', () => {
-    if (!settled) finish();
-  });
-
-  // Segundo canal: los modulos con pasos contables reportan avance por aca.
-  // El frontend ya dibujaba la barra; hasta ahora nadie emitia el evento.
-  jobContext.run({ signal: controller.signal }, () => finishJob(
-    () => task((line) => send('output', line), (p) => send('progress', p)),
-    send,
-    () => {
-      if (settled) return false;
-      finish();
-      return true;
+  // No ocupa modulos: los ocupa cada `scan:<modulo>` mientras le toca.
+  launch(res, {
+    key: 'scan-all',
+    run: async ({ onOutput, onProgress, signal }) => {
+      const errors = {};
+      for (const [i, module] of modules.entries()) {
+        if (isCancelled()) break;
+        onProgress({ current: i + 1, total: modules.length, module });
+        try {
+          const child = startJob(scanJob(module, DEFAULT_SCAN_ARGS[module] ?? [], { parent: 'scan-all' }));
+          const stop = () => cancelJob(child.job.id);
+          signal.addEventListener('abort', stop, { once: true });
+          const { status, error } = await child.done;
+          signal.removeEventListener('abort', stop);
+          if (!isCancelled() && status !== 'done') errors[module] = error ?? 'Escaneo cancelado';
+        } catch (err) {
+          if (err.statusCode !== 409) throw err;
+          errors[module] = 'Omitido: el módulo está ocupado con otra operación';
+        }
+        if (errors[module]) {
+          onOutput(`${module}: ${errors[module]}`);
+          reportFailure(module);
+        }
+      }
+      return { errors };
     },
-  )).then((closed) => {
-    if (closed) res.end();
   });
-}
+}));
 
 app.post('/api/scan/:module', safeHandler((req, res) => {
   validateModule(req.params.module);
-  const handler = SCAN_HANDLERS[req.params.module];
-  if (!handler) return res.status(400).json({ error: 'Modulo sin handler de escaneo' });
-
   let extraArgs = [];
 
   if (req.params.module === 'cleanup') {
@@ -554,13 +611,11 @@ app.post('/api/scan/:module', safeHandler((req, res) => {
     extraArgs = [cleanMode, minMB];
   }
 
-  // El diagnostico de red encadena ping sostenido, traceroute, MTU y DNS: pasa
-  // holgadamente del minuto y medio por defecto.
-  runNativeOverSSE(res, (onOutput, onProgress) => handler(...extraArgs, onOutput, onProgress), SCAN_TIMEOUT_MS, `scan:${req.params.module}`);
+  launch(res, scanJob(req.params.module, extraArgs));
 }));
 
 // ═══════════════════════════════════════════════════════
-// POST /api/action/:module — ejecuta accion, SSE stream
+// POST /api/action/:module — aplica (o simula) lo seleccionado
 // ═══════════════════════════════════════════════════════
 app.post('/api/action/:module', safeHandler((req, res) => {
   validateModule(req.params.module);
@@ -886,85 +941,73 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     throw err;
   }
 
-  const handler = ACTION_HANDLERS[req.params.module];
-  if (!handler) return res.status(400).json({ error: 'Modulo sin handler de accion' });
-
-  runNativeOverSSE(res, async (onOutput, onProgress) => {
-    await handler(envVars, onOutput, onProgress);
-    if (envVars.DRY_RUN !== 'true' && req.params.module !== 'updates' && req.params.module !== 'integrity' && SCAN_HANDLERS[req.params.module]) {
-      try {
-        onOutput(`Sincronizando estado y reporte de ${req.params.module}...`);
-        await rescanModule(req.params.module, onOutput);
-        onOutput(`Estado de ${req.params.module} sincronizado.`);
-      } catch {
-        // Omisión silenciosa para no interrumpir el flujo si el escaneo complementario falla
-      }
-    }
-  }, ACTION_TIMEOUT_MS, `action:${req.params.module}`);
+  const { module } = req.params;
+  const dryRun = envVars.DRY_RUN === 'true';
+  launch(res, {
+    key: `action:${module}`,
+    dryRun,
+    modules: [module],
+    exclusive: !dryRun,
+    timeoutMs: ACTION_TIMEOUT_MS,
+    run: async ({ onOutput, onProgress }) => {
+      await ACTION_HANDLERS[module](envVars, onOutput, onProgress);
+      if (!dryRun) await resyncModule(module, onOutput);
+    },
+  });
 }));
 
 // ═══════════════════════════════════════════════════════
 // GET /api/scheduler — estado de tareas programadas
 // ═══════════════════════════════════════════════════════
-app.get('/api/scheduler', safeHandler((_req, res) => {
-  const proc = spawn('schtasks.exe', ['/Query', '/FO', 'CSV', '/NH'], {
-    windowsHide: true,
-    shell: false,
-  });
+app.get('/api/scheduler', safeHandler(async (_req, res) => {
+  const { code, stdout: output } = await spawnCapture('schtasks.exe', ['/Query', '/FO', 'CSV', '/NH']);
+  if (code !== 0) return res.status(500).json({ error: 'Error al consultar tareas programadas' });
 
-  let output = '';
-  let errorOut = '';
+  const tasks = {};
+  const lines = output.trim().split(/\r?\n/);
 
-  proc.stdout.setEncoding('utf-8');
-  proc.stderr.setEncoding('utf-8');
-  proc.stdout.on('data', (d) => { output += d; });
-  proc.stderr.on('data', (d) => { errorOut += d; });
-
-  proc.on('close', (code) => {
-    if (code !== 0) {
-      return res.status(500).json({ error: 'Error al consultar tareas programadas' });
+  for (const line of lines) {
+    // Split CSV respetando campos entrecomillados que pueden contener comas
+    const cols = [];
+    let current = '';
+    let inQuotes = false;
+    for (const ch of line) {
+      if (ch === '"') { inQuotes = !inQuotes; continue; }
+      if (ch === ',' && !inQuotes) { cols.push(current); current = ''; continue; }
+      current += ch;
     }
+    cols.push(current);
+    if (cols.length < 3) continue;
 
-    const tasks = {};
-    const lines = output.trim().split(/\r?\n/);
+    const name = cols[0].trim().replace(/^\\/, '');
+    if (!VALID_TASKS.includes(name)) continue;
 
-    for (const line of lines) {
-      // Split CSV respetando campos entrecomillados que pueden contener comas
-      const cols = [];
-      let current = '';
-      let inQuotes = false;
-      for (const ch of line) {
-        if (ch === '"') { inQuotes = !inQuotes; continue; }
-        if (ch === ',' && !inQuotes) { cols.push(current); current = ''; continue; }
-        current += ch;
-      }
-      cols.push(current);
-      if (cols.length < 3) continue;
+    const nextRun = cols[1].trim() || 'N/A';
+    const status = normalizeSchTaskStatus(cols[2]);
+    const schedule = cols[3] ? cols[3].trim() : '';
 
-      const name = cols[0].trim().replace(/^\\/, '');
-      if (!VALID_TASKS.includes(name)) continue;
+    tasks[name] = { name, nextRun, status, schedule };
+  }
 
-      const nextRun = cols[1].trim() || 'N/A';
-      const status = normalizeSchTaskStatus(cols[2]);
-      const schedule = cols[3] ? cols[3].trim() : '';
-
-      tasks[name] = { name, nextRun, status, schedule };
+  // Tareas en whitelist que no aparecieron en schtasks
+  for (const tn of VALID_TASKS) {
+    if (!tasks[tn]) {
+      tasks[tn] = { name: tn, nextRun: 'N/A', status: 'Not Found', schedule: '' };
     }
+  }
 
-    // Tareas en whitelist que no aparecieron en schtasks
-    for (const tn of VALID_TASKS) {
-      if (!tasks[tn]) {
-        tasks[tn] = { name: tn, nextRun: 'N/A', status: 'Not Found', schedule: '' };
-      }
-    }
-
-    res.json({ tasks: Object.values(tasks) });
-  });
-
-  proc.on('error', () => {
-    res.status(500).json({ error: 'Error al consultar tareas programadas' });
-  });
+  res.json({ tasks: Object.values(tasks) });
 }));
+
+// Cambios al Programador de tareas: un trabajo por tarea.
+const launchSchedule = (res, task, meta, run) => launch(res, {
+  key: `schedule:${task}`, meta, timeoutMs: QUICK_TIMEOUT_MS, run: async () => { await run(); throwIfCancelled(); },
+});
+
+async function schtasks(args) {
+  const r = await spawnCapture('schtasks.exe', args);
+  if (r.code !== 0) throw new Error(errText(r) || 'Windows rechazó el cambio en el Programador de tareas');
+}
 
 // ═══════════════════════════════════════════════════════
 // POST /api/scheduler/:task/toggle — enable/disable
@@ -974,21 +1017,7 @@ app.post('/api/scheduler/:task/toggle', safeHandler((req, res) => {
   const enable = validateBooleanField(req.body?.enable ?? false, 'enable');
   const action = enable ? 'ENABLE' : 'DISABLE';
 
-  const proc = spawn('schtasks.exe', ['/Change', '/TN', task, `/${action}`], {
-    windowsHide: true,
-    shell: false,
-  });
-
-  proc.on('close', (code) => {
-    if (code !== 0) {
-      return res.status(500).json({ error: 'Error al modificar la tarea programada' });
-    }
-    res.json({ task, action: enable ? 'enabled' : 'disabled' });
-  });
-
-  proc.on('error', () => {
-    res.status(500).json({ error: 'Error al modificar la tarea programada' });
-  });
+  launchSchedule(res, task, { enable }, () => schtasks(['/Change', '/TN', task, `/${action}`]));
 }));
 
 // ═══════════════════════════════════════════════════════
@@ -1051,21 +1080,7 @@ app.post('/api/scheduler/:task/reschedule', safeHandler((req, res) => {
     if (intervalDays > 1) args.push('/MO', String(intervalDays));
   }
 
-  const proc = spawn('schtasks.exe', args, { windowsHide: true, shell: false });
-  let errorOut = '';
-  proc.stderr.setEncoding('utf-8');
-  proc.stderr.on('data', (d) => { errorOut += d; });
-
-  proc.on('close', (code) => {
-    if (code !== 0) {
-      return res.status(500).json({ error: errorOut.trim() || 'Error al reprogramar la tarea' });
-    }
-    res.json({ task, frequency, time, days: frequency === 'weekly' ? req.body.days : undefined });
-  });
-
-  proc.on('error', () => {
-    res.status(500).json({ error: 'Error al reprogramar la tarea' });
-  });
+  launchSchedule(res, task, { frequency, time }, () => schtasks(args));
 }));
 
 // ═══════════════════════════════════════════════════════
@@ -1079,25 +1094,24 @@ app.get('/api/scheduler/profiles', safeHandler(async (_req, res) => {
 app.post('/api/scheduler/profiles', safeHandler(async (req, res) => {
   // scriptsDir nunca sale del cliente: termina en el comando de la tarea programada.
   const { profileId, frequency, time, days, intervalDays, dryRun } = req.body ?? {};
-  const result = await registerProfileSchedule({
-    profileId, frequency, time, days, intervalDays, dryRun, port: PORT,
-  });
-  res.json(result);
+  const spec = { profileId, frequency, time, days, intervalDays, port: PORT };
+  // La simulacion valida todo sin lanzar nada: sus 400 salen antes de crear el trabajo.
+  const preview = await registerProfileSchedule({ ...spec, dryRun: true });
+  if (dryRun === true) return res.json(preview);
+  launchSchedule(res, preview.taskName, { profileId, time: preview.time }, () => registerProfileSchedule(spec));
 }));
 
 app.post('/api/scheduler/profiles/:taskName/toggle', safeHandler(async (req, res) => {
   const enable = validateBooleanField(req.body?.enable ?? false, 'enable');
-  const result = await toggleProfileSchedule(req.params.taskName, enable, {
-    dryRun: req.body?.dryRun === true,
-  });
-  res.json(result);
+  const preview = await toggleProfileSchedule(req.params.taskName, enable, { dryRun: true });
+  if (req.body?.dryRun === true) return res.json(preview);
+  launchSchedule(res, preview.taskName, { enable }, () => toggleProfileSchedule(preview.taskName, enable));
 }));
 
 app.delete('/api/scheduler/profiles/:taskName', safeHandler(async (req, res) => {
-  const result = await deleteProfileSchedule(req.params.taskName, {
-    dryRun: req.query?.dryRun === 'true',
-  });
-  res.json(result);
+  const preview = await deleteProfileSchedule(req.params.taskName, { dryRun: true });
+  if (req.query?.dryRun === 'true') return res.json(preview);
+  launchSchedule(res, preview.taskName, { remove: true }, () => deleteProfileSchedule(preview.taskName));
 }));
 
 app.get('/api/scheduler/history', safeHandler((req, res) => {
@@ -1194,7 +1208,7 @@ app.use((err, _req, res, _next) => {
   const message = statusCode >= 500
     ? 'Error interno del servidor'
     : err.message;
-  res.status(statusCode).json({ error: message });
+  res.status(statusCode).json({ error: message, ...(err.job ? { job: err.job } : {}) });
 });
 
 // ═══════════════════════════════════════════════════════
@@ -1202,18 +1216,21 @@ app.use((err, _req, res, _next) => {
 // ═══════════════════════════════════════════════════════
 const HOST = '127.0.0.1'; // Previene exposicion a LAN / internet
 
-export { app, SCAN_HANDLERS };
+export { app, SCAN_HANDLERS, ACTION_HANDLERS };
 export let serverInstance = null;
 
 export function stopServer() {
+  cancelAllJobs();
   if (serverInstance) {
     serverInstance.close();
+    serverInstance.closeAllConnections();
     serverInstance = null;
   }
 }
 
 if (process.env.CLI_MODE !== 'true') {
   serverInstance = app.listen(PORT, HOST, () => {
+    recoverInterruptedJobs();
     console.log(`OptiHelx Automation Server en http://${HOST}:${PORT}`);
     console.log(`Root: ${PROJECT_ROOT}`);
     console.log(`Modulos: ${VALID_MODULES.join(', ')}`);

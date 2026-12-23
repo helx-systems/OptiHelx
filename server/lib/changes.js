@@ -103,28 +103,26 @@ export function listAllChanges() {
   return all.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
+/** El cambio, si se puede deshacer; si no, lanza con el motivo. */
+export function findUndoable(moduleKey, id) {
+  const reject = (statusCode, message) => { throw Object.assign(new Error(message), { statusCode }); };
+  const change = readChanges(moduleKey).find((c) => c.id === id);
+  if (!change) reject(404, 'Ese cambio no existe');
+  if (change.undoneAt) reject(409, 'Ese cambio ya se deshizo');
+  if (!change.reversible) reject(400, 'Ese cambio no se puede deshacer: no se guardo un valor anterior');
+  if (!REVERTERS[moduleKey]) reject(400, `El modulo ${moduleKey} no soporta deshacer`);
+  return change;
+}
+
 export async function undoChange(moduleKey, id) {
-  const journal = readChanges(moduleKey);
-  const change = journal.find((c) => c.id === id);
-
-  if (!change) return { ok: false, status: 404, error: 'Ese cambio no existe' };
-  if (change.undoneAt) return { ok: false, status: 409, error: 'Ese cambio ya se deshizo' };
-  if (!change.reversible) {
-    return { ok: false, status: 400, error: 'Ese cambio no se puede deshacer: no se guardo un valor anterior' };
-  }
-
-  const revert = REVERTERS[moduleKey];
-  if (!revert) return { ok: false, status: 400, error: `El modulo ${moduleKey} no soporta deshacer` };
-
-  const result = await revert(change);
-  if (!result.ok) {
-    return { ok: false, status: 500, error: `No se pudo deshacer: ${result.detail || 'error desconocido'}` };
-  }
+  const change = findUndoable(moduleKey, id);
+  const result = await REVERTERS[moduleKey](change);
+  if (!result.ok) throw new Error(`No se pudo deshacer: ${result.detail || 'error desconocido'}`);
 
   // Re-leer el diario fresco por si hubo escrituras concurrentes durante el revert
   const freshJournal = readChanges(moduleKey);
   const freshChange = freshJournal.find((c) => c.id === id) || change;
   freshChange.undoneAt = new Date().toISOString();
   writeChanges(moduleKey, freshJournal);
-  return { ok: true, change: freshChange };
+  return freshChange;
 }

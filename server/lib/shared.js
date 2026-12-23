@@ -1,5 +1,5 @@
 import { spawn } from 'child_process';
-import { readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync, appendFileSync } from 'fs';
+import { readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync, appendFileSync, renameSync } from 'fs';
 import { join, dirname, resolve, normalize } from 'path';
 import { fileURLToPath } from 'url';
 import { AsyncLocalStorage } from 'async_hooks';
@@ -398,6 +398,17 @@ export function loadJsonSafe(filePath, fallback = null) {
   }
 }
 
+/**
+ * Escribe por reemplazo: si el proceso muere a mitad queda el archivo anterior
+ * entero. Un `changes.json` truncado se leia como vacio y se perdia el deshacer.
+ */
+export function writeFileAtomic(filePath, content) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.tmp`;
+  writeFileSync(tmp, content, 'utf-8');
+  renameSync(tmp, filePath);
+}
+
 export function findLatestReport(moduleDir, prefix) {
   const reportsDir = join(moduleDir, 'reports');
   if (!existsSync(reportsDir)) return null;
@@ -496,7 +507,6 @@ export function loadItems(moduleKey) {
 }
 
 const TIMELINE_PATH = join(PROJECT_ROOT, 'reports', 'scan-timeline.json');
-let timelineWriteLock = Promise.resolve();
 
 /**
  * Registra un snapshot histórico de escaneo en la línea de tiempo unificada.
@@ -538,9 +548,12 @@ export function getScanTimeline() {
  * elementos seleccionables, el JSON de items.
  */
 export function finishReport({ reportPath, countsPath, itemsPath, moduleKey }, lines, counts, onOutput, items = null) {
-  writeFileSync(reportPath, lines.join('\n') + '\n', 'utf-8');
-  writeFileSync(countsPath, JSON.stringify(counts, null, 2), 'utf-8');
-  if (items) writeFileSync(itemsPath, JSON.stringify(items, null, 2), 'utf-8');
+  // Un escaneo cancelado sigue corriendo con comandos vacios: guardarlo pisaba el
+  // ultimo reporte bueno con ceros.
+  throwIfCancelled();
+  writeFileAtomic(reportPath, lines.join('\n') + '\n');
+  writeFileAtomic(countsPath, JSON.stringify(counts, null, 2));
+  if (items) writeFileAtomic(itemsPath, JSON.stringify(items, null, 2));
   if (moduleKey) recordScanSnapshot(moduleKey, counts);
   onOutput(`Reporte generado en: ${reportPath}`);
 }
@@ -579,7 +592,7 @@ export function readChanges(moduleKey) {
 }
 
 export function writeChanges(moduleKey, journal) {
-  writeFileSync(changesPath(moduleKey), JSON.stringify(journal, null, 2), 'utf-8');
+  writeFileAtomic(changesPath(moduleKey), JSON.stringify(journal, null, 2));
 }
 
 export function appendChange(moduleKey, entry) {
@@ -594,6 +607,8 @@ export function appendChange(moduleKey, entry) {
     reversible: entry.previousValue !== undefined,
   });
   writeChanges(moduleKey, journal);
+  const stats = jobContext.getStore()?.stats;
+  if (stats) stats.changes++;
   return newId;
 }
 
@@ -612,6 +627,8 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
       writeLog(`[SIMULACION] ${description}`);
       return { simulated: true, ok: true };
     }
+    // No lanza: startup guarda al final el manifiesto de lo que ya deshabilito.
+    if (isCancelled()) return { code: -1, stdout: '', stderr: 'Cancelado', aborted: true, ok: false, simulated: false };
     const result = await fn();
     // 3010 y 1641 son exito de Windows que pide o inicia un reinicio.
     const ok = result?.ok ?? [0, 3010, 1641].includes(result?.code);
@@ -629,23 +646,36 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
 // ═══════════════════════════════════════════════════════
 
 /**
+ * Contexto por trabajo: lib/jobs.js corre la tarea dentro de
+ * jobContext.run({ signal, stats }), y spawnCapture, makeGuard y finishReport lo
+ * leen sin que cada modulo tenga que recibir opciones.
+ */
+export const jobContext = new AsyncLocalStorage();
+
+/** True si se pidio detener el trabajo actual. Consultarlo cuenta como haber parado. */
+export function isCancelled() {
+  const store = jobContext.getStore();
+  if (!store?.signal?.aborted) return false;
+  if (store.stats) store.stats.interrupted = true;
+  return true;
+}
+
+export function throwIfCancelled() {
+  if (isCancelled()) throw new Error('Cancelado');
+}
+
+/**
  * Mata el arbol completo de un proceso.
  *
  * proc.kill() manda SIGTERM solo al proceso directo. En Windows eso no toca a
  * los hijos: winget, choco y npm dejan nietos corriendo despues del timeout,
  * potencialmente a mitad de una instalacion. taskkill /T recorre el arbol.
  */
-/**
- * Contexto por request: runNativeOverSSE corre la tarea dentro de
- * jobContext.run({ signal }), y spawnCapture lo lee sin que cada handler tenga
- * que recibir opciones. Si el cliente se va, el signal aborta y mueren los hijos.
- */
-export const jobContext = new AsyncLocalStorage();
-
 // Los modulos registran el fallo y siguen con el resto de la seleccion; quien
 // lanzo el trabajo decide con esta lista si hubo exito.
 export function reportFailure(what) {
-  jobContext.getStore()?.failures?.push(what);
+  // Lo que falla por haber cancelado no es un fallo del sistema.
+  if (!isCancelled()) jobContext.getStore()?.failures?.push(what);
 }
 
 export async function collectFailures(fn) {
@@ -659,24 +689,6 @@ export async function collectFailures(fn) {
 export function failureMessage(failures) {
   return `${failures.length} operacion(es) fallaron: ${failures.slice(0, 3).join('; ')}. `
     + 'Revisa el log; algunas requieren ejecutar como administrador.';
-}
-
-/**
- * Corre un trabajo y emite su cierre: `error` si algo fallo y `done` con el
- * exitCode. `claim` devuelve false si otro (timeout, desconexion) ya lo cerro.
- */
-export async function finishJob(task, send, claim = () => true) {
-  let error = null;
-  try {
-    const { failures } = await collectFailures(task);
-    if (failures.length) error = failureMessage(failures);
-  } catch (err) {
-    error = err.message;
-  }
-  if (!claim()) return false;
-  if (error !== null) send('error', error);
-  send('done', { exitCode: error === null ? 0 : 1, timedOut: false });
-  return true;
 }
 
 function killTree(proc) {
@@ -722,17 +734,22 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
     let timedOut = false;
     let settled = false;
     const signal = jobContext.getStore()?.signal;
-    if (signal?.aborted) {
+    if (isCancelled()) {
       resolve({ code: -1, stdout: '', stderr: 'Cancelado', aborted: true });
       return;
     }
-    const onAbort = () => {
+    // `abort` se emite en el contexto de quien cancela, no en el de este trabajo.
+    const onAbort = AsyncLocalStorage.bind(() => {
       if (settled || timedOut) return;
       settled = true;
       clearTimeout(timer);
+      isCancelled();
       killTree(proc);
-      resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true });
-    };
+      // Se espera a que muera de verdad; el tope cubre un hijo que no se deja matar.
+      const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true }); };
+      const cap = setTimeout(finish, 5000);
+      proc.once('close', finish);
+    });
     const timer = setTimeout(() => {
       timedOut = true;
       signal?.removeEventListener('abort', onAbort);

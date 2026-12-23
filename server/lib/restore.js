@@ -1,4 +1,4 @@
-import { spawnCapture, appendChange, localStamp } from './shared.js';
+import { spawnCapture } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
 // Gestor de Puntos de Restauración de Windows
@@ -115,7 +115,7 @@ export async function getRestorePoints() {
  * Crea un nuevo punto de restauración del sistema Windows.
  */
 export async function createRestorePoint(rawDescription) {
-  const description = validateRestoreDescription(rawDescription || 'Optimizador D1 - Seguridad');
+  const description = validateRestoreDescription(rawDescription);
 
   // PowerShell Checkpoint-Computer requiere elevación en Windows
   const psCmd = `Checkpoint-Computer -Description "${description}" -RestorePointType "MODIFY_SETTINGS"`;
@@ -141,16 +141,5 @@ export async function createRestorePoint(rawDescription) {
     };
   }
 
-  const { date, time } = localStamp();
-  appendChange('restore', {
-    action: 'create_restore_point',
-    description,
-    timestamp: `${date} ${time}`,
-  });
-
-  return {
-    ok: true,
-    description,
-    createdAt: `${date} ${time}`,
-  };
+  return { ok: true, description };
 }

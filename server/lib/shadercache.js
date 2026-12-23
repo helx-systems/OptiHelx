@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  makeLogger, makeGuard, prepareReport, finishReport, isCancelled,
+  makeLogger, makeGuard, prepareReport, finishReport, isCancelled, reportFailure,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -73,8 +73,9 @@ export async function inspectDirectory(dirPath) {
   try {
     const stat = await fs.stat(dirPath);
     if (!stat.isDirectory()) return { exists: false, count: 0, bytes: 0 };
-  } catch {
-    return { exists: false, count: 0, bytes: 0 };
+    await fs.readdir(dirPath);
+  } catch (err) {
+    return { exists: false, count: 0, bytes: 0, unreadable: err.code !== 'ENOENT' };
   }
 
   let count = 0;
@@ -108,6 +109,7 @@ export async function deleteDirectoryContents(dirPath, isDryRun, log) {
     const entries = await fs.readdir(dirPath, { withFileTypes: true });
     let deletedCount = 0;
     let deletedBytes = 0;
+    let errors = 0;
 
     for (const entry of entries) {
       if (isCancelled()) break;
@@ -132,13 +134,14 @@ export async function deleteDirectoryContents(dirPath, isDryRun, log) {
         deletedCount += count;
         deletedBytes += size;
       } catch (err) {
+        errors++;
         log(`  [Aviso] Archivo o directorio en uso o protegido: ${entry.name}`);
       }
     }
-    // Los archivos en uso se avisan arriba y se toleran.
-    return { ok: true, deletedCount, deletedBytes };
-  } catch {
-    return { ok: false, deletedCount: 0, deletedBytes: 0 };
+    // Los archivos en uso se avisan arriba; si no se pudo borrar ninguno, no es un exito.
+    return { ok: errors === 0 || deletedCount > 0, deletedCount, deletedBytes, errors };
+  } catch (err) {
+    return { ok: false, deletedCount: 0, deletedBytes: 0, errors: err.code === 'ENOENT' ? 0 : 1 };
   }
 }
 
@@ -223,6 +226,7 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
 
   let purgedCount = 0;
   let purgedBytes = 0;
+  let errors = 0;
 
   for (let i = 0; i < targets.length; i++) {
     const t = targets[i];
@@ -234,6 +238,10 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
     if (onProgress) onProgress({ percent, message: `Procesando ${t.name}...` });
 
     const info = await inspectDirectory(t.path);
+    if (info.unreadable) {
+      errors++;
+      writeLog(`  [Aviso] No se pudo leer ${t.path}`);
+    }
     if (!info.exists || info.count === 0) continue;
 
     writeLog(`Procesando: ${t.name} en ${t.path}`);
@@ -244,17 +252,22 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
         target: t.name,
         path: t.path,
       },
+      // El fallo se decide al final, sobre todo lo elegido.
+      { tolerate: () => true },
     );
 
     if (result) {
       // El guard no ejecuta nada al simular: lo que se liberaria es lo medido arriba.
       purgedCount += (dryRun ? info.count : result.deletedCount) || 0;
       purgedBytes += (dryRun ? info.bytes : result.deletedBytes) || 0;
+      errors += result.errors || 0;
     }
   }
 
   const purgedMB = (purgedBytes / (1024 * 1024)).toFixed(2);
-  writeLog(`Purga de shaders finalizada: ${dryRun ? 'Se liberarían' : 'Se liberaron'} ${purgedMB} MB (${purgedCount} archivos).`);
+  if (!dryRun && errors > 0 && purgedCount === 0) reportFailure(`Shaders: no se borró nada; ${errors} elemento(s) en uso o sin permiso`);
+  const left = errors > 0 ? ` ${errors} elemento(s) quedaron sin borrar porque están en uso o sin permiso.` : '';
+  writeLog(`Purga de shaders finalizada: ${dryRun ? 'Se liberarían' : 'Se liberaron'} ${purgedMB} MB (${purgedCount} archivos).${left}`);
 
   if (onProgress) onProgress({ percent: 100, message: 'Purga completada' });
   return { ok: true, purgedMB, purgedCount, dryRun };

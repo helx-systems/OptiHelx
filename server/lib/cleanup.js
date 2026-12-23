@@ -52,6 +52,9 @@ export async function getDirSizeMB(dirPath) {
   return Math.round((bytes / (1024 * 1024)) * 10) / 10;
 }
 
+// Que no exista no es un fallo; que no se deje leer, si.
+const unreadable = (err) => (err.code === 'ENOENT' ? 0 : 1);
+
 /**
  * Borra el contenido (archivos y subcarpetas) de dirPath sin borrar dirPath en sí.
  * Antes de tocar nada, resuelve symlinks/junctions reales y rechaza si el resultado
@@ -66,8 +69,8 @@ export async function removeDirContents(dirPath) {
   let realDirPath;
   try {
     realDirPath = await realpath(dirPath);
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   const depth = realDirPath.replace(/^[A-Za-z]:\\?/, '').split('\\').filter(Boolean).length;
@@ -78,16 +81,17 @@ export async function removeDirContents(dirPath) {
   let entries;
   try {
     entries = await readdir(realDirPath, { withFileTypes: true });
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   for (const entry of entries) {
     if (isCancelled()) break;
     const full = join(realDirPath, entry.name);
+    let size = 0;
     try {
       if (entry.isDirectory()) {
-        const size = await getDirSizeBytes(full);
+        size = await getDirSizeBytes(full);
         if (isCancelled()) break;
         await rm(full, { recursive: true, force: true });
         deleted++;
@@ -100,6 +104,12 @@ export async function removeDirContents(dirPath) {
       }
     } catch {
       errors++;
+      // Una carpeta puede haber quedado a medias: lo que ya no esta tambien se borro.
+      const removed = size - (size && await getDirSizeBytes(full));
+      if (removed > 0) {
+        deleted++;
+        freedBytes += removed;
+      }
     }
   }
   return { deleted, errors, freedBytes };
@@ -117,8 +127,8 @@ async function removeMatchingFiles(dirPath, regexPattern) {
   let realDirPath;
   try {
     realDirPath = await realpath(dirPath);
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   const depth = realDirPath.replace(/^[A-Za-z]:\\?/, '').split('\\').filter(Boolean).length;
@@ -127,8 +137,8 @@ async function removeMatchingFiles(dirPath, regexPattern) {
   let entries;
   try {
     entries = await readdir(realDirPath, { withFileTypes: true });
-  } catch {
-    return { deleted, errors, freedBytes };
+  } catch (err) {
+    return { deleted, errors: unreadable(err), freedBytes };
   }
 
   for (const entry of entries) {
@@ -418,7 +428,9 @@ export function getSafeTargets() {
               }
             }
           }
-        } catch {}
+        } catch (err) {
+          errors += unreadable(err);
+        }
         return { deleted, errors, freedBytes };
       },
     },
@@ -773,6 +785,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         }
         const ff = await targets.browserCache.customClean(false);
         freed += ff.freedBytes;
+        totalErrors += ff.errors;
         del += ff.deleted;
         totalFreedBytes += freed;
         totalDeletedFiles += del;
@@ -787,6 +800,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       } else {
         const r = await targets.thumbnails.customClean(false);
         totalFreedBytes += r.freedBytes;
+        totalErrors += r.errors;
         totalDeletedFiles += r.deleted;
         writeLog(`Miniaturas Explorer: liberados ${(r.freedBytes / (1024 * 1024)).toFixed(1)} MB (${r.deleted} archivos)`);
       }
@@ -830,6 +844,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
     });
   }
 
-  const errorSuffix = totalErrors > 0 ? ` | ${totalErrors} archivo(s) bloqueado(s) (EPERM/EBUSY)` : '';
+  if (totalErrors > 0 && totalDeletedFiles === 0) reportFailure(`Limpieza: no se borró nada; ${totalErrors} elemento(s) en uso o sin permiso`);
+  const errorSuffix = totalErrors > 0 ? ` | ${totalErrors} elemento(s) quedaron sin borrar porque están en uso o sin permiso` : '';
   writeLog(`=== Limpieza de Disco - Fin (${dryRun ? 'Simulacion completada' : 'Liberados ' + totalFreedMB + ' MB en total'}${errorSuffix}) ===`);
 }

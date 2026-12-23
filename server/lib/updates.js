@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import {
   spawnCapture, commandExists, padRight,
-  makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText,
+  makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -215,7 +215,7 @@ export async function checkPipUpdates() {
 
 // npm.cmd solo corre a traves de un shell, asi que se ejecuta npm-cli.js con node.
 // No sirve process.execPath: en la app empaquetada con Electron no es node.
-function runNpm(args) {
+function runNpm(args, timeoutMs) {
   const dirs = (process.env.PATH || '').split(';').map((d) => d.replaceAll('"', '')).filter(Boolean);
   const cliOf = (dir) => join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js');
   const npmDir = dirs.find((d) => existsSync(join(d, 'npm.cmd')) && existsSync(cliOf(d)));
@@ -223,7 +223,7 @@ function runNpm(args) {
   if (!nodeDir) {
     return { code: -1, stdout: '', stderr: 'No se encontró node.exe o npm-cli.js en el PATH.', notFound: true };
   }
-  return spawnCapture(join(nodeDir, 'node.exe'), [cliOf(npmDir), ...args]);
+  return spawnCapture(join(nodeDir, 'node.exe'), [cliOf(npmDir), ...args], timeoutMs);
 }
 
 // Reglas de nombres de npm (se admiten mayusculas de paquetes antiguos). El primer
@@ -452,13 +452,13 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
           `Actualizar paquete ${item.name} (${item.id}) via winget`,
           async () => {
             const args = buildWingetUpgradeArgs(item, { silent: true });
-            const rSilent = await spawnCapture('winget', args);
+            const rSilent = await spawnCapture('winget', args, LONG_COMMAND_MS);
             if (rSilent.code === 0) return rSilent;
 
             if (rSilent.stderr && rSilent.stderr.includes('silent')) {
               writeLog(`  [Aviso] El instalador de ${item.name} no soporta --silent. Reintentando en modo estándar...`);
               const fallbackArgs = buildWingetUpgradeArgs(item, { silent: false });
-              return spawnCapture('winget', fallbackArgs);
+              return spawnCapture('winget', fallbackArgs, LONG_COMMAND_MS);
             }
             return rSilent;
           },
@@ -484,7 +484,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'pip') {
         const res = await guard(
           `Actualizar paquete Python ${item.name} via pip`,
-          () => spawnCapture('pip', ['install', '-U', item.name]),
+          () => spawnCapture('pip', ['install', '-U', item.name], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_PIP' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));
@@ -500,7 +500,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'npm') {
         const res = await guard(
           `Actualizar paquete global npm ${item.name}`,
-          () => runNpm(['update', '-g', item.name]),
+          () => runNpm(['update', '-g', item.name], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_NPM' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));
@@ -516,7 +516,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'choco') {
         const res = await guard(
           `Actualizar paquete Chocolatey ${item.name}`,
-          () => spawnCapture('choco', ['upgrade', item.name, '-y', '--no-color']),
+          () => spawnCapture('choco', ['upgrade', item.name, '-y', '--no-color'], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_CHOCO' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));

@@ -747,6 +747,9 @@ export async function queryRegistryValue(key, value) {
   return raw;
 }
 
+/** Para lo que no se puede cortar a mitad: instaladores, desinstaladores y defrag. */
+export const LONG_COMMAND_MS = 60 * 60000;
+
 export function spawnCapture(cmd, args, timeoutMs = 120000) {
   return new Promise((resolve) => {
     let stdout = '';

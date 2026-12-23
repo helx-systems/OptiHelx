@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, LONG_COMMAND_MS,
 } from './shared.js';
 
 function parseWingetList(stdout) {
@@ -125,7 +125,7 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
     writeLog(`Desinstalando: ${id}...`);
     const r = await guard(
       `Desinstalar ${id}`,
-      () => spawnCapture('winget', ['uninstall', '--id', id, '--silent', '--accept-source-agreements']),
+      () => spawnCapture('winget', ['uninstall', '--id', id, '--silent', '--accept-source-agreements'], LONG_COMMAND_MS),
       // Sin previousValue: desinstalar no se puede deshacer desde la app.
       { target: id },
     );

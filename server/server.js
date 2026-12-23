@@ -207,8 +207,9 @@ app.get('/api/system/metrics', safeHandler(async (_req, res) => {
 //   job       cambio de estado o avance de un trabajo
 //   log       una linea nueva
 // ═══════════════════════════════════════════════════════
-const SCAN_TIMEOUT_MS = 300000;
-const ACTION_TIMEOUT_MS = 600000;
+// Las acciones no llevan tope: cada comando tiene el suyo y cortar el conjunto dejaba
+// a medias una reparacion o la instalacion que siguiera en la lista. Se pueden cancelar.
+const SCAN_TIMEOUT_MS = 30 * 60000;
 const QUICK_TIMEOUT_MS = 150000;
 
 const launch = (res, spec) => {
@@ -388,7 +389,6 @@ app.post('/api/profiles/:id/apply', safeHandler((req, res) => {
     dryRun,
     modules,
     exclusive: !dryRun,
-    timeoutMs: ACTION_TIMEOUT_MS,
     run: async ({ onOutput, onProgress }) => {
       const { results } = await applyProfile(profile.id, { dryRun }, onOutput, onProgress);
       if (!dryRun) for (const m of modules) await resyncModule(m, onOutput);
@@ -447,7 +447,6 @@ app.post('/api/quick-optimize', rateLimit({
     dryRun,
     modules: fixes.map((f) => f.module),
     exclusive: !dryRun,
-    timeoutMs: ACTION_TIMEOUT_MS,
     run: async ({ onOutput, onProgress }) => {
       const results = [];
       for (const [i, fix] of fixes.entries()) {
@@ -910,14 +909,6 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     }
   }
 
-  // Ningun modulo invoca powershell.exe para su accion: los 3 se ejecutan
-  // nativos en Node para evitar el cuelgue al spawnear desde este proceso
-  // servidor (ver "Bug critico conocido" en PROJECT_CONTEXT.md).
-  // Las acciones instalan/cambian cosas reales (winget/pip/npm/choco, registro,
-  // tareas) y pueden tardar mucho mas que un escaneo de solo lectura, por
-  // ejemplo "winget upgrade --all" tardo 3m28s en una prueba real: por eso
-  // usan ACTION_TIMEOUT_MS (10 min) y no SCAN_TIMEOUT_MS (5 min).
-
   // Estos modulos solo actuan sobre lo que el usuario selecciono. Una peticion
   // sin seleccion no es un no-op inofensivo: es la firma de una llamada que no
   // vino del frontend. Se rechaza en vez de ejecutarse en vacio.
@@ -953,7 +944,6 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     dryRun,
     modules: [module],
     exclusive: !dryRun,
-    timeoutMs: ACTION_TIMEOUT_MS,
     run: async ({ onOutput, onProgress }) => {
       await ACTION_HANDLERS[module](envVars, onOutput, onProgress);
       if (!dryRun) await resyncModule(module, onOutput);

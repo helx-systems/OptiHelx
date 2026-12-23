@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isCancelled,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isCancelled, LONG_COMMAND_MS,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -238,7 +238,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
 
         const rDefrag = await guard(
           `Ejecutar TRIM en ${targetDesc} (defrag.exe ${args.join(' ')})`,
-          () => spawnCapture('defrag.exe', args),
+          () => spawnCapture('defrag.exe', args, LONG_COMMAND_MS),
           { target: targetDesc, action: 'TRIM_OPTIMIZE' },
         );
         results.push(rDefrag);
@@ -247,7 +247,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
     } else {
       const rDefrag = await guard(
         'Ejecutar TRIM y Optimización en Unidades SSD (defrag.exe /O /C)',
-        () => spawnCapture('defrag.exe', ['/O', '/C']),
+        () => spawnCapture('defrag.exe', ['/O', '/C'], LONG_COMMAND_MS),
         { target: 'All_SSD_Volumes', action: 'TRIM_OPTIMIZE' },
       );
       results.push(rDefrag);

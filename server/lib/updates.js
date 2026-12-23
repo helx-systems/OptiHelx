@@ -1,5 +1,7 @@
+import { existsSync } from 'fs';
+import { join } from 'path';
 import {
-  spawnCapture, spawnCaptureShell, commandExists, padRight,
+  spawnCapture, commandExists, padRight,
   makeLogger, makeGuard, prepareReport, finishReport,
 } from './shared.js';
 
@@ -220,11 +222,32 @@ export async function checkPipUpdates() {
   }
 }
 
+// npm.cmd solo corre a traves de un shell, asi que se ejecuta npm-cli.js con node.
+// No sirve process.execPath: en la app empaquetada con Electron no es node.
+function runNpm(args) {
+  const dirs = (process.env.PATH || '').split(';').map((d) => d.replaceAll('"', '')).filter(Boolean);
+  const cliOf = (dir) => join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const npmDir = dirs.find((d) => existsSync(join(d, 'npm.cmd')) && existsSync(cliOf(d)));
+  const nodeDir = npmDir && [npmDir, ...dirs].find((d) => existsSync(join(d, 'node.exe')));
+  if (!nodeDir) {
+    return { code: -1, stdout: '', stderr: 'No se encontró node.exe o npm-cli.js en el PATH.', notFound: true };
+  }
+  return spawnCapture(join(nodeDir, 'node.exe'), [cliOf(npmDir), ...args]);
+}
+
+// Reglas de nombres de npm (se admiten mayusculas de paquetes antiguos). El primer
+// caracter nunca es '-', para que el nombre no se lea como opcion.
+function isValidNpmName(name) {
+  return name.length <= 214
+    && /^(?:@[a-z0-9~-][a-z0-9._~-]*\/(?!\.{1,2}$)[a-z0-9._~-]+|[a-z0-9~][a-z0-9._~-]*)$/i.test(name);
+}
+
 export async function checkNpmUpdates() {
   if (!(await commandExists('npm'))) {
     return { count: 0, error: false, items: [], block: 'npm no está disponible en este sistema.' };
   }
-  const r = await spawnCaptureShell('npm', ['outdated', '-g', '--json']);
+  const r = await runNpm(['outdated', '-g', '--json']);
+  if (r.notFound) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${r.stderr}` };
   const text = (r.stdout || '').trim();
   if (!text || text === '{}') return { count: 0, error: false, items: [], block: 'Todos los paquetes npm globales están actualizados.' };
   try {
@@ -399,6 +422,12 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
 
     writeLog(`\n[${i + 1}/${targetItems.length}] Actualizando ${item.name} (${item.manager.toUpperCase()})...`);
 
+    if (item.manager === 'npm' && !isValidNpmName(item.name)) {
+      writeLog(`  - [FALLO] Nombre de paquete npm no válido; no se ejecuta.`);
+      results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: 'Nombre de paquete npm no válido' });
+      continue;
+    }
+
     // 1. Verificación de procesos activos que bloqueen la actualización
     if (item.manager === 'winget') {
       const blockingProcess = getBlockingProcessForPackage(item.id, item.name, activeProcesses);
@@ -469,7 +498,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       } else if (item.manager === 'npm') {
         const res = await guard(
           `Actualizar paquete global npm ${item.name}`,
-          () => spawnCaptureShell('npm', ['update', '-g', item.name]),
+          () => runNpm(['update', '-g', item.name]),
           { target: item.name, action: 'UPGRADE_NPM' },
         );
         const code = dryRun ? 0 : (res.code ?? (res.ok ? 0 : 1));

@@ -1,7 +1,7 @@
 import { stat, opendir } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join, extname, basename, isAbsolute } from 'path';
-import { spawnCapture, makeLogger, makeGuard, spawnCaptureShell, WINDIR } from './shared.js';
+import { spawnCapture, makeLogger, makeGuard, WINDIR } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
 // Buscador de Archivos Gigantes (Space Hogs Hunter)

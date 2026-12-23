@@ -725,41 +725,6 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
   });
 }
 
-export function spawnCaptureShell(cmd, args, timeoutMs = 120000) {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let proc;
-    let timedOut = false;
-    let settled = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      if (proc) { try { proc.kill(); } catch {} }
-      resolve({ code: -1, stdout, stderr, timedOut: true });
-    }, timeoutMs);
-    try {
-      const fullCmd = Array.isArray(args) && args.length > 0
-        ? `${cmd} ${args.map((a) => (/[ \t"]/i.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ')}`
-        : cmd;
-      proc = spawn(fullCmd, { windowsHide: true, shell: true });
-    } catch (err) {
-      clearTimeout(timer);
-      resolve({ code: -1, stdout: '', stderr: err.message });
-      return;
-    }
-    const done = (code, errMsg) => {
-      if (timedOut || settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr: errMsg || stderr });
-    };
-    proc.stdout?.on('data', (d) => { stdout += d; });
-    proc.stderr?.on('data', (d) => { stderr += d; });
-    proc.on('close', (code) => done(code));
-    proc.on('error', (err) => done(-1, err.message));
-  });
-}
-
 export async function commandExists(cmd) {
   const r = await spawnCapture('where', [cmd]);
   return r.code === 0 && r.stdout.trim().length > 0;

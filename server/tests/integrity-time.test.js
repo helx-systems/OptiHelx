@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 
 process.env.CLI_MODE = 'true';
 const { app } = await import('../server.js');
-const { integrityIO, runIntegrityScanNative } = await import('../lib/integrity.js');
+const { integrityIO, runIntegrityScanNative, runIntegrityActionNative } = await import('../lib/integrity.js');
+const { LONG_COMMAND_MS } = await import('../lib/shared.js');
 const { getConsolidatedStatus } = await import('../lib/status.js');
 
 const server = app.listen(0, '127.0.0.1');
@@ -38,4 +39,16 @@ it('Escanear Todo omite SFC, lo dice y no afirma que este bien', async () => {
   assert.equal(integrity.healthy, null);
   const report = await (await fetch(`${url}/reports/integrity/latest`)).json();
   assert.match(report.content, /omitido en "Escanear Todo"/);
+});
+
+it('las reparaciones de DISM y SFC no se cortan a los 15 minutos', async () => {
+  fakeWindows();
+  const real = globalThis.setTimeout;
+  const asked = [];
+  globalThis.setTimeout = (cb, ms, ...rest) => { asked.push(ms); return real(cb, ms, ...rest); };
+  try {
+    await runIntegrityActionNative({ ACTIONS: 'StartComponentCleanup,RestoreHealth,SfcScannow' }, () => {});
+  } finally { globalThis.setTimeout = real; }
+  assert.equal(calls.length, 3);
+  assert.equal(asked.filter((ms) => ms === LONG_COMMAND_MS).length, 3);
 });

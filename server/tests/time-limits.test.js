@@ -46,7 +46,7 @@ it('la accion entera no tiene un tope menor que el de sus comandos', async () =>
   });
   server.closeAllConnections();
   server.close();
-  const command = 15 * MIN;
+  const command = 60 * MIN;
   assert.ok(asked.includes(command), 'corrio la reparacion');
   assert.deepEqual(asked.filter((ms) => ms > 5 * MIN && ms < command), []);
 });

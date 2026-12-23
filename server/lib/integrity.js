@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, LONG_COMMAND_MS,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -152,7 +152,7 @@ export async function runIntegrityActionNative(envVars, onOutput, onProgress) {
       writeLog('Ejecutando limpieza de componentes WinSxS (DISM /StartComponentCleanup)...');
       const r = await guard(
         'Limpieza de componentes obsoletos WinSxS',
-        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/StartComponentCleanup'], 900000),
+        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/StartComponentCleanup'], LONG_COMMAND_MS),
         { target: 'WinSxS\\ComponentCleanup', irreversible: true },
       );
       if (r.simulated) continue;
@@ -165,7 +165,7 @@ export async function runIntegrityActionNative(envVars, onOutput, onProgress) {
       writeLog('Ejecutando restauración de imagen de Windows (DISM /RestoreHealth)...');
       const r = await guard(
         'Restauración de imagen de Windows',
-        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/RestoreHealth'], 900000),
+        () => spawnCapture('dism', ['/Online', '/Cleanup-Image', '/RestoreHealth'], LONG_COMMAND_MS),
         { target: 'DISM\\RestoreHealth', irreversible: true },
       );
       if (r.simulated) continue;
@@ -178,7 +178,7 @@ export async function runIntegrityActionNative(envVars, onOutput, onProgress) {
       writeLog('Ejecutando reparación de archivos del sistema (SFC /scannow)...');
       const r = await guard(
         'Reparación SFC de archivos de sistema',
-        () => spawnCapture('sfc', ['/scannow'], 900000),
+        () => spawnCapture('sfc', ['/scannow'], LONG_COMMAND_MS),
         { target: 'SFC\\Scannow', irreversible: true },
       );
       if (r.simulated) continue;

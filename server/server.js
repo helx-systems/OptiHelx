@@ -10,7 +10,7 @@ import {
   validateModule, validateDate, validateTask, validateTime, validateFrequency,
   validateWeekdays, validateIntervalDays, validateBooleanField, validateIndexList,
   validateDays, validateMinRamMB, normalizeSchTaskStatus,
-  findLatestReport, buildReportPath, safeHandler, loadItems, getScanTimeline, jobContext,
+  findLatestReport, buildReportPath, safeHandler, loadItems, getScanTimeline, jobContext, collectFailures, finishJob,
 } from './lib/shared.js';
 import { listAllChanges, undoChange } from './lib/changes.js';
 import { runCleanupScanNative, runCleanupActionNative } from './lib/cleanup.js';
@@ -22,6 +22,7 @@ import { runServicesScanNative, runServicesActionNative } from './lib/services.j
 import { runPowerScanNative, runPowerActionNative } from './lib/power.js';
 import { runAppsScanNative, runAppsActionNative } from './lib/apps.js';
 import { runPrivacyScanNative, runPrivacyActionNative } from './lib/privacy.js';
+import { quickOptimizeEnv, quickFixResult } from './lib/quickoptimize.js';
 import { runGamingScanNative, runGamingActionNative } from './lib/gaming.js';
 import { runIntegrityScanNative, runIntegrityActionNative } from './lib/integrity.js';
 import { runContextMenuScanNative, runContextMenuActionNative } from './lib/contextmenu.js';
@@ -346,14 +347,9 @@ app.post('/api/quick-optimize', rateLimit({
     if (handler) {
       const logs = [];
       try {
-        const env = { DRY_RUN: dryRun ? 'true' : 'false' };
-        if (fix.module === 'cleanup') env.CLEAN_CATEGORIES = 'temp,recycle,cache';
-        else if (fix.module === 'ram') { env.GLOBAL_OPTIMIZE = 'true'; env.CLEAN_MODE = 'soft'; }
-        else if (fix.module === 'privacy') env.OPTIMIZE_PRIVACY = '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16';
-        else if (fix.module === 'gaming') env.SETTINGS = 'hags,gamemode,gamedvr,fse,networkThrottle,systemResponsiveness';
-        else if (fix.module === 'network') env.DRY_RUN = dryRun ? 'true' : 'false';
+        const env = quickOptimizeEnv(fix.module, dryRun);
 
-        await handler(env, (msg) => logs.push(msg));
+        const { failures } = await collectFailures(() => handler(env, (msg) => logs.push(msg)));
 
         // Re-escaneo automático post-optimización para persistir el nuevo estado en reportes y conteos
         if (!dryRun && SCAN_HANDLERS[fix.module]) {
@@ -364,7 +360,7 @@ app.post('/api/quick-optimize', rateLimit({
           }
         }
 
-        results.push({ id: fix.id, module: fix.module, success: true, logs });
+        results.push(quickFixResult(fix, failures, logs));
       } catch (err) {
         results.push({ id: fix.id, module: fix.module, success: false, error: err.message });
       }
@@ -380,7 +376,7 @@ app.post('/api/quick-optimize', rateLimit({
   }
 
   res.json({
-    ok: true,
+    ok: results.every((r) => r.success),
     dryRun,
     executedCount: results.length,
     results,
@@ -517,20 +513,17 @@ function runNativeOverSSE(res, task, timeoutMs = SCAN_TIMEOUT_MS, lockKey = null
 
   // Segundo canal: los modulos con pasos contables reportan avance por aca.
   // El frontend ya dibujaba la barra; hasta ahora nadie emitia el evento.
-  jobContext.run({ signal: controller.signal }, () => task((line) => send('output', line), (p) => send('progress', p)))
-    .then(() => {
-      if (settled) return;
+  jobContext.run({ signal: controller.signal }, () => finishJob(
+    () => task((line) => send('output', line), (p) => send('progress', p)),
+    send,
+    () => {
+      if (settled) return false;
       finish();
-      send('done', { exitCode: 0, timedOut: false });
-      res.end();
-    })
-    .catch((err) => {
-      if (settled) return;
-      finish();
-      send('error', err.message);
-      send('done', { exitCode: 1, timedOut: false });
-      res.end();
-    });
+      return true;
+    },
+  )).then((closed) => {
+    if (closed) res.end();
+  });
 }
 
 app.post('/api/scan/:module', safeHandler((req, res) => {

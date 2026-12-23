@@ -2,6 +2,7 @@ import { rename } from 'fs/promises';
 import {
   VALID_MODULES, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
+import { setDisabledRegistryEntry } from './startup.js';
 
 /**
  * Deshacer un cambio aplicado.
@@ -16,6 +17,12 @@ import {
  */
 const REVERTERS = {
   async services(change) {
+    // Las filas de "Detener servicio" guardan su estado, no un tipo de inicio.
+    if (change.previousValue === 'Running') {
+      const r = await spawnCapture('sc.exe', ['start', change.target]);
+      if (r.code === 1058) return { ok: false, detail: 'el servicio está deshabilitado; primero deshaz el cambio de su tipo de inicio' };
+      return { ok: r.code === 0 || r.code === 1056, detail: errText(r) }; // 1056: ya estaba en marcha
+    }
     // previousValue es 'auto' | 'demand' | 'disabled', tal como lo acepta sc.
     const r = await spawnCapture('sc.exe', ['config', change.target, 'start=', change.previousValue]);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
@@ -40,7 +47,17 @@ const REVERTERS = {
   },
 
   async contextmenu(change) {
-    return REVERTERS.privacy(change);
+    // La fila nombra "(Default)" al valor predeterminado; para reg es /ve.
+    const [key] = splitRegTarget(change.target);
+    const r = await spawnCapture('reg', change.previousValue === null
+      ? ['delete', key, '/ve', '/f']
+      : ['add', key, '/ve', '/t', change.valueType || 'REG_SZ', '/d', change.previousValue, '/f']);
+    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+  },
+
+  async smartdisk(change) {
+    const r = await spawnCapture('fsutil', ['behavior', 'set', 'DisableDeleteNotify', change.previousValue]);
+    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
 
   async searchindex(change) {
@@ -76,13 +93,25 @@ const REVERTERS = {
         return { ok: false, detail: err.message };
       }
     }
-    // Entrada de registro: se restaura con su tipo original.
     const [key, valueName] = splitRegTarget(change.target);
+    if (change.previousValue === null) {
+      // Se habia reactivado: se quita otra vez y vuelve a la lista de deshabilitados.
+      // El tipo se lee antes de borrar porque las filas viejas no lo guardaron.
+      const current = await spawnCapture('reg', ['query', key, '/v', valueName]);
+      const valueType = current.stdout.match(/\s{2,}(REG_[A-Z_]+)\s{2,}/)?.[1] || change.valueType || 'REG_SZ';
+      const r = await spawnCapture('reg', ['delete', key, '/v', valueName, '/f']);
+      if (r.code !== 0) return { ok: false, detail: errText(r) };
+      setDisabledRegistryEntry(key, valueName, { name: valueName, command: change.newValue, valueType, keyPath: key, source: key });
+      return { ok: true, detail: null };
+    }
+    // Entrada de registro: se restaura con su tipo original.
     const r = await spawnCapture('reg', [
       'add', key, '/v', valueName, '/t', change.valueType || 'REG_SZ',
       '/d', String(change.previousValue), '/f',
     ]);
-    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+    if (r.code !== 0) return { ok: false, detail: errText(r) };
+    setDisabledRegistryEntry(key, valueName, null);
+    return { ok: true, detail: null };
   },
 };
 

@@ -40,7 +40,7 @@ export const SMARTDISK_ACTIONS = [
 
 export async function checkTrimStatus() {
   const r = await spawnCapture('fsutil', ['behavior', 'query', 'DisableDeleteNotify']);
-  if (r.code !== 0) return { enabled: false, raw: r.stderr };
+  if (r.code !== 0) return { enabled: false, unknown: true, raw: r.stderr };
   // DisableDeleteNotify = 0 significa que TRIM está HABILITADO
   const enabled = r.stdout.includes('= 0') || r.stdout.includes('0 (Habilitado)') || r.stdout.includes('0 (Enabled)');
   return { enabled, raw: r.stdout.trim() };
@@ -230,13 +230,15 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   // 1. Manejo de habilitación de TRIM vía fsutil
   if (rawActions.includes('enable_trim')) {
     if (onProgress) onProgress({ percent: 30, message: 'Habilitando soporte TRIM (fsutil)...' });
-    const rTrim = await guard(
+    const { enabled: trimEnabled, unknown } = await checkTrimStatus();
+    if (trimEnabled) writeLog('- TRIM ya estaba habilitado; no se cambia.');
+    const rTrim = trimEnabled ? null : await guard(
       'Habilitar TRIM en Windows (fsutil behavior set DisableDeleteNotify 0)',
       () => spawnCapture('fsutil', ['behavior', 'set', 'DisableDeleteNotify', '0']),
-      { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: '1' },
+      { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: unknown ? undefined : '1' },
     );
-    results.push(rTrim);
-    writeLog(rTrim.ok
+    if (rTrim) results.push(rTrim);
+    if (rTrim) writeLog(rTrim.ok
       ? '- Soporte TRIM habilitado en el sistema de archivos.'
       : `- ERROR habilitando TRIM: ${errText(rTrim)}`);
   }

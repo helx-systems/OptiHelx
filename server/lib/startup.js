@@ -53,6 +53,12 @@ function saveDisabledRegistryManifest(entries) {
   writeFileSync(disabledRegistryManifestPath(), JSON.stringify(entries, null, 2), 'utf-8');
 }
 
+/** Pone (o quita, con null) una entrada del manifiesto. */
+export function setDisabledRegistryEntry(keyPath, name, entry) {
+  const others = loadDisabledRegistryManifest().filter((m) => m.keyPath !== keyPath || m.name !== name);
+  saveDisabledRegistryManifest(entry ? [...others, entry] : others);
+}
+
 const STARTUP_DISABLED_SUBDIR = 'Startup_Disabled';
 
 /**
@@ -417,7 +423,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         const r = await guard(
           `Reactivar ${e.name} en ${e.keyPath} (${valueType})`,
           () => spawnCapture('reg', ['add', e.keyPath, '/v', e.name, '/t', valueType, '/d', e.command, '/f']),
-          { target: `${e.keyPath}\\${e.name}`, previousValue: null, newValue: e.command },
+          { target: `${e.keyPath}\\${e.name}`, previousValue: null, newValue: e.command, valueType },
         );
         if (!r.simulated && r.ok) {
           const i = manifest.findIndex((m) => m.keyPath === e.keyPath && m.name === e.name);

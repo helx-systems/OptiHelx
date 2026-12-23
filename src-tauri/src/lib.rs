@@ -205,7 +205,10 @@ fn spawn_server() -> Result<ServerState, String> {
     cmd.arg(&script_path);
     cmd.current_dir(&working_dir);
     cmd.env("PORT", SERVER_PORT.to_string());
-    cmd.env("NODE_ENV", "production");
+    // En desarrollo la ventana carga desde Vite, un origen que producción rechaza.
+    if !cfg!(debug_assertions) {
+        cmd.env("NODE_ENV", "production");
+    }
 
     let scripts_dir = working_dir.join("scripts");
     if scripts_dir.exists() {

@@ -49,7 +49,7 @@ try {
     # El escaneo es de solo lectura: nunca modifica el sistema.
     $job = (Invoke-RestMethod -Uri "$base/api/scan/$Module" -Method Post -Headers $headers -Body '{}' -TimeoutSec 30).job
     while ($job.status -in @('running', 'cancelling')) {
-        Start-Sleep -Seconds 2
+        Start-Sleep -Seconds 5
         $job = (Invoke-RestMethod -Uri "$base/api/jobs/$($job.id)" -TimeoutSec 30).job
     }
     if ($job.status -eq 'cancelled') { exit 0 }

@@ -45,7 +45,7 @@ describe('diario de cambios', () => {
   });
 
   it('lista los diarios de todos los modulos, mas reciente primero', () => {
-    const all = listAllChanges();
+    const all = listAllChanges().changes;
     assert.ok(all.length >= 3);
     for (let i = 1; i < all.length; i++) {
       assert.ok(all[i - 1].at >= all[i].at, 'debe venir ordenado descendente');

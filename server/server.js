@@ -486,7 +486,7 @@ app.get('/api/reports/:module/latest', safeHandler((req, res) => {
 // POST /api/changes/:module/:id/undo — revertir un cambio
 // ═══════════════════════════════════════════════════════
 app.get('/api/changes', safeHandler((_req, res) => {
-  res.json({ changes: listAllChanges() });
+  res.json(listAllChanges());
 }));
 
 app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {

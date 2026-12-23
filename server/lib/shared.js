@@ -588,7 +588,19 @@ function changesPath(moduleKey) {
 
 /** Diario de cambios de un modulo, mas viejo primero. */
 export function readChanges(moduleKey) {
-  return loadJsonSafe(changesPath(moduleKey), []);
+  const path = changesPath(moduleKey);
+  if (!existsSync(path)) return [];
+  let journal;
+  try { journal = JSON.parse(readFileSync(path, 'utf-8')); } catch (err) { console.warn(`${path}: ${err.message}`); }
+  if (!Array.isArray(journal)) {
+    throw Object.assign(new Error(`El diario de cambios de ${moduleKey} está dañado: ${path}`), { statusCode: 409, damagedJournal: path });
+  }
+  return journal;
+}
+
+/** Diarios que hubo que apartar por estar danados. */
+export function damagedJournals(moduleKey) {
+  return readdirSync(reportsDirOf(moduleKey)).filter((f) => f.startsWith('changes.danado-'));
 }
 
 export function writeChanges(moduleKey, journal) {
@@ -596,7 +608,15 @@ export function writeChanges(moduleKey, journal) {
 }
 
 export function appendChange(moduleKey, entry) {
-  const journal = readChanges(moduleKey);
+  let journal;
+  try {
+    journal = readChanges(moduleKey);
+  } catch (err) {
+    if (!err.damagedJournal) throw err;
+    // El cambio ya se aplico y hay que anotarlo; lo danado se aparta entero, no se pisa.
+    renameSync(err.damagedJournal, err.damagedJournal.replace(/changes\.json$/, `changes.danado-${Date.now()}.json`));
+    journal = [];
+  }
   const maxId = journal.reduce((acc, c) => (typeof c.id === 'number' ? Math.max(acc, c.id) : acc), -1);
   const newId = maxId >= 0 ? maxId + 1 : journal.length;
   journal.push({

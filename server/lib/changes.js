@@ -1,6 +1,6 @@
 import { rename } from 'fs/promises';
 import {
-  VALID_MODULES, spawnCapture, readChanges, writeChanges, errText,
+  VALID_MODULES, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
 
 /**
@@ -94,13 +94,22 @@ function splitRegTarget(target) {
   return [s.slice(0, i), s.slice(i + 1)];
 }
 
-/** Todos los diarios, mas reciente primero. */
+/** Todos los diarios, mas reciente primero, y los modulos con un diario danado. */
 export function listAllChanges() {
-  const all = [];
+  const changes = [];
+  const unreadable = [];
   for (const key of VALID_MODULES) {
-    for (const c of readChanges(key)) all.push(c);
+    let damaged = damagedJournals(key).length > 0;
+    try {
+      changes.push(...readChanges(key));
+    } catch (err) {
+      if (!err.damagedJournal) throw err;
+      damaged = true;
+    }
+    if (damaged) unreadable.push(key);
   }
-  return all.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  changes.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { changes, unreadable };
 }
 
 /** El cambio, si se puede deshacer; si no, lanza con el motivo. */

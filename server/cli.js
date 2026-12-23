@@ -34,7 +34,7 @@ Comandos disponibles:
   profiles              Lista los perfiles de optimización disponibles
   profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)
   clean                 Ejecuta la limpieza segura de archivos temporales
-  ram                   Optimiza la memoria RAM (libera procesos seguros)
+  ram                   Libera memoria en espera (no cierra programas)
   trim                  Ejecuta TRIM en todas las unidades SSD
   shaders               Purga la caché de sombreadores de GPU
   dns                   Purga y renueva la caché de resolución DNS
@@ -135,7 +135,7 @@ async function main() {
   if (command === 'ram') {
     logProgress(`Ejecutando optimización de memoria RAM (dryRun: ${isDryRun})...`);
     const res = await runRamActionNative(
-      { DRY_RUN: isDryRun ? 'true' : 'false', CLEAN_MODE: 'soft', MIN_RAM_MB: '50', OPTIMIZE_PROCESSES: '1234' },
+      { DRY_RUN: isDryRun ? 'true' : 'false', CLEAN_MODE: 'soft', MIN_RAM_MB: '50', GLOBAL_OPTIMIZE: 'true' },
       (line) => logProgress(`  ${line}`),
     );
     if (isJson) {

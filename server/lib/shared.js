@@ -790,6 +790,19 @@ export async function queryRegistryValue(key, value) {
   return raw;
 }
 
+/**
+ * Lee lo que una accion va a pisar. `value` null: no estaba configurado. `ok` false: no se
+ * sabe como esta (o es de otro tipo) y no se escribe, porque no habria con que deshacer.
+ */
+export async function readRegPrevious(key, value, type) {
+  const r = await spawnCapture('reg', ['query', key, '/v', value]);
+  // reg sale con 1 cuando no existe, pero tambien cuando no deja leer: eso lo dice el mensaje.
+  if (r.code === 1 && !/denegado|denied|refus|verweigert|negado/i.test(r.stderr + r.stdout)) return { ok: true, value: null };
+  const m = r.code === 0 && r.stdout.match(/\s(REG_[A-Z_]+)[ \t]+(.*?)[ \t]*\r?$/m);
+  if (!m || m[1] !== type) return { ok: false };
+  return { ok: true, value: type === 'REG_DWORD' ? String(parseInt(m[2], 16)) : m[2] };
+}
+
 /** Para lo que no se puede cortar a mitad: instaladores, desinstaladores y defrag. */
 export const LONG_COMMAND_MS = 60 * 60000;
 

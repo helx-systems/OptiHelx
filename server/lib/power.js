@@ -461,13 +461,25 @@ export async function runPowerActionNative(envVars, onOutput, onProgress) {
     return;
   }
 
+  if (!currentActiveGuid) {
+    if (!dryRun) reportFailure('Leer el plan de energía activo');
+    writeLog('No se pudo leer el plan activo; no se cambia.');
+    writeLog('=== Cambio de plan de energía - fin ===');
+    return;
+  }
+  if (currentActiveGuid.toLowerCase() === planGuid) {
+    writeLog(`${target.name} ya es el plan activo; no se cambia.`);
+    writeLog('=== Cambio de plan de energía - fin ===');
+    return;
+  }
+
   writeLog(`Cambiando a: ${target.name} (${target.guid})`);
   const setResult = await guard(
     `Activar plan de energía ${target.name}`,
     () => spawnCapture('powercfg', ['/setactive', target.guid]),
     {
       target: target.guid,
-      previousValue: currentActiveGuid || null,
+      previousValue: currentActiveGuid,
       newValue: target.guid,
     },
   );

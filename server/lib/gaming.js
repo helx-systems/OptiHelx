@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, readRegPrevious,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -230,8 +230,13 @@ export async function runGamingActionNative(envVars, onOutput, onProgress) {
     const setting = targets[i];
     if (onProgress) onProgress(Math.round(((i + 1) / targets.length) * 100));
 
-    const check = await spawnCapture('reg', ['query', setting.key, '/v', setting.value]);
-    const prevVal = check.code === 0 ? parseRegDword(check.stdout) : null;
+    const check = await readRegPrevious(setting.key, setting.value, setting.type);
+    const prevVal = check.value;
+    if (!check.ok) {
+      if (!dryRun) reportFailure(`Leer ${setting.name}`);
+      writeLog(`- ${setting.name}: no se pudo leer su valor actual; no se toca.`);
+      continue;
+    }
 
     if (prevVal === setting.optimizedValue) {
       writeLog(`- ${setting.name}: Ya está optimizado.`);

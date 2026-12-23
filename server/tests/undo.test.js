@@ -128,12 +128,6 @@ describe('lo que se anota sirve para deshacer', () => {
     assert.deepEqual([previousValue, newValue], [null, '-disabled']);
   });
 
-  it('TRIM sin poder leer el estado: se anota como irreversible', async () => {
-    fakeWindows((_c, args) => (args[1] === 'query' ? { code: 1 } : {}));
-    await runSmartDiskActionNative({ ACTIONS: 'enable_trim' }, () => {});
-    assert.equal(readChanges('smartdisk').at(-1).reversible, false);
-  });
-
   it('reactivar un programa guarda su tipo', async () => {
     writeFileSync(manifestPath, JSON.stringify([{ name: 'A', command: '%X%', valueType: 'REG_EXPAND_SZ', keyPath: RUN, source: 'HKCU' }]));
     fakeWindows();

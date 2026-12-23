@@ -221,11 +221,14 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   if (rawActions.includes('enable_trim')) {
     if (onProgress) onProgress({ percent: 30, message: 'Habilitando soporte TRIM (fsutil)...' });
     const { enabled: trimEnabled, unknown } = await checkTrimStatus();
-    if (trimEnabled) writeLog('- TRIM ya estaba habilitado; no se cambia.');
-    const rTrim = trimEnabled ? null : await guard(
+    if (unknown) {
+      if (!dryRun) reportFailure('Leer el estado de TRIM');
+      writeLog('- No se pudo leer el estado de TRIM; no se cambia.');
+    } else if (trimEnabled) writeLog('- TRIM ya estaba habilitado; no se cambia.');
+    const rTrim = unknown || trimEnabled ? null : await guard(
       'Habilitar TRIM en Windows (fsutil behavior set DisableDeleteNotify 0)',
       () => spawnCapture('fsutil', ['behavior', 'set', 'DisableDeleteNotify', '0']),
-      { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: unknown ? undefined : '1' },
+      { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: '1' },
     );
     if (rTrim) results.push(rTrim);
     if (rTrim) writeLog(rTrim.ok

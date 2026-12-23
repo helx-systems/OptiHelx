@@ -260,6 +260,12 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
       writeLog(`  Ya estaba detenido: ${info.name}`);
     }
 
+    // Volver a anotarlo guardaria "disabled" como valor anterior y taparia el original.
+    if (info.startTypeCode === 4) {
+      writeLog(`  Ya estaba deshabilitado: ${info.name}`);
+      continue;
+    }
+
     const previousStartType = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
     const configResult = await guard(
       `Deshabilitar servicio ${info.name} (era ${previousStartType})`,

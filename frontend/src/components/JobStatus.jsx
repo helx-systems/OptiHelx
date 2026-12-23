@@ -41,6 +41,9 @@ function JobLog({ job }) {
   );
 }
 
+/** Si ya se esta en su pantalla, "Ver" es ir hasta el. */
+const reveal = (key) => document.querySelector(`main [data-job="${key}"]`)?.scrollIntoView({ block: 'center' });
+
 /**
  * Un trabajo, en cualquier pantalla: que es, como va, como termino y como pararlo.
  *
@@ -52,15 +55,34 @@ export default function JobStatus({ job, log = false, link = false, children }) 
   const { title, to } = describeJob(job);
   const pct = job.progress?.percentage;
 
+  const closed = useClosed(job);
+  const head = useRef(null);
+  const [seen, setSeen] = useState(false);
+
+  // La barra de actividad no repite lo que esta a la vista; si queda fuera por el scroll, si.
+  // La primera medida va antes de pintar, para que la barra no parpadee.
+  useLayoutEffect(() => {
+    if (link || closed) return undefined;
+    let leave = null;
+    const update = (visible) => {
+      if (visible && !leave) leave = onScreen(job.key);
+      else if (!visible && leave) { leave(); leave = null; }
+      setSeen(visible);
+    };
+    const { top, bottom } = head.current.getBoundingClientRect();
+    update(top < window.innerHeight && bottom > 0);
+    const observer = new IntersectionObserver((entries) => update(entries.at(-1).isIntersecting));
+    observer.observe(head.current);
+    return () => { observer.disconnect(); leave?.(); };
+  }, [link, closed, job.key]);
+
   // Verlo terminado en su propia pantalla cuenta como leido.
-  useEffect(() => { if (!live && !link && !job.lost) ack(job); }, [live, link, job]);
-  // La barra de actividad no repite lo que ya se ve; antes de pintar, para que no parpadee.
-  useLayoutEffect(() => (link ? undefined : onScreen(job.key)), [link, job.key]);
-  if (useClosed(job)) return null;
+  useEffect(() => { if (!live && seen && !job.lost) ack(job); }, [live, seen, job]);
+  if (closed) return null;
 
   return (
     <section className="job-status" data-job={job.key} data-status={job.status} aria-label={title}>
-      <div className="job-head">
+      <div className="job-head" ref={head}>
         <span className="job-mark" aria-hidden="true" />
         <div className="job-text">
           <div className="job-title">
@@ -71,7 +93,7 @@ export default function JobStatus({ job, log = false, link = false, children }) 
           {live && job.cancelError && <div className="job-outcome is-error" role="alert">{job.cancelError}</div>}
         </div>
         <div className="job-actions">
-          {link && <Link className="btn btn-sm btn-quiet" to={to}>Ver</Link>}
+          {link && <Link className="btn btn-sm btn-quiet" to={to} onClick={() => reveal(job.key)}>Ver</Link>}
           {live && (
             <button type="button" className="btn btn-sm btn-danger" onClick={() => cancel(job)} disabled={job.status === 'cancelling' || !job.id}>
               {job.status === 'cancelling' ? 'Cancelando…' : 'Cancelar'}

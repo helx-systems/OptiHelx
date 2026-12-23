@@ -7,7 +7,7 @@ import { actionBody, pickedIds, scanBody } from './panelConfig';
 import { API_BASE } from '../config';
 import { renderReport } from '../lib/markdown';
 import { MODULES } from '../modules';
-import { latest, onJobFinished, start, startScan, useBlocker, usePick } from '../lib/jobs';
+import { ack, isLive, latest, onJobFinished, start, startScan, useBlocker, usePick } from '../lib/jobs';
 import { useModuleItems } from '../hooks/useModuleItems';
 
 const CleanupBreakdownChart = lazy(() => import('./CleanupBreakdownChart'));
@@ -90,7 +90,9 @@ export default function ReportViewer({ module }) {
     );
   }
 
-  const run = (body) => start(`action:${module}`, `/action/${module}`, body);
+  // Lo que se lanza ocupa el lugar del resultado anterior, que ya no tendria donde verse.
+  const replacing = () => { if (job && !isLive(job)) ack(job); };
+  const run = (body) => { replacing(); start(`action:${module}`, `/action/${module}`, body); };
   const body = () => actionBody(module, groups, selection, options);
   // Sin la lista a la vista no se ejecuta lo que quedo elegido de antes.
   const listed = !panel.error && panel.raw !== undefined;
@@ -151,7 +153,7 @@ export default function ReportViewer({ module }) {
 
         <div className="glass-panel options-panel">
           <h2 className="panel-title">Acciones de Control</h2>
-          <button type="button" className="btn btn-secondary btn-block" onClick={() => startScan(module, scanBody(module, options))} disabled={!!scanBlocker}>
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => { replacing(); startScan(module, scanBody(module, options)); }} disabled={!!scanBlocker}>
             Escanear módulo
           </button>
           {SCAN_HINTS[module] && <p className="field-hint">{SCAN_HINTS[module]}</p>}

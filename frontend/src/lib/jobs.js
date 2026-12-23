@@ -191,8 +191,8 @@ function saveAcks(ids) {
   globalThis.sessionStorage?.setItem(ACK_KEY, JSON.stringify([...acks]));
 }
 
-// Trabajos que la pantalla actual esta pintando. La barra muestra los demas, asi una
-// vista que todavia carga, o que fallo, no esconde lo que corre.
+// Trabajos que estan a la vista. La barra muestra los demas, asi una pantalla que todavia
+// carga, que fallo o que se desplazo no esconde lo que corre.
 let shown = [];
 export function onScreen(key) {
   const set = (next) => { shown = next; listeners.forEach((l) => l()); };

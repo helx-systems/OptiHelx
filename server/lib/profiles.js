@@ -1,9 +1,9 @@
-import { runGamingActionNative } from './gaming.js';
-import { runPrivacyActionNative } from './privacy.js';
+import { runGamingActionNative, GAMING_SETTINGS } from './gaming.js';
+import { runPrivacyActionNative, PRIVACY_SETTINGS } from './privacy.js';
 import { runNetworkActionNative } from './network.js';
 import { runCleanupActionNative } from './cleanup.js';
 import { runRamActionNative } from './ram.js';
-import { collectFailures, reportFailure } from './shared.js';
+import { collectFailures, failureMessage, reportFailure, isCancelled } from './shared.js';
 
 export const STEP_HANDLERS = {
   gaming: runGamingActionNative,
@@ -68,6 +68,16 @@ export const PROFILES = [
   },
 ];
 
+const settingsOf = {
+  gaming: (id) => GAMING_SETTINGS.find((s) => s.id === id),
+  privacy: (id) => PRIVACY_SETTINGS.find((s) => s.id === id || s.aliases?.includes(id)),
+};
+
+/** Escribir en HKLM pide administrador, y las tareas programadas corren sin el. */
+export const profileRequiresAdmin = (profile) => profile.steps.some(
+  ({ module, params }) => String(params.SETTINGS ?? '').split(',').some((id) => settingsOf[module]?.(id)?.key.startsWith('HKLM')),
+);
+
 export function getProfiles() {
   return PROFILES.map((p) => ({
     id: p.id,
@@ -76,6 +86,7 @@ export function getProfiles() {
     icon: p.icon,
     accent: p.accent,
     stepCount: p.steps.length,
+    requiresAdmin: profileRequiresAdmin(p),
   }));
 }
 
@@ -92,6 +103,10 @@ export async function applyProfile(profileId, { dryRun = false } = {}, onOutput 
   const total = profile.steps.length;
 
   for (let i = 0; i < total; i++) {
+    if (isCancelled()) {
+      onOutput(`[PERFIL] Cancelado: quedaron ${total - i} módulo(s) sin tocar.`);
+      break;
+    }
     const step = profile.steps[i];
     onProgress({ current: i + 1, total, module: step.module, percentage: Math.round(((i + 1) / total) * 100) });
     onOutput(`[PERFIL] (${i + 1}/${total}) Ejecutando módulo: ${step.module}...`);
@@ -108,7 +123,7 @@ export async function applyProfile(profileId, { dryRun = false } = {}, onOutput 
       const { result: res, failures } = await collectFailures(
         () => STEP_HANDLERS[step.module](envVars, onOutput),
       );
-      results.push({ module: step.module, ok: failures.length === 0, res });
+      results.push({ module: step.module, ok: failures.length === 0, res, ...(failures.length ? { error: failureMessage(failures) } : {}) });
     } catch (err) {
       onOutput(`[ERROR] Falló el paso ${step.module}: ${err.message}`);
       reportFailure(`paso ${step.module}: ${err.message}`);

@@ -3,8 +3,8 @@ import { readdir, rename } from 'fs/promises';
 import { join, dirname } from 'path';
 import {
   MODULES, spawnCapture, isAdminWindows, parseCsvLine,
-  makeLogger, makeGuard, prepareReport, finishReport, errText,
-  loadJsonSafe, normalizeSchTaskStatus,
+  makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
+  loadJsonSafe, normalizeSchTaskStatus, isInexact, INEXACT_REASON,
 } from './shared.js';
 
 /**
@@ -51,6 +51,12 @@ function saveDisabledRegistryManifest(entries) {
   const dir = join(MODULES.startup.dir, 'reports');
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   writeFileSync(disabledRegistryManifestPath(), JSON.stringify(entries, null, 2), 'utf-8');
+}
+
+/** Pone (o quita, con null) una entrada del manifiesto. */
+export function setDisabledRegistryEntry(keyPath, name, entry) {
+  const others = loadDisabledRegistryManifest().filter((m) => m.keyPath !== keyPath || m.name !== name);
+  saveDisabledRegistryManifest(entry ? [...others, entry] : others);
 }
 
 const STARTUP_DISABLED_SUBDIR = 'Startup_Disabled';
@@ -167,8 +173,10 @@ const STARTUP_REG_PATHS = [
 
 async function getRegistryStartupEntries() {
   const entries = [];
+  const codes = [];
   for (const rp of STARTUP_REG_PATHS) {
     const r = await spawnCapture('reg', ['query', rp.hive]);
+    codes.push(r.code);
     if (r.code !== 0) continue;
     for (const line of r.stdout.split(/\r?\n/)) {
       const m = line.match(/^\s+(.+?)\s{2,}(REG_\w+)\s{2,}(.*)$/);
@@ -181,7 +189,8 @@ async function getRegistryStartupEntries() {
       });
     }
   }
-  return entries;
+  // 1 es "la clave no existe"; otro codigo, o ninguna leida (HKCU\...\Run siempre esta), es no saber.
+  return { entries, error: codes.some((c) => c !== 0 && c !== 1) || codes.every((c) => c !== 0) };
 }
 
 async function getShortcutStartupEntries() {
@@ -249,7 +258,7 @@ export async function runStartupScanNative(onOutput) {
   const { today, reportPath } = paths;
 
   onOutput('Revisando programas de inicio (registro)...');
-  const regEntries = await getRegistryStartupEntries();
+  const { entries: regEntries, error: regError } = await getRegistryStartupEntries();
   onOutput('Revisando carpetas de inicio...');
   const shortcutEntries = await getShortcutStartupEntries();
   const allEntries = [...regEntries, ...shortcutEntries];
@@ -269,13 +278,15 @@ export async function runStartupScanNative(onOutput) {
   const lines = [
     `# Reporte de optimizacion de inicio - ${today}`, '',
     '## Resumen', '',
-    `- Programas de inicio: ${allEntries.length} entradas (${disabledEntries.length} deshabilitadas)`,
+    regError
+      ? `- Programas de inicio: sin datos del registro (${allEntries.length} leídos de las carpetas)`
+      : `- Programas de inicio: ${allEntries.length} entradas (${disabledEntries.length} deshabilitadas)`,
     '- Rendimiento de arranque: no disponible (ver PROJECT_CONTEXT.md)',
     servicesError
-      ? '- Servicios auto-start: error'
+      ? '- Servicios auto-start: sin datos'
       : `- Servicios auto-start: ${services.length} (${nonMsServices.length} no-Microsoft)`,
     tasksError
-      ? '- Tareas programadas al inicio/logon: error'
+      ? '- Tareas programadas al inicio/logon: sin datos'
       : `- Tareas programadas al inicio/logon: ${logonTasks.length} (${enabledTasks.length} habilitadas, ${disabledTasks.length} deshabilitadas)`,
     '',
     `## Programas de inicio (${allEntries.length})`, '',
@@ -290,7 +301,7 @@ export async function runStartupScanNative(onOutput) {
     }
     lines.push('```');
   } else {
-    lines.push('No hay programas registrados para iniciar automaticamente.');
+    lines.push(regError ? 'Sin datos: no se pudo leer el registro.' : 'No hay programas registrados para iniciar automaticamente.');
   }
   lines.push('');
 
@@ -343,7 +354,8 @@ export async function runStartupScanNative(onOutput) {
   finishReport(paths, lines, {
     date: today,
     reportPath,
-    startup_programs: { count: allEntries.length, error: false },
+    error: regError || servicesError || tasksError,
+    startup_programs: { count: allEntries.length, error: regError },
     disabled_programs: { count: disabledEntries.length, error: false },
     boot_performance: { boot_time_ms: 0, trend: 'unknown', error: true },
     auto_services: { count: services.length, nonMicrosoft: nonMsServices.length, error: servicesError },
@@ -407,6 +419,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
       }
       if (e.type === 'registry') {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
+          if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
           writeLog(`OMITIDO (admin requerido para reactivar): ${e.name} desde ${e.keyPath}`);
           notifyProgress();
           continue;
@@ -414,10 +427,17 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         // El tipo sale del manifiesto, que lo guardo al deshabilitar. Sin el,
         // una entrada REG_EXPAND_SZ volvia como REG_SZ y el programa no arrancaba.
         const valueType = e.valueType || 'REG_SZ';
+        // Lo guardo una version que leia mal los acentos: escribirlo dejaria otra ruta.
+        if (`${e.name}${e.command}`.includes('\uFFFD')) {
+          if (!dryRun) reportFailure(`${e.name}: el comando guardado no se pudo leer con exactitud`);
+          writeLog(`OMITIDO (el comando guardado no se pudo leer con exactitud): ${e.name}`);
+          notifyProgress();
+          continue;
+        }
         const r = await guard(
           `Reactivar ${e.name} en ${e.keyPath} (${valueType})`,
           () => spawnCapture('reg', ['add', e.keyPath, '/v', e.name, '/t', valueType, '/d', e.command, '/f']),
-          { target: `${e.keyPath}\\${e.name}`, previousValue: null, newValue: e.command },
+          { target: `${e.keyPath}\\${e.name}`, previousValue: null, newValue: e.command, valueType },
         );
         if (!r.simulated && r.ok) {
           const i = manifest.findIndex((m) => m.keyPath === e.keyPath && m.name === e.name);
@@ -479,7 +499,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
 
   // ── Deshabilitar programas seleccionados ──
   if (programIds.length > 0) {
-    const regEntries = await getRegistryStartupEntries();
+    const { entries: regEntries } = await getRegistryStartupEntries();
     const shortcutEntries = await getShortcutStartupEntries();
     const allEntries = [...regEntries, ...shortcutEntries];
     const manifest = loadDisabledRegistryManifest();
@@ -493,7 +513,14 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
       }
       if (e.type === 'registry') {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
+          if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
           writeLog(`OMITIDO (admin requerido): ${e.name} desde ${e.keyPath}`);
+          notifyProgress();
+          continue;
+        }
+        if (isInexact(e.name) || isInexact(e.command)) {
+          if (!dryRun) reportFailure(`${e.name}: ${INEXACT_REASON}`);
+          writeLog(`OMITIDO (${INEXACT_REASON}): ${e.name} desde ${e.keyPath}`);
           notifyProgress();
           continue;
         }

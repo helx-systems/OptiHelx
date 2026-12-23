@@ -2,7 +2,7 @@ import { writeFileSync } from 'fs';
 import { join } from 'path';
 import {
   MODULES, spawnCapture, loadJsonSafe, parseCsvLine,
-  makeLogger, makeGuard, prepareReport, finishReport, errText,
+  makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
 
 export async function runServicesScanNative(onOutput) {
@@ -118,21 +118,22 @@ export async function runServicesScanNative(onOutput) {
   })));
 }
 
-/** Parsea la salida de `sc qc <nombre>`. Devuelve null si el servicio no existe. */
+/**
+ * Parsea la salida de `sc qc <nombre>`. Devuelve null si no se pudo leer.
+ *
+ * Windows traduce las etiquetas (SERVICE_NAME es NOMBRE_SERVICIO en español) pero no el
+ * orden de las filas, asi que se lee por posicion.
+ */
 export function parseScQc(stdout) {
-  const field = (label) => {
-    const m = stdout.match(new RegExp(`${label}\\s*:\\s*(.+)`));
-    return m ? m[1].trim() : null;
-  };
-  const name = field('SERVICE_NAME');
-  if (!name) return null;
-  const rawStart = field('START_TYPE'); // ej. "2   AUTO_START"
+  const rows = [...stdout.matchAll(/^[^:\r\n]*:[ \t]*(.*?)\r?$/gm)].map((m) => m[1].trim());
+  const [name, , start, , binaryPath, , , displayName] = rows;
+  if (!name || !/^[0-4]\s+[A-Z]/.test(start ?? '')) return null;
   return {
     name,
-    displayName: field('DISPLAY_NAME') || name,
-    binaryPath: field('BINARY_PATH_NAME') || '',
-    startTypeCode: rawStart ? parseInt(rawStart, 10) : null,
-    startTypeLabel: rawStart || '',
+    displayName: displayName || name,
+    binaryPath: binaryPath || '',
+    startTypeCode: parseInt(start, 10),
+    startTypeLabel: start,
   };
 }
 
@@ -171,7 +172,7 @@ export function isSystemServicePath(binaryPath, serviceName = '') {
 }
 
 // `sc config start=` acepta estos; el codigo numerico viene de `sc qc`.
-const START_TYPE_BY_CODE = { 2: 'auto', 3: 'demand', 4: 'disabled' };
+export const START_TYPE_BY_CODE = { 2: 'auto', 3: 'demand', 4: 'disabled' };
 
 export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('services', onOutput);
@@ -215,7 +216,8 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
 
     if (!info) {
       skipped++;
-      writeLog(`Servicio no encontrado, ignorado: ${name}`);
+      if (!dryRun) reportFailure(`Leer el servicio ${name}`);
+      writeLog(`No se pudo leer el servicio; no se toca: ${name}`);
       continue;
     }
 
@@ -224,6 +226,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     // payload manipulado no deberia ser posible.
     if (isSystemServicePath(info.binaryPath, info.name)) {
       skipped++;
+      if (!dryRun) reportFailure(`${info.name}: es un servicio del sistema`);
       writeLog(`Omitido (servicio del sistema): ${info.name} — ${info.binaryPath}`);
       continue;
     }
@@ -231,7 +234,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     writeLog(`Procesando: ${info.name} (${info.displayName})`);
 
     const queryResult = await spawnCapture('sc.exe', ['query', info.name]);
-    const isRunning = queryResult.code === 0 && /STATE\s*:\s*\d+\s+RUNNING/i.test(queryResult.stdout);
+    const isRunning = queryResult.code === 0 && /:\s*4\s+RUNNING/.test(queryResult.stdout);
 
     if (isRunning) {
       const stopResult = await guard(
@@ -255,6 +258,12 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
       }
     } else {
       writeLog(`  Ya estaba detenido: ${info.name}`);
+    }
+
+    // Volver a anotarlo guardaria "disabled" como valor anterior y taparia el original.
+    if (info.startTypeCode === 4) {
+      writeLog(`  Ya estaba deshabilitado: ${info.name}`);
+      continue;
     }
 
     const previousStartType = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';

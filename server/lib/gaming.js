@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, readRegPrevious,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -132,7 +132,7 @@ async function detectActiveGPU() {
     }
   } catch {}
 
-  return { name: 'GPU Compatible con DirectX / Vulkan', driverVersion: 'N/A' };
+  return null;
 }
 
 export async function runGamingScanNative(onOutput) {
@@ -147,10 +147,9 @@ export async function runGamingScanNative(onOutput) {
 
   for (const setting of GAMING_SETTINGS) {
     const r = await spawnCapture('reg', ['query', setting.key, '/v', setting.value]);
-    let currentValue = null;
-    if (r.code === 0) {
-      currentValue = parseRegDword(r.stdout);
-    }
+    // 1 es "sin configurar"; cualquier otro fallo es no saber como esta.
+    const currentValue = r.code === 0 ? parseRegDword(r.stdout) : null;
+    const unknown = r.code !== 1 && currentValue === null;
 
     const optimized = isOptimized(setting, currentValue);
     if (optimized) optimizedCount++;
@@ -160,8 +159,9 @@ export async function runGamingScanNative(onOutput) {
       name: setting.name,
       desc: setting.desc,
       optimized,
+      unknown,
       currentValue,
-      currentLabel: optimized ? setting.optimizedLabel : setting.defaultLabel,
+      currentLabel: unknown ? 'sin datos' : optimized ? setting.optimizedLabel : setting.defaultLabel,
       key: setting.key,
       value: setting.value,
       type: setting.type,
@@ -172,30 +172,34 @@ export async function runGamingScanNative(onOutput) {
   const lines = [
     `# Reporte de Optimización Gaming & GPU - ${today}`, '',
     `## Hardware Gráfico Detectado`, '',
-    `- **GPU**: ${gpu.name}`,
-    `- **Versión de Controlador**: ${gpu.driverVersion}`,
+    `- **GPU**: ${gpu?.name ?? 'sin datos'}`,
+    `- **Versión de Controlador**: ${gpu?.driverVersion ?? 'sin datos'}`,
     '',
     `## Estado de Ajustes de Rendimiento (${GAMING_SETTINGS.length} analizados)`, '',
   ];
 
   lines.push('```');
   results.forEach((s, i) => {
-    const status = s.optimized ? '[OPTIMIZADO]' : '[PENDIENTE]';
+    const status = s.unknown ? '[SIN DATOS]' : s.optimized ? '[OPTIMIZADO]' : '[PENDIENTE]';
     lines.push(`[${i + 1}] ${status} ${s.name} (${s.currentLabel})`);
   });
   lines.push('```');
   lines.push('');
 
+  const unreadCount = results.filter((s) => s.unknown).length;
+  const pendingCount = results.length - optimizedCount - unreadCount;
   lines.push('## Resumen', '');
   lines.push(`- Ajustes optimizados: ${optimizedCount} / ${GAMING_SETTINGS.length}`);
-  lines.push(`- Ajustes pendientes de aceleración: ${GAMING_SETTINGS.length - optimizedCount}`);
+  lines.push(`- Ajustes pendientes de aceleración: ${pendingCount}`);
+  if (unreadCount) lines.push(`- Sin datos (no se pudo leer): ${unreadCount}`);
 
   finishReport(paths, lines, {
     date: today,
     reportPath,
-    gpu: gpu.name,
+    gpu: gpu?.name ?? null,
     optimizedCount,
-    pendingCount: GAMING_SETTINGS.length - optimizedCount,
+    pendingCount,
+    error: !gpu || unreadCount > 0,
     total: GAMING_SETTINGS.length,
   }, onOutput, results);
 }
@@ -226,8 +230,13 @@ export async function runGamingActionNative(envVars, onOutput, onProgress) {
     const setting = targets[i];
     if (onProgress) onProgress(Math.round(((i + 1) / targets.length) * 100));
 
-    const check = await spawnCapture('reg', ['query', setting.key, '/v', setting.value]);
-    const prevVal = check.code === 0 ? parseRegDword(check.stdout) : null;
+    const check = await readRegPrevious(setting.key, setting.value, setting.type);
+    const prevVal = check.value;
+    if (!check.ok) {
+      if (!dryRun) reportFailure(`Leer ${setting.name}`);
+      writeLog(`- ${setting.name}: no se pudo leer su valor actual; no se toca.`);
+      continue;
+    }
 
     if (prevVal === setting.optimizedValue) {
       writeLog(`- ${setting.name}: Ya está optimizado.`);

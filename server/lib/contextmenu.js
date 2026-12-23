@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isInexact, INEXACT_REASON,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -51,10 +51,14 @@ export async function runContextMenuScanNative(onOutput) {
 
   onOutput('Escaneando handlers del menú contextual del Explorador de Windows...');
   const items = [];
+  let read = 0;
+  let failed = false;
 
   for (const loc of CONTEXT_LOCATIONS) {
     const r = await spawnCapture('reg', ['query', loc.key], 5000);
-    if (r.code !== 0) continue;
+    // 1 es "la clave no existe"; cualquier otro codigo, o ninguna leida, es no saber.
+    if (r.code !== 0) { failed ||= r.code !== 1; continue; }
+    read++;
 
     const subkeys = parseRegKeys(r.stdout);
     for (const sub of subkeys) {
@@ -86,14 +90,18 @@ export async function runContextMenuScanNative(onOutput) {
     }
   }
 
+  const unread = failed || read === 0;
+  const none = unread && items.length === 0;
+
   const thirdPartyCount = items.filter((i) => !i.isSystem).length;
   const activeThirdParty = items.filter((i) => !i.isSystem && !i.isBlocked).length;
 
   const lines = [
     `# Reporte de Menú Contextual (Clic Derecho) - ${today}`, '',
-    `## Handlers Detectados (${items.length} totales)`, '',
-    `- **Extensiones de Terceros**: ${thirdPartyCount} (${activeThirdParty} activas)`,
-    `- **Extensiones del Sistema**: ${items.length - thirdPartyCount}`,
+    `## Handlers Detectados (${none ? 'sin datos' : `${items.length} totales`})`, '',
+    ...(unread ? ['- **Sin datos**: no se pudo leer todo el registro; esta lista no está completa.'] : []),
+    `- **Extensiones de Terceros**: ${none ? 'sin datos' : `${thirdPartyCount} (${activeThirdParty} activas)`}`,
+    `- **Extensiones del Sistema**: ${none ? 'sin datos' : items.length - thirdPartyCount}`,
     '',
     `## Lista de Extensiones de Terceros`, '',
   ];
@@ -114,6 +122,7 @@ export async function runContextMenuScanNative(onOutput) {
     totalHandlers: items.length,
     thirdPartyCount,
     activeThirdParty,
+    error: unread,
   }, onOutput, items);
 }
 
@@ -123,12 +132,16 @@ function isAllowedContextLocation(targetKey) {
   return CONTEXT_LOCATIONS.some((loc) => normalized.startsWith(loc.key.toUpperCase() + '\\'));
 }
 
+/** El "(value not set)" de `reg query /ve`, que no es un valor. */
+export const NO_VALUE = /^\(.*\)$/;
+
 export async function runContextMenuActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('contextmenu', onOutput);
   const dryRun = envVars.DRY_RUN === 'true';
   const guard = makeGuard('contextmenu', { dryRun, writeLog });
 
-  const rawTargets = String(envVars.HANDLERS || envVars.ITEMS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const asked = envVars.HANDLERS || envVars.ITEMS || '';
+  const rawTargets = (Array.isArray(asked) ? asked : String(asked).split(',')).map((s) => String(s).trim()).filter(Boolean);
 
   if (rawTargets.length === 0) {
     const err = new Error('No se seleccionó ningún handler para deshabilitar.');
@@ -149,14 +162,32 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
 
     // Leer el valor actual
     const check = await spawnCapture('reg', ['query', targetKey, '/ve']);
+    if (check.code !== 0 && !dryRun) {
+      // Escribir sin conocer el valor actual lo perdia: no habia con que deshacer.
+      reportFailure(`Leer ${targetKey}`);
+      writeLog(`- ${targetKey}: no se pudo leer su valor actual; no se toca.`);
+      continue;
+    }
     let currentClsid = '';
     if (check.code === 0 && check.stdout) {
       const m = check.stdout.match(/REG_SZ\s+(.*)/);
-      if (m) currentClsid = m[1].trim();
+      // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
+      if (m && !NO_VALUE.test(m[1].trim())) currentClsid = m[1].trim();
+    }
+
+    if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {
+      writeLog(`- ${targetKey}: Es parte de Windows; no se toca.`);
+      continue;
     }
 
     if (currentClsid && (currentClsid.startsWith('-') || currentClsid === '-')) {
       writeLog(`- ${targetKey}: Ya está deshabilitado.`);
+      continue;
+    }
+
+    if (isInexact(currentClsid)) {
+      if (!dryRun) reportFailure(`${targetKey}: ${INEXACT_REASON}`);
+      writeLog(`- ${targetKey}: ${INEXACT_REASON}; no se toca.`);
       continue;
     }
 

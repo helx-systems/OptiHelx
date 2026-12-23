@@ -126,6 +126,9 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
       if (filteredItems[selectedIndex]) {
         handleSelect(filteredItems[selectedIndex]);
       }
+    } else if (e.key === 'Tab') {
+      // La lista se recorre con flechas: el foco se queda en el buscador.
+      e.preventDefault();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onClose();

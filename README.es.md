@@ -4,14 +4,14 @@
 
 OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 16 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
 
-> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la versión de Electron busca actualizaciones en GitHub Releases.
+> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en cuatro casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare, la app consulta GitHub Releases al abrirse por si hay una versión nueva (solo descarga el instalador cuando pulsas Actualizar) y la versión de Electron hace ahí su propia consulta.
 
 ## Módulos
 
 | Módulo | Qué hace |
 |---|---|
 | Update Checker | Busca actualizaciones en winget (apps y drivers), pip, npm global y Chocolatey en paralelo. |
-| Disk Cleanup | Escanea y limpia archivos temporales, la papelera de reciclaje, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). |
+| Disk Cleanup | Escanea y limpia archivos temporales, la papelera de reciclaje del usuario actual, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
 | Startup Optimizer | Audita y deshabilita programas de inicio, servicios automáticos y tareas de inicio de sesión. Guarda un manifiesto para reactivarlos y admite `dryRun`. |
 | RAM Optimizer | Muestra el consumo de memoria por proceso y clasifica los procesos por riesgo: seguro, riesgoso o crítico para el sistema. |
 | Network Optimizer | Revisa conectividad, latencia, tamaño de la caché DNS y adaptadores de red. Permite purgar y volver a registrar. |
@@ -34,8 +34,9 @@ Todos los módulos siguen el mismo patrón:
 
 ## Funciones
 
+- Cada operación corre como un trabajo del servidor. Sigue aunque cambies de pantalla o recargues, se ve en una barra de actividad desde cualquier vista, se puede cancelar y no se lanza dos veces por accidente. La ventana de Tauri pregunta antes de cerrarse si algo está cambiando Windows.
 - Perfiles en un clic para escenarios frecuentes (Gaming, Oficina, Laptop y batería, Desarrollador). Cada perfil encadena varias acciones y admite `dryRun`.
-- Una CLI sin interfaz (`server/cli.js`) ejecuta diagnósticos, limpieza, optimización de RAM, TRIM y perfiles desde PowerShell o CMD.
+- Una CLI sin interfaz (`server/cli.js`) ejecuta diagnósticos, limpieza, liberación de memoria en espera, TRIM y perfiles desde PowerShell o CMD.
 - La versión Electron se minimiza a la bandeja del sistema y ofrece acciones rápidas desde el menú del icono.
 - Telemetría de hardware en vivo: CPU (uso, núcleos, frecuencia, gráfico histórico), RAM (usada, libre, sparkline en vivo), espacio libre por unidad y adaptadores de red activos con IP local y nombre del equipo.
 - Una paleta de comandos (`Ctrl+K` / `Cmd+K`) lleva a cualquier módulo o vista, alterna el modo claro y oscuro y exporta reportes.
@@ -66,7 +67,7 @@ node server/cli.js profile gaming
 # Limpiar archivos temporales
 node server/cli.js clean
 
-# Optimizar la RAM
+# Liberar memoria en espera (no cierra programas)
 node server/cli.js ram
 
 # Ejecutar TRIM en los SSD
@@ -81,10 +82,11 @@ node server/cli.js shaders
 ```
 OptiHelx/
 ├── server/
-│   ├── server.js            # Express: rutas, seguridad, SSE, rate limiting
+│   ├── server.js            # Express: rutas, seguridad, rate limiting
 │   ├── cli.js               # CLI sin interfaz
 │   ├── lib/                 # Lógica de los 16 módulos, en Node.js
 │   │   ├── shared.js        # Whitelist de módulos, validadores, helpers de spawn, historial
+│   │   ├── jobs.js          # Operaciones en curso: avance, cancelación, exclusión
 │   │   ├── changes.js       # Deshacer cambios aplicados
 │   │   ├── status.js        # Estado consolidado
 │   │   ├── profiles.js      # Perfiles de optimización
@@ -94,6 +96,7 @@ OptiHelx/
 │   └── tests/               # Pruebas unitarias y de integración
 ├── frontend/                # React + Vite
 │   ├── src/modules.js       # Registro declarativo de los 16 módulos
+│   ├── src/lib/jobs.js      # Espejo de los trabajos del servidor, por un único stream
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
 ├── src-tauri/               # App de escritorio Tauri v2 (empaqueta node.exe y el servidor)
@@ -156,5 +159,5 @@ npm run dev
 3. Solo pueden ejecutarse los 16 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
 4. Todo borrado en disco resuelve la ruta con `realpath` y verifica que quede dentro de una carpeta permitida (`%TEMP%`, cachés y similares).
 5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
-6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes.
+6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes. Los cambios anotados por versiones anteriores se siguen pudiendo deshacer, también los de módulos que quitó la 1.6.0 (salvo el bloqueo de anuncios: Historial explica cómo limpiar el archivo hosts).
 7. Los endpoints usan `express-rate-limit` y los headers de seguridad de `helmet`.

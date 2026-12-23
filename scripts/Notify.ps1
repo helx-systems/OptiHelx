@@ -47,8 +47,13 @@ try {
 
 try {
     # El escaneo es de solo lectura: nunca modifica el sistema.
-    Invoke-WebRequest -Uri "$base/api/scan/$Module" -Method Post -Headers $headers `
-        -Body '{}' -TimeoutSec 600 -UseBasicParsing | Out-Null
+    $job = (Invoke-RestMethod -Uri "$base/api/scan/$Module" -Method Post -Headers $headers -Body '{}' -TimeoutSec 30).job
+    while ($job.status -in @('running', 'cancelling')) {
+        Start-Sleep -Seconds 5
+        $job = (Invoke-RestMethod -Uri "$base/api/jobs/$($job.id)" -TimeoutSec 30).job
+    }
+    if ($job.status -eq 'cancelled') { exit 0 }
+    if ($job.status -ne 'done') { throw $job.error }
 } catch {
     Show-Popup "El escaneo de '$Module' fallo: $($_.Exception.Message)" "OptiHelx - $Module"
     exit 1

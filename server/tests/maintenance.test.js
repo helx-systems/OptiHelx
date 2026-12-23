@@ -17,7 +17,8 @@ const { integrityIO, runIntegrityScanNative } = await import('../lib/integrity.j
 const { deleteDirectoryContents } = await import('../lib/shadercache.js');
 const { getConsolidatedStatus } = await import('../lib/status.js');
 const { PRIVACY_SETTINGS } = await import('../lib/privacy.js');
-const { makeGuard, MODULES, collectFailures, finishJob } = await import('../lib/shared.js');
+const { makeGuard, MODULES, collectFailures } = await import('../lib/shared.js');
+const { startJob } = await import('../lib/jobs.js');
 const { calculateHealthScore } = await import('../lib/healthscore.js');
 const { reportRecycle, reportDownloads } = await import('../lib/cleanup.js');
 assert.ok(STEP_HANDLERS && integrityIO);
@@ -83,42 +84,33 @@ describe('limpieza que no pudo ejecutarse', () => {
 });
 
 describe('un comando fallido no es un exito', () => {
-  const events = async (task) => {
-    const sent = [];
-    await finishJob(task, (event, data) => sent.push([event, data]));
-    return sent;
+  const outcome = async (run) => {
+    const { status, error } = await startJob({ key: 'prueba', run }).done;
+    return { status, error };
   };
-  const ok = [['done', { exitCode: 0, timedOut: false }]];
+  const ok = { status: 'done', error: null };
 
-  it('el trabajo cierra con error y exitCode 1', async () => {
-    const [error, done] = await events(fakeOp({ code: 5 }));
-    assert.equal(error[0], 'error');
-    assert.match(error[1], /operacion falsa/);
-    assert.deepEqual(done, ['done', { exitCode: 1, timedOut: false }]);
+  it('el trabajo termina en error y nombra la operacion', async () => {
+    const { status, error } = await outcome(fakeOp({ code: 5 }));
+    assert.equal(status, 'error');
+    assert.match(error, /operacion falsa/);
   });
 
-  it('una excepcion tambien cierra con exitCode 1', async () => {
-    assert.deepEqual(await events(async () => { throw new Error('boom'); }),
-      [['error', 'boom'], ['done', { exitCode: 1, timedOut: false }]]);
-  });
-
-  it('no emite nada si el trabajo ya se cerro', async () => {
-    const sent = [];
-    assert.equal(await finishJob(async () => {}, (e) => sent.push(e), () => false), false);
-    assert.deepEqual(sent, []);
+  it('una excepcion tambien termina en error', async () => {
+    assert.deepEqual(await outcome(async () => { throw new Error('boom'); }), { status: 'error', error: 'boom' });
   });
 
   it('un fallo esperado (sc stop 1062) sigue siendo exito', async () => {
-    assert.deepEqual(await events(fakeOp({ code: 1062 }, { tolerate: (r) => r.code === 1062 })), ok);
+    assert.deepEqual(await outcome(fakeOp({ code: 1062 }, { tolerate: (r) => r.code === 1062 })), ok);
   });
 
   it('3010 (exito, requiere reinicio) no es un fallo', async () => {
-    assert.deepEqual(await events(fakeOp({ code: 3010 })), ok);
+    assert.deepEqual(await outcome(fakeOp({ code: 3010 })), ok);
   });
 
   it('Optimizar Todo marca el modulo fallido', async () => {
     const { failures } = await collectFailures(fakeOp({ code: 1 }));
-    const result = quickFixResult({ id: 'privacy', module: 'privacy' }, failures, []);
+    const result = quickFixResult({ id: 'privacy', module: 'privacy' }, failures);
     assert.equal(result.success, false);
     assert.match(result.error, /operacion falsa/);
   });

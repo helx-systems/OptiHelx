@@ -1,6 +1,7 @@
 import { Resolver } from 'dns/promises';
 import {
   spawnCapture, isAdminWindows, makeLogger, prepareReport, finishReport, errText, padRight, reportFailure,
+  isCancelled,
 } from './shared.js';
 
 const OBJETIVO = '8.8.8.8';
@@ -117,6 +118,7 @@ async function compararDns(onOutput) {
 
   const out = [];
   for (const c of candidatos) {
+    if (isCancelled()) break;
     const r = new Resolver({ timeout: 2000, tries: 1 });
     if (c.servers) r.setServers(c.servers);
     const tiempos = [];

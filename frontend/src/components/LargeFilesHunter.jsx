@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import JobStatus from './JobStatus';
+import { isLive, start, useConnected, useJob } from '../lib/jobs';
 import { API_BASE } from '../config';
 
 const THRESHOLD_OPTIONS = [
@@ -10,32 +12,23 @@ const THRESHOLD_OPTIONS = [
 ];
 
 export default function LargeFilesHunter() {
-  const [minSizeMB, setMinSizeMB] = useState(250);
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filterCategory, setFilterCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [revealingPath, setRevealingPath] = useState(null);
 
-  const fetchFiles = useCallback(async (threshold) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_BASE}/large-files?minSizeMB=${threshold}`);
-      if (!res.ok) throw new Error('No se pudieron buscar los archivos grandes');
-      const resData = await res.json();
-      setData(resData);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const job = useJob('large-files');
+  const connected = useConnected();
+  const loading = isLive(job) || (!job && connected !== false);
+  const data = job?.status === 'done' ? job.result : null;
+  const minSizeMB = job?.meta.minSizeMB ?? 250;
+  const search = (threshold) => start('large-files', '/large-files/search', { minSizeMB: threshold }, { meta: { minSizeMB: threshold } });
 
+  // Primera visita: busca sola. Al volver muestra la busqueda que ya hay, en curso
+  // o terminada, en vez de lanzar otra.
   useEffect(() => {
-    fetchFiles(minSizeMB);
-  }, [fetchFiles, minSizeMB]);
+    if (connected && !job) search(250);
+  }, [connected, job]);
 
   const handleReveal = async (filePath) => {
     setRevealingPath(filePath);
@@ -100,7 +93,7 @@ export default function LargeFilesHunter() {
                   key={opt.value}
                   type="button"
                   className={`btn btn-sm ${minSizeMB === opt.value ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setMinSizeMB(opt.value)}
+                  onClick={() => search(opt.value)}
                   disabled={loading}
                 >
                   {opt.label}
@@ -169,6 +162,7 @@ export default function LargeFilesHunter() {
 
           <select
             className="input-field"
+            aria-label="Categoría de archivo"
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             style={{
@@ -189,7 +183,7 @@ export default function LargeFilesHunter() {
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => fetchFiles(minSizeMB)}
+            onClick={() => search(minSizeMB)}
             disabled={loading}
           >
             {loading ? 'Escaneando…' : 'Reescanear'}
@@ -203,6 +197,8 @@ export default function LargeFilesHunter() {
         </div>
       )}
 
+      {job && <div className="glass-panel job-panel"><JobStatus job={job} /></div>}
+
       {/* Lista de Archivos */}
       {loading ? (
         <div className="glass-panel" style={{ padding: 'var(--space-6)' }}>
@@ -210,12 +206,14 @@ export default function LargeFilesHunter() {
             <div key={i} className="skeleton" style={{ height: 48, marginBottom: 'var(--space-3)' }} />
           ))}
         </div>
-      ) : filteredFiles.length === 0 ? (
+      ) : !data ? null : filteredFiles.length === 0 ? (
         <div className="empty-wrapper glass-panel">
-          <h2>No se encontraron archivos mayores a {minSizeMB} MB</h2>
-          <p style={{ margin: 0 }}>
-            Tus carpetas principales están libres de archivos masivos en este umbral.
-          </p>
+          {data.fileCount > 0 ? <h2>Ningún archivo coincide con el filtro</h2> : (
+            <>
+              <h2>No se encontraron archivos mayores a {minSizeMB} MB</h2>
+              <p style={{ margin: 0 }}>Tus carpetas principales están libres de archivos masivos en este umbral.</p>
+            </>
+          )}
         </div>
       ) : (
         <div className="glass-panel" style={{ overflowX: 'auto' }}>

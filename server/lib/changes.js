@@ -1,7 +1,9 @@
 import { rename } from 'fs/promises';
 import {
-  VALID_MODULES, spawnCapture, readChanges, writeChanges, errText,
+  journalModules, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
+import { NO_VALUE } from './contextmenu.js';
+import { setDisabledRegistryEntry } from './startup.js';
 
 /**
  * Deshacer un cambio aplicado.
@@ -16,6 +18,12 @@ import {
  */
 const REVERTERS = {
   async services(change) {
+    // Las filas de "Detener servicio" guardan su estado, no un tipo de inicio.
+    if (change.previousValue === 'Running') {
+      const r = await spawnCapture('sc.exe', ['start', change.target]);
+      if (r.code === 1058) return { ok: false, detail: 'el servicio está deshabilitado; primero deshaz el cambio de su tipo de inicio' };
+      return { ok: r.code === 0 || r.code === 1056, detail: errText(r) }; // 1056: ya estaba en marcha
+    }
     // previousValue es 'auto' | 'demand' | 'disabled', tal como lo acepta sc.
     const r = await spawnCapture('sc.exe', ['config', change.target, 'start=', change.previousValue]);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
@@ -40,7 +48,18 @@ const REVERTERS = {
   },
 
   async contextmenu(change) {
-    return REVERTERS.privacy(change);
+    // La fila nombra "(Default)" al valor predeterminado; para reg es /ve.
+    const [key] = splitRegTarget(change.target);
+    // Las filas viejas guardaron ese aviso como si fuera el valor anterior.
+    const r = await spawnCapture('reg', change.previousValue === null || NO_VALUE.test(change.previousValue)
+      ? ['delete', key, '/ve', '/f']
+      : ['add', key, '/ve', '/t', change.valueType || 'REG_SZ', '/d', change.previousValue, '/f']);
+    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+  },
+
+  async smartdisk(change) {
+    const r = await spawnCapture('fsutil', ['behavior', 'set', 'DisableDeleteNotify', change.previousValue]);
+    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
 
   async searchindex(change) {
@@ -51,6 +70,26 @@ const REVERTERS = {
     const serviceName = String(change.target || '').replace(/^Service\\/, '');
     const prev = change.previousValue || 'demand';
     const r = await spawnCapture('sc.exe', ['config', serviceName, 'start=', prev]);
+    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+  },
+
+  async networkprivacy(change) {
+    return REVERTERS.privacy(change);
+  },
+
+  async pagefile(change) {
+    return REVERTERS.privacy(change);
+  },
+
+  async werfault(change) {
+    return REVERTERS.privacy(change);
+  },
+
+  async timers(change) {
+    const param = change.target.replace(/^BCD\\\{current\}\\/, '');
+    const r = await spawnCapture('bcdedit', change.previousValue === null
+      ? ['/deletevalue', param]
+      : ['/set', param, change.previousValue]);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
 
@@ -76,15 +115,31 @@ const REVERTERS = {
         return { ok: false, detail: err.message };
       }
     }
-    // Entrada de registro: se restaura con su tipo original.
     const [key, valueName] = splitRegTarget(change.target);
+    if (change.previousValue === null) {
+      // Se habia reactivado: se quita otra vez y vuelve a la lista de deshabilitados.
+      // El tipo se lee antes de borrar porque las filas viejas no lo guardaron.
+      const current = await spawnCapture('reg', ['query', key, '/v', valueName]);
+      // La accion lo nombra; el del registro puede ser el que dejo un deshacer de la 1.6.0.
+      const valueType = change.action?.match(/\((REG_[A-Z_]+)\)$/)?.[1] || current.stdout.match(/\s{2,}(REG_[A-Z_]+)\s{2,}/)?.[1] || change.valueType || 'REG_SZ';
+      const r = await spawnCapture('reg', ['delete', key, '/v', valueName, '/f']);
+      if (r.code !== 0) return { ok: false, detail: errText(r) };
+      setDisabledRegistryEntry(key, valueName, { name: valueName, command: change.newValue, valueType, keyPath: key, source: key });
+      return { ok: true, detail: null };
+    }
+    // Entrada de registro: se restaura con su tipo original.
     const r = await spawnCapture('reg', [
       'add', key, '/v', valueName, '/t', change.valueType || 'REG_SZ',
       '/d', String(change.previousValue), '/f',
     ]);
-    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+    if (r.code !== 0) return { ok: false, detail: errText(r) };
+    setDisabledRegistryEntry(key, valueName, null);
+    return { ok: true, detail: null };
   },
 };
+
+// El bloqueo de anuncios escribia el archivo hosts con un permiso y un script que ya no existen.
+const ADBLOCK_NOTE = 'El bloqueo de anuncios se retiró de la app. Para quitarlo, abre el archivo hosts como administrador y borra lo que hay entre las dos líneas "OPTIMIZADOR ADBLOCK".';
 
 /** `HKLM\Ruta\Larga\NombreDelValor` → [clave, nombre]. */
 function splitRegTarget(target) {
@@ -94,37 +149,61 @@ function splitRegTarget(target) {
   return [s.slice(0, i), s.slice(i + 1)];
 }
 
-/** Todos los diarios, mas reciente primero. */
+/** Todos los diarios, mas reciente primero, y los modulos con un diario danado. */
 export function listAllChanges() {
-  const all = [];
-  for (const key of VALID_MODULES) {
-    for (const c of readChanges(key)) all.push(c);
+  const changes = [];
+  const unreadable = [];
+  for (const key of journalModules()) {
+    let damaged = damagedJournals(key).length > 0;
+    try {
+      changes.push(...readChanges(key).map((c) => ({
+        ...c,
+        ...(undoneInVain(c) && { undoneAt: undefined }),
+        reversible: c.reversible && !!REVERTERS[key],
+        ...(key === 'adblock' && { detail: ADBLOCK_NOTE }),
+      })));
+    } catch (err) {
+      if (!err.damagedJournal) console.warn(`Diario de ${key}: ${err.message}`);
+      damaged = true;
+    }
+    if (damaged) unreadable.push(key);
   }
-  return all.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  changes.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { changes, unreadable };
+}
+
+/**
+ * Hasta la 1.6.0, deshacer estos dos cambios escribia otra cosa y los marcaba igual. Siguen
+ * sin revertir, asi que se ofrecen de nuevo. Los que deshace esta version llevan `undoVersion`.
+ */
+const undoneInVain = (c) => !!c.undoneAt && !c.undoVersion
+  && (c.module === 'contextmenu' || (c.module === 'startup' && c.previousValue === null));
+
+/** El cambio, si se puede deshacer; si no, lanza con el motivo. */
+export function findUndoable(moduleKey, id) {
+  const reject = (statusCode, message) => { throw Object.assign(new Error(message), { statusCode }); };
+  const change = readChanges(moduleKey).find((c) => c.id === id);
+  if (!change) reject(404, 'Ese cambio no existe');
+  if (change.undoneAt && !undoneInVain(change)) reject(409, 'Ese cambio ya se deshizo');
+  if (!change.reversible) reject(400, 'Ese cambio no se puede deshacer: no se guardo un valor anterior');
+  // Filas anotadas por una version que leia mal los acentos: escribirlas romperia la ruta.
+  if ([change.target, change.previousValue, change.newValue].some((v) => String(v ?? '').includes('\uFFFD'))) {
+    reject(400, 'Ese cambio no se puede deshacer: el valor anterior no se leyo con exactitud');
+  }
+  if (!REVERTERS[moduleKey]) reject(400, `El modulo ${moduleKey} no soporta deshacer`);
+  return change;
 }
 
 export async function undoChange(moduleKey, id) {
-  const journal = readChanges(moduleKey);
-  const change = journal.find((c) => c.id === id);
-
-  if (!change) return { ok: false, status: 404, error: 'Ese cambio no existe' };
-  if (change.undoneAt) return { ok: false, status: 409, error: 'Ese cambio ya se deshizo' };
-  if (!change.reversible) {
-    return { ok: false, status: 400, error: 'Ese cambio no se puede deshacer: no se guardo un valor anterior' };
-  }
-
-  const revert = REVERTERS[moduleKey];
-  if (!revert) return { ok: false, status: 400, error: `El modulo ${moduleKey} no soporta deshacer` };
-
-  const result = await revert(change);
-  if (!result.ok) {
-    return { ok: false, status: 500, error: `No se pudo deshacer: ${result.detail || 'error desconocido'}` };
-  }
+  const change = findUndoable(moduleKey, id);
+  const result = await REVERTERS[moduleKey](change);
+  if (!result.ok) throw new Error(`No se pudo deshacer: ${result.detail || 'error desconocido'}`);
 
   // Re-leer el diario fresco por si hubo escrituras concurrentes durante el revert
   const freshJournal = readChanges(moduleKey);
   const freshChange = freshJournal.find((c) => c.id === id) || change;
   freshChange.undoneAt = new Date().toISOString();
+  freshChange.undoVersion = 2;
   writeChanges(moduleKey, freshJournal);
-  return { ok: true, change: freshChange };
+  return freshChange;
 }

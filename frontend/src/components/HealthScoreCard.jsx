@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { API_BASE } from '../config';
+import { MODULES } from '../modules';
+import JobStatus, { BlockedBy } from './JobStatus';
+import { isLive, onJobFinished, start, useBlocker, useJob } from '../lib/jobs';
 
-export default function HealthScoreCard({ onOptimized }) {
+export default function HealthScoreCard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [dryRun, setDryRun] = useState(false);
-  const [executing, setExecuting] = useState(false);
-  const [executionResult, setExecutionResult] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
 
   const fetchHealthScore = useCallback(async () => {
@@ -27,39 +28,15 @@ export default function HealthScoreCard({ onOptimized }) {
 
   useEffect(() => {
     fetchHealthScore();
+    return onJobFinished(fetchHealthScore);
   }, [fetchHealthScore]);
 
-  const handleQuickOptimize = async () => {
-    if (!data?.quickFixes?.length) return;
-    setExecuting(true);
-    setExecutionResult(null);
+  const fixes = data?.quickFixes ?? [];
+  const job = useJob('optimize');
+  const executing = isLive(job);
+  const blocker = useBlocker({ key: 'optimize', modules: fixes.map((f) => f.module), mutates: !dryRun });
 
-    try {
-      const res = await fetch(`${API_BASE}/quick-optimize`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          dryRun,
-          actions: data.quickFixes.map((f) => f.id),
-        }),
-      });
-
-      if (!res.ok) throw new Error('Error ejecutando optimización rápida');
-      const result = await res.json();
-      setExecutionResult(result);
-      if (!dryRun) {
-        if (result.healthScore) {
-          setData(result.healthScore);
-        }
-        await fetchHealthScore();
-        if (onOptimized) onOptimized();
-      }
-    } catch (err) {
-      setError(`Error: ${err.message}`);
-    } finally {
-      setExecuting(false);
-    }
-  };
+  const handleQuickOptimize = () => start('optimize', '/quick-optimize', { dryRun, actions: fixes.map((f) => f.id) });
 
   if (loading && !data) {
     return (
@@ -153,9 +130,10 @@ export default function HealthScoreCard({ onOptimized }) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(110px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
             gap: 'var(--space-3) var(--space-4)',
-            flex: 1,
+            flex: '1 1 260px',
+            minWidth: 0,
             maxWidth: 480,
           }}
         >
@@ -165,7 +143,7 @@ export default function HealthScoreCard({ onOptimized }) {
             const pct = maxVal > 0 ? Math.min(100, Math.max(0, Math.round((scoreVal / maxVal) * 100))) : 0;
             return (
               <div key={b.category} style={{ minWidth: 100 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)', fontSize: '11px', marginBottom: 2 }}>
                   <span style={{ color: 'var(--color-ink-2)' }}>{b.category}</span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? 'Falta' : `${pct}%`}</span>
                 </div>
@@ -211,7 +189,7 @@ export default function HealthScoreCard({ onOptimized }) {
               type="button"
               className="btn btn-primary"
               onClick={handleQuickOptimize}
-              disabled={executing || (data?.quickFixes?.length ?? 0) === 0}
+              disabled={!!blocker || fixes.length === 0}
               style={{
                 padding: 'var(--space-2) var(--space-4)',
                 fontSize: 'var(--text-sm)',
@@ -302,27 +280,17 @@ export default function HealthScoreCard({ onOptimized }) {
         </div>
       )}
 
-      {/* Resultados de Ejecución Rápida */}
-      {executionResult && (
-        <div
-          style={{
-            marginTop: 'var(--space-4)',
-            padding: 'var(--space-3)',
-            borderRadius: 'var(--radius-sm)',
-            backgroundColor: executionResult.dryRun ? 'rgba(56, 189, 248, 0.1)' : executionResult.ok ? 'rgba(34, 197, 94, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-            border: `1px solid ${executionResult.dryRun ? 'var(--color-accent)' : executionResult.ok ? 'var(--color-success)' : 'var(--color-warning)'}`,
-            fontSize: 'var(--text-xs)',
-          }}
-        >
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>
-            {executionResult.dryRun ? '[SIMULACION] Simulación completada' : executionResult.ok ? '[OK] Optimización rápida finalizada' : '[AVISO] Optimización rápida con errores'}: {executionResult.executedCount} módulos procesados.
-          </div>
-          {executionResult.results?.map((r) => (
-            <div key={r.id} style={{ color: 'var(--color-ink-2)', marginLeft: 'var(--space-2)' }}>
-              • <strong>{r.module}</strong>: {r.success ? 'Completado' : `Fallo: ${r.error}`}
-            </div>
-          ))}
-        </div>
+      {!executing && <BlockedBy job={blocker} />}
+      {job && (
+        <JobStatus job={job}>
+          {job.result?.results.length > 0 && (
+            <ul className="job-results">
+              {job.result.results.map((r) => (
+                <li key={r.id}><strong>{MODULES[r.module]?.label ?? r.module}</strong>: {r.success ? 'completado' : `falló. ${r.error}`}</li>
+              ))}
+            </ul>
+          )}
+        </JobStatus>
       )}
     </div>
   );

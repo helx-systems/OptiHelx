@@ -55,7 +55,7 @@ export default function LogViewer({ module }) {
       if (!res.ok) throw new Error('No se pudo limpiar el log');
       await fetchLogs();
     } catch (err) {
-      alert(`Error: ${err.message}`);
+      setError(err.message);
     } finally {
       setClearing(false);
     }
@@ -102,7 +102,7 @@ export default function LogViewer({ module }) {
         ) : error ? (
           <span className="log-line-err">[ERROR] {error}</span>
         ) : lines.length === 0 ? (
-          <span style={{ color: 'var(--color-ink-3)' }}>Sin entradas en el log.</span>
+          <span style={{ color: 'var(--color-well-ink-2)' }}>Sin entradas en el log.</span>
         ) : (
           lines.map((line, i) => {
             const cls = classifyLine(line);

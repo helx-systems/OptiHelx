@@ -1,5 +1,6 @@
 import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  reportFailure, isInexact, INEXACT_REASON, readRegPrevious,
 } from './shared.js';
 
 export const PRIVACY_SETTINGS = [
@@ -188,8 +189,25 @@ export async function runPrivacyActionNative(envVars, onOutput, onProgress) {
     // `reg add /f` pisa el valor sin leerlo. Sin esta lectura previa no queda
     // registro de como estaba, y desproteger (por ejemplo, volver a habilitar
     // el microfono para Teams) es imposible desde la app.
-    const before = await readRegValue(s.key, s.value);
-    const previousValue = before.code === 0 ? parseRegValue(s, before.stdout) : null;
+    const before = await readRegPrevious(s.key, s.value, s.type);
+    const previousValue = before.value;
+    if (!before.ok) {
+      errors++;
+      if (!dryRun) reportFailure(`Leer ${s.name}`);
+      writeLog(`  ${s.name}: no se pudo leer su valor actual; no se toca.`);
+      continue;
+    }
+    if (previousValue === s.safeValue) {
+      writeLog(`  ${s.name}: ya estaba protegido; no se cambia.`);
+      continue;
+    }
+
+    if (isInexact(previousValue)) {
+      errors++;
+      if (!dryRun) reportFailure(`${s.name}: ${INEXACT_REASON}`);
+      writeLog(`  ${s.name}: ${INEXACT_REASON}; no se toca.`);
+      continue;
+    }
 
     writeLog(`Protegiendo: ${s.name} (${s.desc})... [valor actual: ${previousValue ?? 'no definido'}]`);
 

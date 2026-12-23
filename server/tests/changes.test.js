@@ -31,28 +31,21 @@ describe('diario de cambios', () => {
   });
 
   it('rechaza deshacer un cambio inexistente', async () => {
-    const r = await undoChange('privacy', 999);
-    assert.equal(r.ok, false);
-    assert.equal(r.status, 404);
+    await assert.rejects(undoChange('privacy', 999), { statusCode: 404 });
   });
 
   it('rechaza deshacer un cambio irreversible', async () => {
-    const r = await undoChange('privacy', 1);
-    assert.equal(r.ok, false);
-    assert.equal(r.status, 400);
-    assert.match(r.error, /no se puede deshacer/i);
+    await assert.rejects(undoChange('privacy', 1), { statusCode: 400, message: /no se puede deshacer/i });
   });
 
   it('rechaza modulos sin revert (ram: un proceso muerto no vuelve)', async () => {
     mkdirSync(join(dataDir, 'ram-optimizer', 'reports'), { recursive: true });
     appendChange('ram', { action: 'matar', target: 'x', previousValue: 'vivo' });
-    const r = await undoChange('ram', 0);
-    assert.equal(r.ok, false);
-    assert.match(r.error, /no soporta deshacer/i);
+    await assert.rejects(undoChange('ram', 0), { message: /no soporta deshacer/i });
   });
 
   it('lista los diarios de todos los modulos, mas reciente primero', () => {
-    const all = listAllChanges();
+    const all = listAllChanges().changes;
     assert.ok(all.length >= 3);
     for (let i = 1; i < all.length; i++) {
       assert.ok(all[i - 1].at >= all[i].at, 'debe venir ordenado descendente');

@@ -28,7 +28,7 @@ export const ICONS = {
   dev: 'M16 18l6-6-6-6M8 6l-6 6 6 6M14 4l-4 16',
 };
 
-const fmtSize = (mb) => {
+export const fmtSize = (mb) => {
   const n = Number(mb);
   if (mb == null || Number.isNaN(n)) return '—';
   return n < 1024 ? `${n.toFixed(1)} MB` : `${(n / 1024).toFixed(2)} GB`;
@@ -63,7 +63,7 @@ export const MODULES = {
       { label: 'Temporales', value: fmtSize(d.temp?.total_mb), tone: tone(d.temp?.total_mb ?? 0, { warn: 1024, danger: 10240 }) },
       { label: 'Caché de navegadores', value: fmtSize(d.browserCache?.total_mb) },
       { label: 'Descargas viejas', value: `${d.downloads?.count ?? 0} archivos` },
-      { label: 'Papelera', value: `${d.recycleBin?.count ?? 0} elementos` },
+      { label: 'Papelera', value: d.recycleBin?.error ? 'Sin datos' : `${d.recycleBin?.count ?? 0} elementos` },
     ],
   },
   ram: {
@@ -158,7 +158,7 @@ export const MODULES = {
     description: 'Acelera el paso de frames, reduce la latencia de CPU-a-GPU (HAGS) y desactiva grabaciones en segundo plano para optimizar juegos.',
     icon: ICONS.gaming,
     metrics: (d) => [
-      { label: 'GPU', value: d.gpu ? d.gpu.slice(0, 24) : 'GPU Detectada' },
+      { label: 'GPU', value: d.gpu ? d.gpu.slice(0, 24) : 'Sin datos' },
       { label: 'Ajustes optimizados', value: `${d.optimizedCount ?? 0} / ${d.total ?? 6}`,
         tone: (d.optimizedCount ?? 0) === (d.total ?? 6) ? 'is-success' : 'is-warning' },
       { label: 'Pendientes', value: d.pendingCount ?? 0 },
@@ -173,7 +173,7 @@ export const MODULES = {
       { label: 'DISM (Componentes)', value: d.dismStatus || 'DESCONOCIDO',
         tone: d.dismStatus === 'SALUDABLE' ? 'is-success' : 'is-danger' },
       { label: 'SFC (Archivos de Sistema)', value: d.sfcStatus || 'DESCONOCIDO',
-        tone: d.sfcStatus === 'INTEGRO' ? 'is-success' : 'is-danger' },
+        tone: d.sfcStatus === 'INTEGRO' ? 'is-success' : d.sfcStatus === 'OMITIDO' ? 'is-warning' : 'is-danger' },
       { label: 'Estado global', value: d.healthy === true ? 'Saludable' : d.healthy === false ? 'Requiere atención' : 'No verificado',
         tone: d.healthy === true ? 'is-success' : 'is-warning' },
     ],
@@ -237,3 +237,13 @@ export const MODULES = {
 };
 
 export const MODULE_KEYS = Object.keys(MODULES);
+
+// Los quito la 1.6.0; sus cambios se siguen viendo y deshaciendo en Historial.
+const RETIRED = {
+  adblock: 'Bloqueo de anuncios',
+  networkprivacy: 'Privacidad de red',
+  pagefile: 'Memoria virtual',
+  timers: 'Temporizadores',
+  werfault: 'Informes de errores',
+};
+export const moduleLabel = (key) => MODULES[key]?.label ?? RETIRED[key] ?? key;

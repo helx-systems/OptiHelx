@@ -1,6 +1,9 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::Manager;
 
 #[cfg(windows)]
@@ -201,8 +204,11 @@ fn spawn_server() -> Result<ServerState, String> {
     let mut cmd = std::process::Command::new(&node_bin);
     cmd.arg(&script_path);
     cmd.current_dir(&working_dir);
-    cmd.env("PORT", "3001");
-    cmd.env("NODE_ENV", "production");
+    cmd.env("PORT", SERVER_PORT.to_string());
+    // En desarrollo la ventana carga desde Vite, un origen que producción rechaza.
+    if !cfg!(debug_assertions) {
+        cmd.env("NODE_ENV", "production");
+    }
 
     let scripts_dir = working_dir.join("scripts");
     if scripts_dir.exists() {
@@ -279,6 +285,50 @@ fn spawn_server() -> Result<ServerState, String> {
     }
 }
 
+const SERVER_PORT: u16 = 3001;
+
+/// El servidor dice si hay una operación cambiando Windows. Sin servidor no hay nada que
+/// proteger; si está pero no contesta bien, no se sabe y conviene preguntar.
+fn server_busy(port: u16) -> bool {
+    let address = ([127, 0, 0, 1], port).into();
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(500)) else {
+        return false;
+    };
+    let mut ask = || -> std::io::Result<String> {
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.write_all(format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes())?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer)?;
+        Ok(answer)
+    };
+    !ask().is_ok_and(|answer| answer.contains("\"busy\":false"))
+}
+
+#[cfg(windows)]
+fn confirm_close() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO,
+    };
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let text = wide("OptiHelx puede estar cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?");
+    let title = wide("OptiHelx");
+    // SAFETY: ambos textos terminan en cero y viven hasta que MessageBoxW retorna.
+    let answer = unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+        )
+    };
+    answer == IDYES
+}
+
+#[cfg(not(windows))]
+fn confirm_close() -> bool {
+    true
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let server_state = match spawn_server() {
@@ -309,6 +359,13 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_window_event(|_window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if server_busy(SERVER_PORT) && !confirm_close() {
+                    api.prevent_close();
+                }
+            }
+        })
         .manage(server_state)
         .build(tauri::generate_context!())
         .expect("Error al inicializar la aplicación Tauri");
@@ -325,8 +382,55 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::copy_dir;
+    use super::{copy_dir, server_busy};
     use std::fs;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn solo_pregunta_al_cerrar_si_el_servidor_dice_que_esta_ocupado() {
+        let answer = |body: &'static str| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 512];
+                let n = stream.read(&mut request).unwrap();
+                write!(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{body}").unwrap();
+                String::from_utf8_lossy(&request[..n]).into_owned()
+            });
+            let busy = server_busy(port);
+            assert!(server.join().unwrap().contains(&format!("Host: 127.0.0.1:{port}")));
+            (busy, port)
+        };
+        assert!(answer(r#"{"status":"ok","busy":true}"#).0);
+        assert!(answer(r#"{"error":"otra cosa"}"#).0, "sin una respuesta clara, pregunta");
+        let (busy, closed_port) = answer(r#"{"status":"ok","busy":false}"#);
+        assert!(!busy);
+        assert!(!server_busy(closed_port), "sin servidor no hay nada que proteger");
+    }
+
+    /// Cerrar la app mata solo a node: los comandos que lanzo mueren al soltarse el Job Object.
+    #[cfg(windows)]
+    #[test]
+    fn cerrar_la_app_termina_los_comandos_que_lanzo_el_servidor() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+        let job = super::job_object::JobObject::new().unwrap();
+        let mut server = Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1"]).stdout(Stdio::piped()).spawn().unwrap();
+        job.assign_process(&server).unwrap();
+        let mut output = server.stdout.take().unwrap();
+        // Hasta que el nieto escribe no hay nada que probar.
+        assert!(output.read(&mut [0u8; 64]).unwrap() > 0);
+        server.kill().unwrap();
+        server.wait().unwrap();
+
+        let start = Instant::now();
+        drop(job);
+        // La salida solo se cierra cuando muere el ultimo que la tiene abierta.
+        output.read_to_end(&mut Vec::new()).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10), "el comando siguio vivo {:?}", start.elapsed());
+    }
 
     #[test]
     fn la_migracion_copia_los_diarios_de_cada_modulo() {

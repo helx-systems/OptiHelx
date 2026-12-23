@@ -1,18 +1,8 @@
 import os from 'node:os';
 import { getSystemTelemetry } from './system.js';
-import { MODULES, readChanges, getScanTimeline } from './shared.js';
+import { getScanTimeline } from './shared.js';
+import { listAllChanges } from './changes.js';
 import { calculateHealthScore } from './healthscore.js';
-
-function getAllChanges() {
-  const changes = [];
-  for (const mod of Object.keys(MODULES)) {
-    const list = readChanges(mod);
-    for (const item of list) {
-      changes.push({ module: mod, ...item });
-    }
-  }
-  return changes.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-}
 
 // ═══════════════════════════════════════════════════════
 // Generador y Exportador de Informes Técnicos del Sistema
@@ -24,7 +14,7 @@ function getAllChanges() {
 export async function generateSystemExport(status, format = 'markdown') {
   const telemetry = await getSystemTelemetry();
   const health = calculateHealthScore(status, telemetry);
-  const changes = getAllChanges();
+  const { changes, unreadable } = listAllChanges();
   const timeline = getScanTimeline();
   const now = new Date();
   const dateStr = now.toISOString().replace(/T/, ' ').replace(/\..+/, '');
@@ -40,6 +30,7 @@ export async function generateSystemExport(status, format = 'markdown') {
       telemetry,
       status,
       recentChanges: changes.slice(0, 20),
+      unreadableJournals: unreadable,
       recentTimeline: timeline.slice(0, 20),
     }, null, 2);
   }
@@ -104,7 +95,7 @@ export async function generateSystemExport(status, format = 'markdown') {
     lines.push(`| **Gaming & GPU** | ${status.gaming.lastScan || 'Nunca'} | ${status.gaming.optimizedCount || 0}/${status.gaming.total || 6} ajustes activos |`);
   }
   if (status.integrity) {
-    lines.push(`| **Integridad DISM/SFC** | ${status.integrity.lastScan || 'Nunca'} | DISM: ${status.integrity.dismStatus || 'OK'} · SFC: ${status.integrity.sfcStatus || 'OK'} |`);
+    lines.push(`| **Integridad DISM/SFC** | ${status.integrity.lastScan || 'Nunca'} | DISM: ${status.integrity.dismStatus || 'sin revisar'} · SFC: ${status.integrity.sfcStatus || 'sin revisar'} |`);
   }
   if (status.contextmenu) {
     lines.push(`| **Menú Clic Derecho** | ${status.contextmenu.lastScan || 'Nunca'} | ${status.contextmenu.activeThirdParty || 0} extensiones de terceros activas |`);
@@ -114,13 +105,14 @@ export async function generateSystemExport(status, format = 'markdown') {
   }
 
   lines.push('', '---', '', '## 4. Últimos Cambios y Optimizaciones Aplicadas', '');
+  if (unreadable.length > 0) lines.push(`**Aviso**: el diario de ${unreadable.join(', ')} está dañado; faltan sus cambios.`, '');
   if (changes.length === 0) {
     lines.push('*No hay cambios registrados en el diario de auditoría.*');
   } else {
     lines.push('| Fecha | Módulo | Acción | Reversible |');
     lines.push('|---|---|---|---|');
     for (const c of changes.slice(0, 15)) {
-      lines.push(`| ${c.timestamp || ''} | \`${c.module || ''}\` | ${c.description || ''} | ${c.reversible ? 'Sí' : 'No'} |`);
+      lines.push(`| ${c.at || ''} | \`${c.module}\` | ${c.action || ''} | ${c.undoneAt ? 'Deshecho' : c.reversible ? 'Sí' : 'No'} |`);
     }
   }
 

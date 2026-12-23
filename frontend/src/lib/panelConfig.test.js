@@ -1,51 +1,82 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { GENERIC_PANEL_CONFIG } from '../components/panelConfig.js';
-import { GENERIC_MODULES } from '../hooks/useModuleItems.js';
+import { PANELS, DEFAULT_OPTIONS, actionBody, buildGroups, defaultSelection, pickedIds, scanBody } from '../components/panelConfig.js';
+import { MODULE_KEYS } from '../modules.js';
 
-describe('Validación de panelConfig y módulos genéricos (Frontend)', () => {
-  const expectedModules = [
-    'services', 'apps', 'privacy', 'gaming', 'integrity',
-    'contextmenu', 'oemdebloat', 'searchindex', 'smartdisk',
-    'shadercache', 'updates'
-  ];
+const bodyFor = (module, raw, options = {}, selection) => {
+  const groups = buildGroups(module, raw);
+  return actionBody(module, groups, selection ?? defaultSelection(groups), { ...DEFAULT_OPTIONS, ...options });
+};
 
-  it('todos los módulos esperados existen en GENERIC_MODULES y GENERIC_PANEL_CONFIG', () => {
-    for (const mod of expectedModules) {
-      assert.ok(GENERIC_MODULES.has(mod), `Falta ${mod} en GENERIC_MODULES`);
-      assert.ok(GENERIC_PANEL_CONFIG[mod], `Falta ${mod} en GENERIC_PANEL_CONFIG`);
-      assert.ok(GENERIC_PANEL_CONFIG[mod].label, `${mod} debe tener label`);
-      assert.ok(GENERIC_PANEL_CONFIG[mod].bodyKey, `${mod} debe tener bodyKey`);
+describe('lo que se envia a cada modulo', () => {
+  it('solo red y energia no tienen casillas', () => {
+    assert.deepEqual(MODULE_KEYS.filter((k) => !PANELS[k]), ['network', 'power']);
+  });
+
+  it('usa el campo y los ids que valida el servidor', () => {
+    const cases = {
+      services: [[{ name: 'Svc' }], 'services', 'Svc'],
+      apps: [[{ id: 'A.B' }], 'apps', 'A.B'],
+      gaming: [[{ id: 'hags' }], 'settings', 'hags'],
+      integrity: [[{ action: 'RestoreHealth' }], 'actions', 'RestoreHealth'],
+      contextmenu: [[{ regPath: 'HKCR\\x' }], 'handlers', 'HKCR\\x'],
+      oemdebloat: [[{ serviceName: 'Dell' }], 'services', 'Dell'],
+      searchindex: [[{ id: 'web' }], 'settings', 'web'],
+      smartdisk: [[{ id: 'trim_all' }], 'actions', 'trim_all'],
+      shadercache: [[{ id: 'nvidia' }], 'caches', 'nvidia'],
+      updates: [[{ id: 'V.P' }], 'packages', 'V.P'],
+      cleanup: [[{ key: 'temp' }], 'cleanCategories', 'temp'],
+    };
+    for (const [module, [raw, field, id]] of Object.entries(cases)) {
+      assert.deepEqual(bodyFor(module, raw, {}, { [field]: [id] })[field], [id], module);
     }
   });
 
-  it('los bodyKeys coinciden con lo esperado por el backend', () => {
-    assert.equal(GENERIC_PANEL_CONFIG.gaming.bodyKey, 'settings');
-    assert.equal(GENERIC_PANEL_CONFIG.integrity.bodyKey, 'actions');
-    assert.equal(GENERIC_PANEL_CONFIG.contextmenu.bodyKey, 'handlers');
-    assert.equal(GENERIC_PANEL_CONFIG.oemdebloat.bodyKey, 'services');
-    assert.equal(GENERIC_PANEL_CONFIG.searchindex.bodyKey, 'settings');
-    assert.equal(GENERIC_PANEL_CONFIG.smartdisk.bodyKey, 'actions');
-    assert.equal(GENERIC_PANEL_CONFIG.shadercache.bodyKey, 'caches');
-    assert.equal(GENERIC_PANEL_CONFIG.updates.bodyKey, 'packages');
+  it('privacidad viaja por id: por posicion, la seleccion de otra lista elegia ajustes al azar', () => {
+    const raw = [{ id: 'telemetry', safe: true }, { id: 'spotlight', safe: false }];
+    assert.deepEqual(bodyFor('privacy', raw), { settings: ['spotlight'] });
   });
 
-  it('renderItem formatea adecuadamente los items', () => {
-    const gamingItem = GENERIC_PANEL_CONFIG.gaming.renderItem({
-      name: 'Game Mode',
-      optimized: true,
-      currentLabel: 'Activado (1)',
-    });
-    assert.equal(gamingItem.title, 'Game Mode');
-    assert.ok(gamingItem.subtitle.includes('Ya optimizado'));
+  it('descarta lo elegido que ya no esta en la lista', () => {
+    assert.deepEqual(bodyFor('gaming', [{ id: 'hags' }], {}, { settings: ['hags', 'fantasma'] }), { settings: ['hags'] });
+  });
 
-    const oemItem = GENERIC_PANEL_CONFIG.oemdebloat.renderItem({
-      oem: 'Dell',
-      name: 'Dell SupportAssist',
-      desc: 'Telemetría',
-      startMode: 'Auto',
-    });
-    assert.equal(oemItem.prefix, 'Dell');
-    assert.equal(oemItem.title, 'Dell SupportAssist');
+  it('el menu contextual no ofrece ni marca los elementos del sistema', () => {
+    const [group] = buildGroups('contextmenu', [{ regPath: 'a', isSystem: true }, { regPath: 'b' }]);
+    assert.deepEqual(group.items.map(group.id), ['b']);
+  });
+
+  it('los procesos riesgosos viajan solo si se acepto el riesgo', () => {
+    const raw = { known: [{ pid: 1 }, { pid: 2 }], unknown: [], risky: [{ pid: 9 }] };
+    const chosen = { processes: ['1', '2'], riskyProcesses: ['9'] };
+    assert.deepEqual(bodyFor('ram', raw, {}, chosen), { processes: '1,2', unknownProcesses: '', riskyProcesses: '', cleanMode: 'soft', minRamMB: 50 });
+    assert.equal(bodyFor('ram', raw, { riskyAck: true }, chosen).riskyProcesses, '9');
+    assert.deepEqual(pickedIds(buildGroups('ram', raw)[2], chosen, DEFAULT_OPTIONS), []);
+  });
+
+  it('inicio arma sus cuatro listas aunque falte alguna', () => {
+    const groups = buildGroups('startup', { programs: [{ id: 'p' }], disabledTasks: [{ id: 't' }] });
+    assert.deepEqual(actionBody('startup', groups, { programs: ['p'], enableTasks: ['t'] }, DEFAULT_OPTIONS),
+      { programs: ['p'], tasks: [], enablePrograms: [], enableTasks: ['t'] });
+  });
+
+  it('limpieza ofrece sus categorias antes de escanear y no marca ninguna', () => {
+    const groups = buildGroups('cleanup', null);
+    assert.equal(groups[0].items.length, 9);
+    assert.deepEqual(defaultSelection(groups), { cleanCategories: [] });
+  });
+
+  it('el escaneo lleva solo las opciones de su modulo', () => {
+    assert.deepEqual(scanBody('ram', DEFAULT_OPTIONS), { cleanMode: 'soft', minRamMB: 50 });
+    assert.deepEqual(scanBody('gaming', DEFAULT_OPTIONS), {});
+  });
+});
+
+describe('como se muestra', () => {
+  it('ningun elemento dice "undefined" con los datos que deja el escaneo', () => {
+    const { renderItem } = PANELS.services[0];
+    assert.equal(renderItem({ name: 'Svc', displayName: 'Servicio', state: 'Running' }).subtitle, 'Svc — Running');
+    assert.equal(PANELS.ram[0].renderItem({ name: 'a.exe', pid: 7, memMB: 90 }).subtitle, 'PID: 7 — 90 MB');
+    assert.equal(PANELS.oemdebloat[0].renderItem({ oem: 'Dell', name: 'X', desc: 'd', startMode: 'Auto' }).prefix, 'Dell');
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, NavLink, useParams } from 'react-router-dom';
 import Dashboard from './components/Dashboard';
 import ReportViewer from './components/ReportViewer';
 import Scheduler from './components/Scheduler';
@@ -8,18 +8,41 @@ import RestoreManager from './components/RestoreManager';
 import LargeFilesHunter from './components/LargeFilesHunter';
 import ErrorBoundary from './components/ErrorBoundary';
 import CommandPalette from './components/CommandPalette';
+import ActivityBar from './components/ActivityBar';
 import { MODULES, MODULE_KEYS } from './modules';
 import { ModuleIcon } from './components/ModuleIcon';
 import { API_BASE } from './config';
-import { setOnJobFinished } from './lib/jobs';
+import { connectJobs, describeJob, isLive, onJobFinished, useConnected, usePick } from './lib/jobs';
 import { mergeStatus } from './lib/status';
+
+// `key`: cada modulo es una pantalla nueva. Reusar la anterior dejaba su lista y su
+// seleccion a la vista hasta que cargaba la otra, y se podian enviar.
+function ModuleRoute() {
+  const { module } = useParams();
+  return <ReportViewer key={module} module={module} />;
+}
+
+/** Entrada del menu, marcada mientras algo de esa pantalla corre. */
+function NavItem({ to, icon, children, end }) {
+  const busy = usePick((all) => all.some((j) => isLive(j) && (
+    describeJob(j).to === to || j.modules.some((m) => to === `/report/${m}`)
+  )));
+  return (
+    <NavLink to={to} end={end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+      <ModuleIcon path={icon} size={16} />
+      {children}
+      {busy && <span className="job-mark" title="En curso" aria-hidden="true" />}
+    </NavLink>
+  );
+}
 
 export default function App() {
   const [systemStatus, setSystemStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
-  const [isOnline, setIsOnline] = useState(false);
+  const connected = useConnected();
+  const isOnline = connected === true;
   const [paletteOpen, setPaletteOpen] = useState(false);
   // tokens.css define los dos modos desde el principio, pero nada seteaba
   // nunca `data-theme`, asi que el modo claro era inalcanzable.
@@ -65,7 +88,6 @@ export default function App() {
         setSystemStatus((prev) => mergeStatus(prev, data));
         setError(null);
         setRefreshFailed(false);
-        setIsOnline(true);
         setLoading(false);
         return true;
       } catch (err) {
@@ -77,7 +99,6 @@ export default function App() {
         if (!isMountedRef.current) return false;
         if (hasDataRef.current) setRefreshFailed(true);
         else setError(err.message || 'Error de conexión con el backend');
-        setIsOnline(false);
         setLoading(false);
         return false;
       }
@@ -98,15 +119,14 @@ export default function App() {
       fetchStatus({ maxRetries: 1, retryDelay: 500 });
     }, 30000);
 
-    // Gancho del store de jobs: refresca el estado al terminar cualquier operacion.
-    setOnJobFinished(() => {
-      fetchStatus({ maxRetries: 2, retryDelay: 400 });
-    });
+    const closeJobs = connectJobs();
+    const offFinished = onJobFinished(() => fetchStatus({ maxRetries: 2, retryDelay: 400 }));
 
     return () => {
       isMountedRef.current = false;
       clearInterval(interval);
-      setOnJobFinished(null);
+      offFinished();
+      closeJobs();
     };
   }, [fetchStatus]);
 
@@ -154,48 +174,26 @@ export default function App() {
             <kbd style={{ fontSize: '0.65rem', padding: '1px 5px', border: '1px solid var(--color-border-subtle)', borderRadius: 3 }}>Ctrl+K</kbd>
           </button>
 
-          {/* Rail con los 21 modulos y vistas principales */}
+          {/* Rail con los modulos y vistas principales */}
           <div className="nav-links">
             <span className="nav-section-title">Principal</span>
-            <NavLink to="/" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} end>
-              <ModuleIcon path="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" size={16} />
-              Dashboard
-            </NavLink>
-            <NavLink to="/historial" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <ModuleIcon path="M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2" size={16} />
-              Historial
-            </NavLink>
-            <NavLink to="/restauracion" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <ModuleIcon path="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" size={16} />
-              Restauración
-            </NavLink>
-            <NavLink to="/archivos-grandes" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <ModuleIcon path="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" size={16} />
-              Archivos Grandes
-            </NavLink>
-            <NavLink to="/scheduler" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <ModuleIcon path="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" size={16} />
-              Programador
-            </NavLink>
+            <NavItem to="/" icon="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" end>Dashboard</NavItem>
+            <NavItem to="/historial" icon="M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2">Historial</NavItem>
+            <NavItem to="/restauracion" icon="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z">Restauración</NavItem>
+            <NavItem to="/archivos-grandes" icon="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z">Archivos Grandes</NavItem>
+            <NavItem to="/scheduler" icon="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z">Programador</NavItem>
 
             <span className="nav-section-title">Módulos de Optimización</span>
             {MODULE_KEYS.map((key) => (
-              <NavLink
-                key={key}
-                to={`/report/${key}`}
-                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              >
-                <ModuleIcon path={MODULES[key].icon} size={16} />
-                {MODULES[key].label}
-              </NavLink>
+              <NavItem key={key} to={`/report/${key}`} icon={MODULES[key].icon}>{MODULES[key].label}</NavItem>
             ))}
           </div>
 
           {/* role=status para que un lector de pantalla anuncie el cambio de
               conexion, que antes solo se comunicaba por color. */}
           <div className="status-badge" role="status">
-            <span className={`status-dot ${isOnline ? 'online' : 'offline'}`} />
-            <span>{isOnline ? 'Conectado' : 'Sin conexión'}</span>
+            <span className={`status-dot ${isOnline ? 'online' : connected === false ? 'offline' : ''}`} />
+            <span>{isOnline ? 'Conectado' : connected === false ? 'Sin conexión' : 'Conectando…'}</span>
           </div>
 
           <button
@@ -214,6 +212,7 @@ export default function App() {
         </nav>
 
         {/* Central Router Container */}
+        <div className="main-column">
         <main className="main-content">
             <Routes>
               <Route 
@@ -228,13 +227,15 @@ export default function App() {
                   /> 
                 } 
               />
-              <Route path="/report/:module" element={<ReportViewer />} />
+              <Route path="/report/:module" element={<ModuleRoute />} />
               <Route path="/historial" element={<History />} />
               <Route path="/restauracion" element={<RestoreManager />} />
               <Route path="/archivos-grandes" element={<LargeFilesHunter />} />
               <Route path="/scheduler" element={<Scheduler />} />
             </Routes>
         </main>
+        <ActivityBar />
+        </div>
         </div>
       </ErrorBoundary>
     </BrowserRouter>

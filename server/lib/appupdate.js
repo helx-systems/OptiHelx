@@ -24,6 +24,9 @@ export async function checkUpdate() {
   const fail = (message, cause) => { throw Object.assign(new Error(message, { cause }), { statusCode: 502 }); };
   const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: HEADERS, signal: AbortSignal.timeout(10000) })
     .catch((err) => fail('No se pudo contactar a GitHub. Revisa tu conexión.', err));
+  if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
+    fail('GitHub alcanzó el límite de consultas por hora para tu conexión. Inténtalo de nuevo más tarde.');
+  }
   if (!res.ok) fail(`No se pudo buscar actualizaciones: GitHub respondió ${res.status}.`);
   const release = await res.json();
   const latest = parse(release.tag_name)?.join('.') ?? null;

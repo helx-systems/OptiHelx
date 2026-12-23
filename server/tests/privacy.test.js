@@ -1,6 +1,12 @@
+// Sin comandos reales: el resultado depende de como este el registro, asi que se simula.
+import './support/sandbox.js';
+import { fakeWindows } from './support/fake-spawn.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { runPrivacyActionNative } from '../lib/privacy.js';
+
+const { runPrivacyActionNative } = await import('../lib/privacy.js');
+// Ninguna clave configurada: todos los ajustes quedan por proteger.
+fakeWindows(() => ({ code: 1 }));
 
 describe('Optimizador de Privacidad del Sistema (privacy.js)', () => {
   it('runPrivacyActionNative maneja selección vacía sin errores', async () => {

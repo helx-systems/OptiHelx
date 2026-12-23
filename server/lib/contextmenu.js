@@ -161,6 +161,11 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
       if (m) currentClsid = m[1].trim();
     }
 
+    if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {
+      writeLog(`- ${targetKey}: Es parte de Windows; no se toca.`);
+      continue;
+    }
+
     if (currentClsid && (currentClsid.startsWith('-') || currentClsid === '-')) {
       writeLog(`- ${targetKey}: Ya está deshabilitado.`);
       continue;

@@ -1,6 +1,7 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
+import { parseScQc, START_TYPE_BY_CODE } from './services.js';
 
 // ═══════════════════════════════════════════════════════
 // Auditor y Optimizador de Servicios OEM (Fabricantes)
@@ -163,12 +164,17 @@ export async function runOemDebloatActionNative(envVars, onOutput, onProgress) {
 
     // Consultar estado previo del servicio con sc qc
     const qc = await spawnCapture('sc.exe', ['qc', svc]);
-    let prevStart = 'auto';
-    if (qc.code === 0 && qc.stdout) {
-      if (qc.stdout.includes('DEMAND_START')) prevStart = 'demand';
-      else if (qc.stdout.includes('DISABLED')) prevStart = 'disabled';
-      else if (qc.stdout.includes('AUTO_START')) prevStart = 'auto';
+    const info = qc.code === 0 ? parseScQc(qc.stdout) : null;
+    if (!info) {
+      if (!dryRun) reportFailure(`Leer el servicio ${svc}`);
+      writeLog(`- ${svc}: no se pudo leer su configuración actual; no se toca.`);
+      continue;
     }
+    if (!matchOemService(svc, info.displayName)) {
+      writeLog(`- ${svc}: No es un servicio de fabricante conocido; no se toca.`);
+      continue;
+    }
+    const prevStart = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
 
     if (prevStart === targetMode) {
       writeLog(`- ${svc}: Ya está configurado en inicio ${targetMode}.`);

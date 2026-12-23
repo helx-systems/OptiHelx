@@ -171,7 +171,7 @@ export function isSystemServicePath(binaryPath, serviceName = '') {
 }
 
 // `sc config start=` acepta estos; el codigo numerico viene de `sc qc`.
-const START_TYPE_BY_CODE = { 2: 'auto', 3: 'demand', 4: 'disabled' };
+export const START_TYPE_BY_CODE = { 2: 'auto', 3: 'demand', 4: 'disabled' };
 
 export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('services', onOutput);

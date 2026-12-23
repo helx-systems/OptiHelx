@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import {
   spawnCapture, commandExists, padRight,
-  makeLogger, makeGuard, prepareReport, finishReport,
+  makeLogger, makeGuard, prepareReport, finishReport, reportFailure,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -242,6 +242,10 @@ function isValidNpmName(name) {
     && /^(?:@[a-z0-9~-][a-z0-9._~-]*\/(?!\.{1,2}$)[a-z0-9._~-]+|[a-z0-9~][a-z0-9._~-]*)$/i.test(name);
 }
 
+// pip y choco: sin direcciones, rutas ni opciones, que ambos aceptan en lugar de un nombre.
+const isPlainName = (name) => /^[a-z0-9][a-z0-9._-]{0,213}$/i.test(name);
+const NAME_RULES = { npm: isValidNpmName, pip: isPlainName, choco: isPlainName };
+
 export async function checkNpmUpdates() {
   if (!(await commandExists('npm'))) {
     return { count: 0, error: false, items: [], block: 'npm no está disponible en este sistema.' };
@@ -422,9 +426,11 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
 
     writeLog(`\n[${i + 1}/${targetItems.length}] Actualizando ${item.name} (${item.manager.toUpperCase()})...`);
 
-    if (item.manager === 'npm' && !isValidNpmName(item.name)) {
-      writeLog(`  - [FALLO] Nombre de paquete npm no válido; no se ejecuta.`);
-      results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: 'Nombre de paquete npm no válido' });
+    if (NAME_RULES[item.manager]?.(item.name) === false) {
+      const error = `Nombre de paquete ${item.manager} no válido`;
+      reportFailure(error);
+      writeLog(`  - [FALLO] ${error}; no se ejecuta.`);
+      results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error });
       continue;
     }
 

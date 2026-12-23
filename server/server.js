@@ -37,6 +37,7 @@ import { getSystemTelemetry } from './lib/system.js';
 import { getRestorePoints, createRestorePoint, validateRestoreDescription } from './lib/restore.js';
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
+import { assertOffered } from './lib/selection.js';
 import { generateSystemExport } from './lib/exportreport.js';
 import {
   listScheduledProfiles,
@@ -942,6 +943,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
   }
 
   const { module } = req.params;
+  assertOffered(module, envVars);
   const dryRun = envVars.DRY_RUN === 'true';
   launch(res, {
     key: `action:${module}`,

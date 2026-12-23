@@ -285,6 +285,7 @@ describe('rutas', () => {
     const h = held();
     ACTION_HANDLERS.power = h.run;
     const guid = '381b4222-f694-41f0-9685-ff5bb260df2e';
+    finishReport(prepareReport('power'), ['# x'], {}, () => {}, [{ guid }]);
     const first = await call('/api/action/power', { body: { planGuid: guid, dryRun: true } });
     const dup = await call('/api/action/power', { body: { planGuid: guid, dryRun: true } });
     assert.equal(dup.status, 409);

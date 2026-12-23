@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, before, after } from 'node:test';
@@ -8,6 +9,9 @@ import assert from 'node:assert/strict';
 const PORT = 3200 + Math.floor(Math.random() * 500);
 process.env.PORT = String(PORT);
 process.env.NODE_ENV = 'test';
+const dataDir = mkdtempSync(join(tmpdir(), 'optihelx-e2e-'));
+process.env.OPTIHELX_DATA_DIR = dataDir;
+const { finishReport, prepareReport } = await import('../lib/shared.js');
 
 function request(path, options = {}) {
   return new Promise((resolve, reject) => {
@@ -52,6 +56,7 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
   after(async () => {
     const { stopServer } = await import('../server.js');
     stopServer();
+    rmSync(dataDir, { recursive: true, force: true });
   });
 
   it('GET /api/health responde status ok', async () => {
@@ -95,6 +100,15 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
     assert.ok(res.json?.error.includes('seleccionado'));
   });
 
+  // Estos modulos solo aceptan lo que ofrecio el ultimo escaneo.
+  const SCANNED = {
+    oemdebloat: [{ serviceName: 'TestService' }],
+    contextmenu: [{ regPath: 'HKCR\\*\\shellex\\ContextMenuHandlers\\Test' }],
+    services: [{ name: 'Spooler' }],
+    apps: [{ id: 'FakeApp.FakeApp' }],
+    ram: { known: [{ pid: 1234 }], unknown: [], risky: [] },
+    updates: [{ id: 'Obsidian.Obsidian' }],
+  };
   const testModules = [
     { mod: 'gaming', body: { dryRun: true, settings: 'gamemode' } },
     { mod: 'searchindex', body: { dryRun: true, settings: 'disablewebsearch' } },
@@ -115,6 +129,7 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
 
   for (const { mod, body } of testModules) {
     it(`POST /api/action/${mod} en dryRun termina bien y no registra cambios`, async () => {
+      if (SCANNED[mod]) finishReport(prepareReport(mod), ['# escaneo de prueba'], {}, () => {}, SCANNED[mod]);
       const res = await request(`/api/action/${mod}`, { method: 'POST', body });
       assert.equal(res.statusCode, 202);
       const job = await finishedJob(res.json.job.id);

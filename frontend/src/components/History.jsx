@@ -22,22 +22,24 @@ function renderTimelineSummary(moduleKey, counts = {}) {
         ? `${counts.total} ${counts.total === 1 ? 'actualización pendiente' : 'actualizaciones pendientes'}`
         : 'Revisión de paquetes finalizada';
     case 'startup':
-      return `${(counts.programs || 0) + (counts.tasks || 0)} elementos de inicio`;
+      return counts.startup_programs != null
+        ? `${counts.startup_programs.count + (counts.logon_tasks?.enabled ?? 0)} elementos de inicio`
+        : 'Inicio de Windows revisado';
     case 'ram':
-      return counts.processesScanned
-        ? `${counts.processesScanned} procesos analizados`
+      return counts.total_processes
+        ? `${counts.total_processes} procesos analizados`
         : 'Diagnóstico de memoria finalizado';
     case 'apps':
-      return counts.totalApps != null
-        ? `${counts.totalApps} aplicaciones instaladas`
+      return counts.apps_count != null
+        ? `${counts.apps_count} aplicaciones instaladas`
         : 'Catálogo de winget actualizado';
     case 'privacy':
-      return counts.exposedCount != null
-        ? `${counts.exposedCount} ajustes expuestos`
+      return counts.total_settings != null
+        ? `${counts.total_settings - counts.hardened_count} ajustes expuestos`
         : 'Auditoría de privacidad finalizada';
     case 'services':
-      return counts.thirdParty != null
-        ? `${counts.thirdParty} servicios de terceros detectados`
+      return counts.third_party_total != null
+        ? `${counts.third_party_total} servicios de terceros detectados`
         : 'Servicios analizados';
     default:
       return 'Reporte generado con éxito';
@@ -49,6 +51,7 @@ export default function History() {
   const [tab, setTab] = useState('changes'); // 'changes' | 'timeline'
   const [changes, setChanges] = useState([]);
   const [timeline, setTimeline] = useState([]);
+  const [unreadable, setUnreadable] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const job = usePick((all) => latest(all, (key) => key.startsWith('undo:')));
@@ -59,7 +62,8 @@ export default function History() {
     const res = await fetch(`${API_BASE}/changes`);
     if (!res.ok) throw new Error('No se pudo leer el historial de cambios');
     const data = await res.json();
-    return Array.isArray(data?.changes) ? data.changes : [];
+    setUnreadable(data.unreadable);
+    return data.changes;
   }, []);
 
   const fetchTimeline = useCallback(async () => {
@@ -101,7 +105,7 @@ export default function History() {
           <div>
             <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>Historial y Auditoría</h1>
             <p style={{ margin: 'var(--space-1) 0 0 0', color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
-              Registro inmutable de cambios aplicados al sistema y cronología de escaneos.
+              Cambios aplicados al sistema y cronología de escaneos.
             </p>
           </div>
 
@@ -123,9 +127,14 @@ export default function History() {
       </header>
 
       {error && (
-        <div className="glass-panel" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)', color: 'var(--color-danger)' }}>
-          {error}
+        <div className="glass-panel" role="alert" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)', color: 'var(--color-danger)' }}>
+          {error} <button type="button" className="btn btn-sm btn-secondary" onClick={loadData}>Reintentar</button>
         </div>
+      )}
+      {unreadable.length > 0 && (
+        <p className="inline-error" role="alert">
+          El diario de {unreadable.map((m) => MODULES[m].label).join(', ')} está dañado y faltan sus cambios anteriores. El archivo se conserva en la carpeta de reportes del módulo.
+        </p>
       )}
 
       {job && <div className="glass-panel job-panel"><JobStatus job={job} /></div>}
@@ -139,7 +148,7 @@ export default function History() {
         </div>
       ) : tab === 'changes' ? (
         /* PESTAÑA: DIARIO DE CAMBIOS */
-        changes.length === 0 ? (
+        changes.length === 0 ? error ? null : (
           <div className="empty-wrapper glass-panel">
             <h2>Todavía no hay cambios registrados</h2>
             <p style={{ margin: 0 }}>Cuando ejecutes una acción, cada cambio quedará registrado acá con su estado de reversibilidad.</p>

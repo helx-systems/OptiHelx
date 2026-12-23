@@ -46,18 +46,7 @@ export async function checkTrimStatus() {
   return { enabled, raw: r.stdout.trim() };
 }
 
-export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64, dryRun = false) {
-  if (dryRun) {
-    return {
-      ok: true,
-      sizeMB,
-      writeSpeedMBs: 480.5,
-      readSpeedMBs: 2200.0,
-      drive: driveLetter || 'C:',
-      dryRun: true,
-    };
-  }
-
+export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64) {
   let targetDir = os.tmpdir();
   if (driveLetter && /^[A-Za-z]:?$/.test(driveLetter)) {
     const root = driveLetter.endsWith('\\') ? driveLetter : `${driveLetter}\\`;
@@ -103,7 +92,6 @@ export async function runDiskSpeedBenchmark(driveLetter, sizeMB = 64, dryRun = f
       writeSpeedMBs: writeSpeed,
       readSpeedMBs: readSpeed,
       drive: targetDir,
-      dryRun: false,
     };
   } finally {
     try {
@@ -127,20 +115,14 @@ async function getPhysicalDisks() {
     const list = Array.isArray(parsed) ? parsed : [parsed];
     return list.map((d) => {
       const wear = d.Wear !== null && d.Wear !== undefined ? Number(d.Wear) : null;
-      let healthPercent = 100;
-      if (wear !== null && !Number.isNaN(wear)) {
-        healthPercent = Math.max(0, Math.min(100, 100 - wear));
-      } else {
-        const h = String(d.HealthStatus || '').toLowerCase();
-        if (h === 'warning') healthPercent = 70;
-        else if (h === 'unhealthy') healthPercent = 35;
-      }
+      // Solo si el disco informa su desgaste; el estado de Windows no es un porcentaje.
+      const healthPercent = wear === null || Number.isNaN(wear) ? null : Math.max(0, Math.min(100, 100 - wear));
 
       return {
         id: String(d.DeviceId ?? ''),
         name: String(d.FriendlyName ?? 'Unidad de Disco'),
         type: String(d.MediaType ?? 'Desconocido'),
-        health: String(d.HealthStatus ?? 'Healthy'),
+        health: String(d.HealthStatus ?? 'Desconocido'),
         healthPercent,
         status: String(d.OperationalStatus ?? 'OK'),
         temperature: d.Temperature !== null && d.Temperature !== undefined ? `${d.Temperature}°C` : null,
@@ -182,7 +164,7 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     '',
     '| ID | Modelo | Tipo | Capacidad | Salud SMART | Estado |',
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
-    ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.healthPercent}% (${d.health}) | ${d.status} |`),
+    ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.health}${d.healthPercent === null ? '' : ` (${d.healthPercent}% de vida útil)`} | ${d.status} |`),
     '',
     '## Acciones Recomendadas',
     '',
@@ -274,12 +256,15 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   }
 
   // 3. Manejo de Micro-Benchmark de Velocidad
-  if (rawActions.includes('benchmark') && !isCancelled()) {
+  if (rawActions.includes('benchmark') && dryRun) {
+    writeLog('[SIMULACION] Medir la velocidad escribiendo y leyendo un archivo temporal de 64 MB.');
+    results.push({ action: 'DISK_BENCHMARK', ok: true, simulated: true });
+  } else if (rawActions.includes('benchmark') && !isCancelled()) {
     if (onProgress) onProgress({ percent: 80, message: 'Ejecutando micro-benchmark de velocidad...' });
     writeLog('Iniciando micro-benchmark secuencial de velocidad (64 MB)...');
     const requestedDrive = rawDisks.find((disk) => /^[A-Za-z]:?$/.test(disk));
     try {
-      const bench = await runDiskSpeedBenchmark(requestedDrive || null, 64, dryRun);
+      const bench = await runDiskSpeedBenchmark(requestedDrive || null);
       results.push({
         action: 'DISK_BENCHMARK',
         ok: true,

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { selectVisible } from './panelConfig';
 
 const FILTER_FROM = 6; // con menos elementos se ven todos de un vistazo
 
@@ -10,6 +11,7 @@ export default function ItemCheckboxList({ group, selected, onSelect, disabled }
   const q = search.trim().toLowerCase();
   const rows = items.map((item) => ({ key: id(item), ...renderItem(item) }));
   const visible = rows.filter((r) => `${r.prefix ?? ''} ${r.title} ${r.subtitle ?? ''}`.toLowerCase().includes(q));
+  const mark = (on) => onSelect(selectVisible(group, visible.map((r) => r.key), selected, on));
   const toggle = (key) => onSelect(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
 
   return (
@@ -18,7 +20,7 @@ export default function ItemCheckboxList({ group, selected, onSelect, disabled }
       {hint && <p className="field-hint">{hint}</p>}
 
       <div className="item-tools">
-        {rows.length >= FILTER_FROM && (
+        {(rows.length >= FILTER_FROM || search) && (
           <input
             type="search"
             className="input"
@@ -29,16 +31,8 @@ export default function ItemCheckboxList({ group, selected, onSelect, disabled }
           />
         )}
         <span className="item-count">{selected.length} de {rows.length}</span>
-        {bulk && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => onSelect(items.filter((it) => bulk === true || bulk(it)).map(id))}
-          >
-            {bulkLabel}
-          </button>
-        )}
-        <button type="button" className="btn btn-sm" onClick={() => onSelect([])}>Ninguno</button>
+        {bulk && <button type="button" className="btn btn-sm" onClick={() => mark(true)}>{bulkLabel}</button>}
+        <button type="button" className="btn btn-sm" onClick={() => mark(false)}>Ninguno</button>
       </div>
 
       <div className="checkbox-list">

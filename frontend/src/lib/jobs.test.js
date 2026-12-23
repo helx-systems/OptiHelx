@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  receive, disconnected, start, cancel, getJobs, onJobFinished, findBlocker, latest, describeJob, outcome, resetForTests,
+  receive, disconnected, start, cancel, getJobs, onJobFinished, findBlocker, latest, describeJob, outcome, ack, isAcked, resetForTests,
 } from './jobs.js';
 
 const job = (over = {}) => ({
@@ -47,6 +47,14 @@ describe('espejo del servidor', () => {
     receive('snapshot', { jobs: [job()] });
     assert.equal(one().status, 'running');
   });
+
+  it('un corte breve no deja por leido el resultado que todavia no llego', () => {
+    receive('snapshot', { jobs: [job()] });
+    disconnected();
+    ack(one());
+    receive('snapshot', { jobs: [job({ status: 'error', error: 'Falló X.', finishedAt: 2 })] });
+    assert.equal(isAcked(one()), false);
+  });
 });
 
 describe('pedir un trabajo', () => {
@@ -66,6 +74,12 @@ describe('pedir un trabajo', () => {
     };
     await start('scan:ram', '/scan/ram');
     assert.equal(one().status, 'done');
+  });
+
+  it('si la respuesta se pierde pero el stream ya lo mostro, no lo da por fallido', async () => {
+    globalThis.fetch = async () => { receive('job', job()); throw new TypeError('fetch failed'); };
+    await start('scan:ram', '/scan/ram');
+    assert.equal(one().status, 'running');
   });
 
   it('si ya corria (otra ventana), se engancha a ese', async () => {
@@ -88,12 +102,17 @@ describe('pedir un trabajo', () => {
     assert.match(one().error, /No se pudo contactar/);
   });
 
-  it('si la cancelacion no llega al servidor, se ve en la bitacora', async () => {
+  it('si la cancelacion no llega al servidor, se ve donde este el boton', async () => {
     receive('snapshot', { jobs: [job({ log: [] })] });
     globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
     await cancel(one());
     assert.equal(one().status, 'running');
-    assert.match(one().log[0].text, /No se pudo cancelar/);
+    assert.match(one().cancelError, /No se pudo cancelar/);
+    receive('job', job({ progress: { percentage: 50 } }));
+    assert.match(one().cancelError, /No se pudo cancelar/, 'el avance no lo borra');
+    reply(200, { job: job({ status: 'cancelling' }) });
+    await cancel(one());
+    assert.equal(one().cancelError, null);
   });
 });
 
@@ -121,6 +140,10 @@ describe('que se puede lanzar y que se cuenta', () => {
   it('el resultado no exagera ni esconde lo ya aplicado', () => {
     assert.match(outcome(job({ status: 'cancelled', mutates: true, changes: 2 })), /2 cambios aplicados/);
     assert.match(outcome(job({ status: 'cancelled' })), /No se cambió nada/);
+    assert.match(outcome(job({ key: 'action:apps', status: 'cancelled', mutates: true })), /instalador abierto/);
+    assert.match(outcome(job({ status: 'cancelled', mutates: true, error: 'winget no se dejó detener.' })), /no se dejó detener/);
+    assert.match(outcome(job({ key: 'action:startup', status: 'done', mutates: true })), /ningún cambio/);
+    assert.equal(outcome(job({ key: 'undo:startup', status: 'done', mutates: true })), 'Completado.');
     assert.match(outcome(job({ status: 'error', error: 'Falló X.', changes: 1 })), /Falló X\. .*1 cambio aplicado/);
     assert.match(outcome(job({ status: 'done', dryRun: true })), /no se cambió nada/);
     assert.equal(outcome(job({ progress: { current: 2, total: 4, module: 'ram' } })), 'Paso 2 de 4 · Memoria RAM');

@@ -92,7 +92,9 @@ export default function ReportViewer({ module }) {
 
   const run = (body) => start(`action:${module}`, `/action/${module}`, body);
   const body = () => actionBody(module, groups, selection, options);
-  const canRun = module === 'network' || groups.some((g) => pickedIds(g, selection, options).length > 0);
+  // Sin la lista a la vista no se ejecuta lo que quedo elegido de antes.
+  const listed = !panel.error && panel.raw !== undefined;
+  const canRun = module === 'network' || (listed && groups.some((g) => pickedIds(g, selection, options).length > 0));
   // Los de este modulo ya se ven arriba con su avance; se nombra solo el ajeno.
   const foreign = [applyBlocker, scanBlocker].find((b) => b && b.key !== job?.key);
 
@@ -155,7 +157,7 @@ export default function ReportViewer({ module }) {
           {SCAN_HINTS[module] && <p className="field-hint">{SCAN_HINTS[module]}</p>}
           <hr className="rule" />
 
-          <ModuleOptions module={module} panel={panel} disabled={!!scanBlocker} onSwitchPlan={(planGuid) => run({ planGuid })} />
+          <ModuleOptions module={module} panel={panel} disabled={!!(module === 'power' ? applyBlocker : scanBlocker)} onSwitchPlan={(planGuid) => run({ planGuid })} />
 
           {module !== 'power' && (
             <div className="run-actions">
@@ -167,7 +169,7 @@ export default function ReportViewer({ module }) {
               <button type="button" className="btn btn-primary btn-block" onClick={() => run(body())} disabled={!!applyBlocker || !canRun}>
                 {module === 'network' ? 'Limpiar caché DNS' : 'Ejecutar acciones'}
               </button>
-              {!canRun && !scanBlocker && <p className="field-hint">Selecciona al menos un elemento para habilitar la ejecución.</p>}
+              {listed && !canRun && !scanBlocker && <p className="field-hint">Selecciona al menos un elemento para habilitar la ejecución.</p>}
             </div>
           )}
           <BlockedBy job={foreign} />

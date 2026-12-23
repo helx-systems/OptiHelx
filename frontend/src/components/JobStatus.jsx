@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ack, cancel, describeJob, isLive, outcome } from '../lib/jobs';
+import { ack, cancel, close, describeJob, isLive, onScreen, outcome, useClosed } from '../lib/jobs';
 
 const STATUS_LABEL = {
   running: 'En curso', cancelling: 'Cancelando', done: 'Terminado', error: 'Falló', cancelled: 'Cancelado',
@@ -45,7 +45,7 @@ function JobLog({ job }) {
  * Un trabajo, en cualquier pantalla: que es, como va, como termino y como pararlo.
  *
  * @param {{ job, log?: boolean, link?: boolean, children? }} props
- * `log` muestra la salida; `link` agrega el acceso a su pantalla y el cierre del aviso.
+ * `log` muestra la salida; `link` es el aviso de la barra, con el acceso a su pantalla.
  */
 export default function JobStatus({ job, log = false, link = false, children }) {
   const live = isLive(job);
@@ -53,7 +53,10 @@ export default function JobStatus({ job, log = false, link = false, children }) 
   const pct = job.progress?.percentage;
 
   // Verlo terminado en su propia pantalla cuenta como leido.
-  useEffect(() => { if (!live && !link) ack(job); }, [live, link, job]);
+  useEffect(() => { if (!live && !link && !job.lost) ack(job); }, [live, link, job]);
+  // La barra de actividad no repite lo que ya se ve; antes de pintar, para que no parpadee.
+  useLayoutEffect(() => (link ? undefined : onScreen(job.key)), [link, job.key]);
+  if (useClosed(job)) return null;
 
   return (
     <section className="job-status" data-job={job.key} data-status={job.status} aria-label={title}>
@@ -65,6 +68,7 @@ export default function JobStatus({ job, log = false, link = false, children }) 
             {live && <Elapsed since={job.startedAt} />}
           </div>
           <div className="job-outcome" role={job.status === 'error' ? 'alert' : live ? undefined : 'status'}>{outcome(job)}</div>
+          {live && job.cancelError && <div className="job-outcome is-error" role="alert">{job.cancelError}</div>}
         </div>
         <div className="job-actions">
           {link && <Link className="btn btn-sm btn-quiet" to={to}>Ver</Link>}
@@ -73,7 +77,7 @@ export default function JobStatus({ job, log = false, link = false, children }) 
               {job.status === 'cancelling' ? 'Cancelando…' : 'Cancelar'}
             </button>
           )}
-          {link && !live && <button type="button" className="btn btn-sm btn-secondary" onClick={() => ack(job)}>Cerrar</button>}
+          {!live && !log && <button type="button" className="btn btn-sm btn-secondary" onClick={() => (link ? ack : close)(job)}>Cerrar</button>}
         </div>
       </div>
       {live && (

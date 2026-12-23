@@ -1,14 +1,13 @@
-import { useLocation } from 'react-router-dom';
 import JobStatus from './JobStatus';
-import { ack, describeJob, isAcked, isLive, useJobs } from '../lib/jobs';
+import { ack, isAcked, isLive, useJobs, useOnScreen } from '../lib/jobs';
 
 const MAX_FINISHED = 3;
 
-/** Lo que corre, o termino sin que lo vieras, en las demas pantallas. */
+/** Lo que corre, o termino sin que lo vieras, y no esta en esta pantalla. */
 export default function ActivityBar() {
-  const { pathname } = useLocation();
+  const visible = useOnScreen();
   // Los escaneos de un escaneo general se cuentan en el suyo.
-  const elsewhere = useJobs().filter((j) => !j.meta.parent && describeJob(j).to !== pathname);
+  const elsewhere = useJobs().filter((j) => !j.meta.parent && !visible.has(j.key));
   const live = elsewhere.filter(isLive);
   const finished = elsewhere.filter((j) => !isLive(j) && !isAcked(j)).sort((a, b) => b.finishedAt - a.finishedAt);
   const shown = [...live, ...finished.slice(0, MAX_FINISHED)];

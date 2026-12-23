@@ -6,7 +6,9 @@ import { API_BASE } from '../config.js';
 import { MODULES } from '../modules.js';
 
 const NOTIFY_MS = 50; // un escaneo emite decenas de lineas por segundo
-const RECONNECT_MS = 1000;
+const RECONNECT_MS = 1000; // se duplica en cada intento fallido, hasta MAX_RECONNECT_MS
+const MAX_RECONNECT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 30000; // el servidor responde al aceptar el trabajo, no al terminarlo
 const RATE_LIMIT_MSG = 'Demasiadas solicitudes seguidas. Espera unos minutos y reintenta.';
 const LOST_MSG = 'Se perdió la conexión con OptiHelx mientras corría: no se sabe si terminó.';
 
@@ -27,7 +29,10 @@ function notify() {
 function put(job) {
   const prev = jobs.get(job.key);
   // Los eventos `job` no traen la bitacora: se conserva la que ya se tenia.
-  const next = { ...job, log: job.log ?? (prev?.id === job.id ? prev.log : []) };
+  const known = prev?.id === job.id ? prev : null;
+  const next = { ...job, log: job.log ?? known?.log ?? [], cancelError: 'cancelError' in job ? job.cancelError : known?.cancelError };
+  // Se dio por perdido y volvio: lo que termine diciendo todavia no lo vio nadie.
+  if (known?.lost && !job.lost) forget(job);
   jobs.set(job.key, next);
   if (isLive(prev) && !isLive(next)) finishListeners.forEach((l) => l(next));
 }
@@ -38,7 +43,7 @@ export function receive(event, data) {
     connected = true;
     const present = new Set(data.jobs.map((j) => j.key));
     // Lo que el servidor ya no conoce (se reinicio) no puede seguir "corriendo".
-    for (const j of jobs.values()) if (isLive(j) && j.id && !present.has(j.key)) put({ ...j, status: 'error', error: LOST_MSG });
+    for (const j of jobs.values()) if (isLive(j) && j.id && !present.has(j.key)) put({ ...j, status: 'error', error: LOST_MSG, finishedAt: Date.now() });
     data.jobs.forEach(put);
   } else if (event === 'job') {
     put(data);
@@ -52,7 +57,7 @@ export function receive(event, data) {
 /** El stream se corto: el servidor murio o se reinicia. */
 export function disconnected() {
   connected = false;
-  for (const j of jobs.values()) if (isLive(j)) put({ ...j, status: 'error', error: LOST_MSG, finishedAt: Date.now() });
+  for (const j of jobs.values()) if (isLive(j)) put({ ...j, status: 'error', error: LOST_MSG, finishedAt: Date.now(), lost: true });
   notify();
 }
 
@@ -60,15 +65,18 @@ export function disconnected() {
 export function connectJobs() {
   let timer = null;
   let source = null;
+  let wait = RECONNECT_MS;
   const open = () => {
     source = new EventSource(`${API_BASE}/jobs/events`);
+    source.addEventListener('snapshot', () => { wait = RECONNECT_MS; });
     for (const name of ['snapshot', 'job', 'log']) {
       source.addEventListener(name, (e) => receive(name, JSON.parse(e.data)));
     }
     source.onerror = () => {
       source.close();
       disconnected();
-      timer = setTimeout(open, RECONNECT_MS);
+      timer = setTimeout(open, wait);
+      wait = Math.min(wait * 2, MAX_RECONNECT_MS);
     };
   };
   open();
@@ -76,7 +84,7 @@ export function connectJobs() {
 }
 
 async function request(path, options) {
-  const res = await fetch(`${API_BASE}${path}`, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const res = await fetch(`${API_BASE}${path}`, { headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...options });
   return { res, body: await res.json().catch(() => null) };
 }
 
@@ -109,6 +117,8 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
   } catch (err) {
     failure = `No se pudo contactar a OptiHelx: ${err.message}`;
   }
+  // Si el stream ya mostro el trabajo, se inicio aunque la respuesta se perdiera.
+  if (jobs.get(key).id) return;
   put({ ...local, status: 'error', error: failure, finishedAt: Date.now() });
   notify();
 }
@@ -117,11 +127,18 @@ export const startScan = (module, body) => start(`scan:${module}`, `/scan/${modu
 
 export async function cancel(job) {
   if (!job?.id) return;
+  const say = (cancelError) => {
+    const now = jobs.get(job.key);
+    if (now?.id !== job.id || !isLive(now)) return;
+    put({ ...now, cancelError });
+    notify();
+  };
+  say(null);
   try {
     const { res, body } = await request(`/jobs/${job.id}/cancel`, { method: 'POST' });
     if (!res.ok) throw new Error(body?.error || `El servidor respondió ${res.status}`);
   } catch (err) {
-    receive('log', { id: job.id, line: { type: 'error', text: `No se pudo cancelar: ${err.message}` } });
+    say(`No se pudo cancelar: ${err.message}`);
   }
 }
 
@@ -156,14 +173,37 @@ export const latest = (all, match) => all.filter((j) => match(j.key))
 const ACK_KEY = 'jobAcks';
 let acks = new Set(JSON.parse(globalThis.sessionStorage?.getItem(ACK_KEY) ?? '[]'));
 const ackId = (job) => job.id ?? `${job.key}@${job.startedAt}`;
+const closedId = (job) => `cerrado:${ackId(job)}`;
 export const isAcked = (job) => acks.has(ackId(job));
-export function ack(...finished) {
-  if (finished.every(isAcked)) return;
-  finished.forEach((j) => acks.add(ackId(j)));
-  acks = new Set([...acks].slice(-100));
-  globalThis.sessionStorage?.setItem(ACK_KEY, JSON.stringify([...acks]));
+export const ack = (...finished) => mark(...finished.map(ackId));
+/** Cierra el aviso tambien en su propia pantalla. */
+export const close = (job) => mark(ackId(job), closedId(job));
+export const useClosed = (job) => useSyncExternalStore(subscribe, () => !!job && acks.has(closedId(job)));
+
+function mark(...ids) {
+  if (ids.every((id) => acks.has(id))) return;
+  saveAcks([...acks, ...ids]);
   notify();
 }
+const forget = (job) => { if (acks.has(ackId(job))) saveAcks([...acks].filter((id) => id !== ackId(job) && id !== closedId(job))); };
+function saveAcks(ids) {
+  acks = new Set(ids.slice(-200));
+  globalThis.sessionStorage?.setItem(ACK_KEY, JSON.stringify([...acks]));
+}
+
+// Trabajos que la pantalla actual esta pintando. La barra muestra los demas, asi una
+// vista que todavia carga, o que fallo, no esconde lo que corre.
+let shown = [];
+export function onScreen(key) {
+  const set = (next) => { shown = next; listeners.forEach((l) => l()); };
+  set([...shown, key]);
+  return () => { const i = shown.indexOf(key); set(shown.filter((_, k) => k !== i)); };
+}
+let shownSet = { of: shown, set: new Set() };
+export const useOnScreen = () => useSyncExternalStore(subscribe, () => {
+  if (shownSet.of !== shown) shownSet = { of: shown, set: new Set(shown) };
+  return shownSet.set;
+});
 
 // ── Como se nombra y se cuenta ─────────────────────────────
 
@@ -196,12 +236,16 @@ export function outcome(job) {
   const applied = job.changes === 1 ? '1 cambio aplicado, se ve en Historial'
     : job.changes > 1 ? `${job.changes} cambios aplicados, se ven en Historial` : null;
   if (job.status === 'cancelled') {
-    if (applied) return `Cancelado a mitad: ${applied}.`;
-    return job.mutates ? 'Cancelado. No quedó ningún cambio registrado.' : 'Cancelado. No se cambió nada.';
+    // winget delega en instaladores que pueden no morir con el.
+    const installer = job.mutates && /^action:(updates|apps)$/.test(job.key) && 'Si ya había un instalador abierto, puede terminar por su cuenta.';
+    const what = applied ? `Cancelado a mitad: ${applied}.`
+      : job.mutates ? 'Cancelado. No quedó ningún cambio registrado.' : 'Cancelado. No se cambió nada.';
+    return [what, job.error, installer].filter(Boolean).join(' ');
   }
   if (job.status === 'error') return applied ? `${job.error} Antes del fallo: ${applied}.` : job.error;
   if (job.dryRun) return 'Simulación completada: no se cambió nada.';
-  return applied ? `Completado: ${applied}.` : 'Completado.';
+  if (applied) return `Completado: ${applied}.`;
+  return job.mutates && /^(action|profile|optimize)/.test(job.key) ? 'Completado. No se anotó ningún cambio en Historial.' : 'Completado.';
 }
 
 export function resetForTests() {
@@ -209,6 +253,7 @@ export function resetForTests() {
   list = [];
   connected = null;
   acks = new Set();
+  shown = [];
   listeners.clear();
   finishListeners.clear();
 }

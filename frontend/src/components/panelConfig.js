@@ -220,6 +220,28 @@ export const defaultSelection = (groups) => Object.fromEntries(
   groups.map((g) => [g.field, g.preselect ? g.items.filter(g.preselect).map(g.id) : []]),
 );
 
+/**
+ * La seleccion despues de recargar la lista: lo que ya estaba queda como lo dejo el
+ * usuario; lo nuevo, y lo que cambio de estado (una cache ya vaciada), como se recomienda.
+ */
+export function keepSelection(before, groups, selection) {
+  return Object.fromEntries(groups.map((g, i) => {
+    const suggests = (it) => !!g.preselect?.(it);
+    // El titulo distingue un PID que Windows le dio a otro programa.
+    const old = new Map(before[i].items.map((it) => [g.id(it), it]));
+    const same = (it) => old.has(g.id(it)) && suggests(old.get(g.id(it))) === suggests(it)
+      && g.renderItem(old.get(g.id(it))).title === g.renderItem(it).title;
+    return [g.field, g.items.filter((it) => (same(it) ? selection[g.field]?.includes(g.id(it)) : suggests(it))).map(g.id)];
+  }));
+}
+
+/** Marca o desmarca en bloque lo que se ve. Lo que oculta el filtro no se toca. */
+export function selectVisible({ items, id, bulk = true }, visible, selected, on) {
+  const hidden = selected.filter((key) => !visible.includes(key));
+  if (!on) return hidden;
+  return [...hidden, ...items.filter((it) => visible.includes(id(it)) && (bulk === true || bulk(it))).map(id)];
+}
+
 /** Lo elegido que existe en la lista a la vista y cuyo riesgo se acepto. */
 export const pickedIds = (group, selection, options) => (group.ack && !options[group.ack.option] ? [] : group.items
   .map(group.id).filter((id) => selection[group.field]?.includes(id)));

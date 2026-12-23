@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PANELS, DEFAULT_OPTIONS, actionBody, buildGroups, defaultSelection, pickedIds, scanBody } from '../components/panelConfig.js';
+import { PANELS, DEFAULT_OPTIONS, actionBody, buildGroups, defaultSelection, keepSelection, pickedIds, scanBody, selectVisible } from '../components/panelConfig.js';
 import { MODULE_KEYS } from '../modules.js';
 
 const bodyFor = (module, raw, options = {}, selection) => {
@@ -39,6 +39,27 @@ describe('lo que se envia a cada modulo', () => {
 
   it('descarta lo elegido que ya no esta en la lista', () => {
     assert.deepEqual(bodyFor('gaming', [{ id: 'hags' }], {}, { settings: ['hags', 'fantasma'] }), { settings: ['hags'] });
+  });
+
+  it('"Todos" y "Ninguno" no tocan lo que el filtro oculta', () => {
+    const [apps] = buildGroups('apps', [{ id: 'xbox' }, { id: 'editor' }, { id: 'correo' }]);
+    assert.deepEqual(selectVisible(apps, ['xbox'], [], true), ['xbox']);
+    assert.deepEqual(selectVisible(apps, ['xbox'], ['xbox', 'editor'], false), ['editor']);
+    const [cleanup] = buildGroups('cleanup', null);
+    const all = cleanup.items.map((it) => it.key);
+    assert.ok(!selectVisible(cleanup, all, ['recycle'], true).includes('recycle'), '"Solo seguras" quita lo demas');
+  });
+
+  it('volver a escanear respeta lo que el usuario marco y desmarco', () => {
+    const cache = (id, files, sizeMB) => ({ id, name: id, files, sizeMB });
+    const before = buildGroups('shadercache', [cache('nvidia', 5, 10), cache('dx', 3, 4)]);
+    const after = buildGroups('shadercache', [cache('nvidia', 6, 12), cache('dx', 0, 0), cache('intel', 1, 1)]);
+    // Se habia desmarcado nvidia; dx ya se vacio; intel es nueva.
+    assert.deepEqual(keepSelection(before, after, { caches: ['dx'] }), { caches: ['intel'] });
+    // Un PID reutilizado por otro programa no hereda la marca.
+    const ram = (name) => buildGroups('ram', { known: [{ pid: 10, name }], unknown: [], risky: [] });
+    assert.deepEqual(keepSelection(ram('a.exe'), ram('b.exe'), { processes: ['10'] }).processes, []);
+    assert.deepEqual(keepSelection(ram('a.exe'), ram('a.exe'), { processes: ['10'] }).processes, ['10']);
   });
 
   it('el menu contextual no ofrece ni marca los elementos del sistema', () => {

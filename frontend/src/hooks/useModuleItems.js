@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../config.js';
-import { buildGroups, defaultSelection, DEFAULT_OPTIONS } from '../components/panelConfig.js';
+import { buildGroups, defaultSelection, keepSelection, DEFAULT_OPTIONS } from '../components/panelConfig.js';
 
-// Lo elegido en cada modulo sobrevive a cambiar de pantalla. Vale solo para la
-// lista con la que se eligio: si un escaneo la cambia, se vuelve a lo recomendado.
-const drafts = new Map(); // modulo -> { signature, selection, options }
+// Lo elegido en cada modulo sobrevive a cambiar de pantalla y a volver a escanear.
+const drafts = new Map(); // modulo -> { items, selection, options }
 
 /** Elementos del ultimo escaneo de un modulo, con lo elegido y sus opciones. */
 export function useModuleItems(module) {
   const [raw, setRaw] = useState(undefined); // undefined: cargando; null: sin escanear
   const [error, setError] = useState(null);
-  const [draft, setDraft] = useState(() => drafts.get(module) ?? { signature: null, selection: {}, options: DEFAULT_OPTIONS });
+  const [draft, setDraft] = useState(() => drafts.get(module) ?? { items: undefined, selection: {}, options: DEFAULT_OPTIONS });
 
   useEffect(() => { drafts.set(module, draft); }, [module, draft]);
 
@@ -19,11 +18,15 @@ export function useModuleItems(module) {
       const res = await fetch(`${API_BASE}/reports/${module}/items`, { signal });
       if (!res.ok && res.status !== 404) throw new Error(`El servidor respondió ${res.status}`);
       const items = res.ok ? (await res.json()).items : null;
-      const signature = JSON.stringify(items);
       setRaw(items);
       setError(null);
-      setDraft((d) => (d.signature === signature ? d
-        : { ...d, signature, selection: defaultSelection(buildGroups(module, items)) }));
+      const next = buildGroups(module, items);
+      setDraft((d) => ({
+        items,
+        selection: d.items === undefined ? defaultSelection(next) : keepSelection(buildGroups(module, d.items), next, d.selection),
+        // El riesgo se acepta para la lista que se esta viendo.
+        options: { ...d.options, riskyAck: false },
+      }));
     } catch (err) {
       if (err.name !== 'AbortError') setError(err.message);
     }

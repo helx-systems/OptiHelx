@@ -1,5 +1,5 @@
 // Reemplaza child_process.spawn antes de importar lib/: ningun comando llega a Windows.
-// `respond(cmd, args)` devuelve { code, stdout, stderr }; `calls` guarda lo que se pidio.
+// `respond(cmd, args)` devuelve { code, stdout, stderr }, o { hang: true } si nunca termina; `calls` guarda lo que se pidio.
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
 
@@ -28,8 +28,9 @@ export const scQc = (name, displayName = name, start = '2   AUTO_START') => [
 
 createRequire(import.meta.url)('child_process').spawn = (cmd, args = []) => {
   calls.push([cmd, ...args].join(' '));
-  const { code = 0, stdout = '', stderr = '' } = respond(cmd, args) ?? {};
-  const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+  const { code = 0, stdout = '', stderr = '', hang = false } = respond(cmd, args) ?? {};
+  const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {}, pid: hang ? 999999 : undefined });
+  if (hang) return proc;
   setImmediate(() => {
     if (stdout) proc.stdout.emit('data', stdout);
     if (stderr) proc.stderr.emit('data', stderr);

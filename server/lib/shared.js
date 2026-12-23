@@ -166,6 +166,22 @@ export const TASK_TO_MODULE = Object.fromEntries(
 );
 
 export const VALID_MODULES = Object.keys(MODULES);
+
+// Los quito la 1.6.0: ya no escanean ni aplican nada, pero lo que cambiaron sigue en
+// Windows y su diario sigue en disco.
+const RETIRED_MODULES = Object.freeze({
+  adblock: Object.freeze({ dir: join(PROJECT_ROOT, 'adblock') }),
+  networkprivacy: Object.freeze({ dir: join(PROJECT_ROOT, 'networkprivacy-optimizer') }),
+  pagefile: Object.freeze({ dir: join(PROJECT_ROOT, 'pagefile-optimizer') }),
+  timers: Object.freeze({ dir: join(PROJECT_ROOT, 'timers-optimizer') }),
+  werfault: Object.freeze({ dir: join(PROJECT_ROOT, 'werfault-optimizer') }),
+});
+
+/** Modulos con diario de cambios: los actuales y los retirados que dejaron uno. */
+export const journalModules = () => [
+  ...VALID_MODULES,
+  ...Object.keys(RETIRED_MODULES).filter((m) => existsSync(join(RETIRED_MODULES[m].dir, 'reports', 'changes.json'))),
+];
 export const VALID_TASKS = Object.values(MODULES).map((m) => m.taskName);
 
 // ═══════════════════════════════════════════════════════
@@ -460,7 +476,7 @@ export function buildReportPath(moduleDir, prefix, date) {
 
 /** Directorio de reportes de un modulo, creandolo si falta. */
 function reportsDirOf(moduleKey) {
-  const dir = join(MODULES[moduleKey].dir, 'reports');
+  const dir = join((MODULES[moduleKey] ?? RETIRED_MODULES[moduleKey]).dir, 'reports');
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -786,7 +802,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
     let proc;
     let timedOut = false;
     let settled = false;
-    const signal = jobContext.getStore()?.signal;
+    const { signal, failures } = jobContext.getStore() ?? {};
     if (isCancelled()) {
       resolve({ code: -1, stdout: '', stderr: 'Cancelado', aborted: true });
       return;
@@ -801,7 +817,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000) {
       // cubre un hijo que no se deja matar, y entonces se dice.
       const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout, stderr: 'Cancelado', aborted: true }); };
       const cap = setTimeout(() => {
-        jobContext.getStore()?.failures?.push(`${cmd} no se dejó detener y puede seguir trabajando`);
+        failures?.push(`${cmd} no se dejó detener y puede seguir trabajando; si no termina solo, reinicia Windows antes de repetir`);
         finish();
       }, UNKILLABLE_MS);
       proc.once('close', finish);

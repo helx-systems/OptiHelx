@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MODULES } from '../modules';
+import { MODULES, moduleLabel } from '../modules';
 import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
 import JobStatus, { BlockedBy } from './JobStatus';
@@ -133,7 +133,7 @@ export default function History() {
       )}
       {unreadable.length > 0 && (
         <p className="inline-error" role="alert">
-          El diario de {unreadable.map((m) => MODULES[m].label).join(', ')} está dañado y faltan sus cambios anteriores. El archivo se conserva en la carpeta de reportes del módulo.
+          El diario de {unreadable.map(moduleLabel).join(', ')} está dañado y faltan sus cambios anteriores. El archivo se conserva en la carpeta de reportes del módulo.
         </p>
       )}
 
@@ -169,7 +169,7 @@ export default function History() {
                 {changes.map((c) => {
                   const key = `${c.module}-${c.id}`;
                   const isUndoing = isLive(job) && job.key === `undo:${c.module}` && job.meta.changeId === c.id;
-                  const modLabel = MODULES[c.module]?.label || c.module;
+                  const modLabel = moduleLabel(c.module);
                   return (
                     <tr key={key}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--color-ink-2)' }}>

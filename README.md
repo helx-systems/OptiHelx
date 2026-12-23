@@ -159,5 +159,5 @@ npm run dev
 3. Only the 16 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
 4. Every file deletion resolves the path with `realpath` and checks that it sits inside an allowed folder (`%TEMP%`, caches and similar).
 5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
-6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes.
+6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes. Changes logged by older versions can still be undone, including those of modules that 1.6.0 removed (except the ad blocker: History explains how to clear the hosts file).
 7. Endpoints use `express-rate-limit` and `helmet` security headers.

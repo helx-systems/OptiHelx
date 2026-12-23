@@ -1,0 +1,145 @@
+{
+  "services": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "services",
+      "action": "Detener servicio: VendorSvc",
+      "target": "VendorSvc",
+      "previousValue": "Running",
+      "newValue": "Stopped",
+      "reversible": true
+    },
+    {
+      "id": 1,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "services",
+      "action": "Deshabilitar servicio: VendorSvc",
+      "target": "VendorSvc",
+      "previousValue": "demand",
+      "newValue": "disabled",
+      "reversible": true
+    }
+  ],
+  "privacy": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "privacy",
+      "action": "Proteger",
+      "target": "HKCU\\Software\\A\\Enabled",
+      "valueType": "REG_DWORD",
+      "newValue": "0",
+      "previousValue": null,
+      "reversible": true
+    }
+  ],
+  "gaming": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "gaming",
+      "action": "Aplicar",
+      "target": "HKCU\\System\\GameConfigStore\\GameDVR_Enabled",
+      "valueType": "REG_DWORD",
+      "newValue": "0",
+      "previousValue": 1,
+      "reversible": true
+    }
+  ],
+  "contextmenu": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "contextmenu",
+      "action": "Deshabilitar handler",
+      "target": "HKCR\\*\\shellex\\ContextMenuHandlers\\Zip\\(Default)",
+      "valueType": "REG_SZ",
+      "newValue": "-{abc}",
+      "previousValue": "{abc}",
+      "reversible": true
+    }
+  ],
+  "smartdisk": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "smartdisk",
+      "action": "ENABLE_TRIM",
+      "target": "FileSystem_DisableDeleteNotify",
+      "previousValue": "1",
+      "reversible": true
+    }
+  ],
+  "searchindex": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "searchindex",
+      "action": "Optimizar",
+      "target": "HKLM\\SOFTWARE\\B\\C",
+      "valueType": "REG_DWORD",
+      "previousValue": 0,
+      "newValue": "1",
+      "reversible": true
+    }
+  ],
+  "oemdebloat": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "oemdebloat",
+      "action": "Configurar",
+      "target": "Service\\DellSupportAssist",
+      "previousValue": "auto",
+      "newValue": "demand",
+      "reversible": true
+    }
+  ],
+  "power": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "power",
+      "action": "Activar plan",
+      "target": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "previousValue": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "newValue": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "reversible": true
+    }
+  ],
+  "startup": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "startup",
+      "action": "Deshabilitar",
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\AcmeTray",
+      "previousValue": "%X%\\acme.exe",
+      "valueType": "REG_EXPAND_SZ",
+      "reversible": true
+    },
+    {
+      "id": 1,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "startup",
+      "action": "Deshabilitar tarea",
+      "target": "\\AcmeUpdate",
+      "previousValue": "Ready",
+      "newValue": "Disabled",
+      "reversible": true
+    }
+  ],
+  "ram": [
+    {
+      "id": 0,
+      "at": "2026-11-01T12:00:00.000Z",
+      "module": "ram",
+      "action": "Cerrar",
+      "target": "chrome (PID 10)",
+      "memMB": 200,
+      "tier": "risky",
+      "reversible": false
+    }
+  ]
+}

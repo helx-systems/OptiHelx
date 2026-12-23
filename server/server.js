@@ -5,7 +5,7 @@ import { readFileSync, existsSync, writeFileSync, statSync, renameSync } from 'f
 import { join, dirname, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
 import {
-  PROJECT_ROOT, MODULES, VALID_MODULES, VALID_TASKS,
+  PROJECT_ROOT, MODULES, VALID_MODULES, VALID_TASKS, journalModules,
   validateModule, validateDate, validateTask, validateTime, validateFrequency,
   validateWeekdays, validateIntervalDays, validateBooleanField, validateIndexList,
   validateDays, validateMinRamMB, normalizeSchTaskStatus,
@@ -504,7 +504,7 @@ app.get('/api/changes', safeHandler((_req, res) => {
 }));
 
 app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
-  validateModule(req.params.module);
+  if (!journalModules().includes(req.params.module)) validateModule(req.params.module);
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 0) {
     const err = new Error('id de cambio invalido');
@@ -520,7 +520,7 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
     exclusive: true,
     run: async ({ onOutput }) => {
       await undoChange(module, id);
-      await resyncModule(module, onOutput);
+      if (MODULES[module]) await resyncModule(module, onOutput);
     },
   });
 }));

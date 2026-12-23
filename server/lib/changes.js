@@ -1,6 +1,6 @@
 import { rename } from 'fs/promises';
 import {
-  VALID_MODULES, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
+  journalModules, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
 import { NO_VALUE } from './contextmenu.js';
 import { setDisabledRegistryEntry } from './startup.js';
@@ -73,6 +73,26 @@ const REVERTERS = {
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
 
+  async networkprivacy(change) {
+    return REVERTERS.privacy(change);
+  },
+
+  async pagefile(change) {
+    return REVERTERS.privacy(change);
+  },
+
+  async werfault(change) {
+    return REVERTERS.privacy(change);
+  },
+
+  async timers(change) {
+    const param = change.target.replace(/^BCD\\\{current\}\\/, '');
+    const r = await spawnCapture('bcdedit', change.previousValue === null
+      ? ['/deletevalue', param]
+      : ['/set', param, change.previousValue]);
+    return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+  },
+
   async power(change) {
     if (!change.previousValue) return { ok: false, detail: 'No hay esquema de energía anterior registrado' };
     const r = await spawnCapture('powercfg', ['/setactive', change.previousValue]);
@@ -118,6 +138,9 @@ const REVERTERS = {
   },
 };
 
+// El bloqueo de anuncios escribia el archivo hosts con un permiso y un script que ya no existen.
+const ADBLOCK_NOTE = 'El bloqueo de anuncios se retiró de la app. Para quitarlo, abre el archivo hosts como administrador y borra lo que hay entre las dos líneas "OPTIMIZADOR ADBLOCK".';
+
 /** `HKLM\Ruta\Larga\NombreDelValor` → [clave, nombre]. */
 function splitRegTarget(target) {
   const s = String(target);
@@ -130,10 +153,15 @@ function splitRegTarget(target) {
 export function listAllChanges() {
   const changes = [];
   const unreadable = [];
-  for (const key of VALID_MODULES) {
+  for (const key of journalModules()) {
     let damaged = damagedJournals(key).length > 0;
     try {
-      changes.push(...readChanges(key).map((c) => (undoneInVain(c) ? { ...c, undoneAt: undefined } : c)));
+      changes.push(...readChanges(key).map((c) => ({
+        ...c,
+        ...(undoneInVain(c) && { undoneAt: undefined }),
+        reversible: c.reversible && !!REVERTERS[key],
+        ...(key === 'adblock' && { detail: ADBLOCK_NOTE }),
+      })));
     } catch (err) {
       if (!err.damagedJournal) console.warn(`Diario de ${key}: ${err.message}`);
       damaged = true;

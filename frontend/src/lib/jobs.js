@@ -3,7 +3,7 @@
 // ni nada que se pierda al navegar o recargar.
 import { useSyncExternalStore } from 'react';
 import { API_BASE } from '../config.js';
-import { MODULES } from '../modules.js';
+import { MODULES, moduleLabel } from '../modules.js';
 
 const NOTIFY_MS = 50; // un escaneo emite decenas de lineas por segundo
 const RECONNECT_MS = 1000; // se duplica en cada intento fallido, hasta MAX_RECONNECT_MS
@@ -213,7 +213,7 @@ export const useOnScreen = () => useSyncExternalStore(subscribe, () => {
 export function describeJob({ key, meta = {}, dryRun }) {
   const kind = key.split(':')[0];
   const target = key.slice(kind.length + 1);
-  const label = MODULES[target]?.label ?? target;
+  const label = moduleLabel(target);
   switch (kind) {
     case 'scan': return { title: `Escaneo de ${label}`, to: `/report/${target}` };
     case 'action': return { title: `${dryRun ? 'Simulación' : 'Cambios'} en ${label}`, to: `/report/${target}` };
@@ -231,7 +231,7 @@ export function describeJob({ key, meta = {}, dryRun }) {
 /** Que paso, en una frase. Nunca afirma un exito que el servidor no confirmo. */
 export function outcome(job) {
   if (isLive(job)) {
-    if (job.status === 'cancelling') return 'Cancelando: se espera a que Windows termine el paso actual.';
+    if (job.status === 'cancelling') return 'Cancelando: se espera a que Windows termine el paso actual, normalmente menos de un minuto.';
     const { current, total, module, message } = job.progress ?? {};
     return [total && `Paso ${current} de ${total}`, MODULES[module]?.label ?? message].filter(Boolean).join(' · ') || 'En curso';
   }

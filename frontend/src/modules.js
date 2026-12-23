@@ -237,3 +237,13 @@ export const MODULES = {
 };
 
 export const MODULE_KEYS = Object.keys(MODULES);
+
+// Los quito la 1.6.0; sus cambios se siguen viendo y deshaciendo en Historial.
+const RETIRED = {
+  adblock: 'Bloqueo de anuncios',
+  networkprivacy: 'Privacidad de red',
+  pagefile: 'Memoria virtual',
+  timers: 'Temporizadores',
+  werfault: 'Informes de errores',
+};
+export const moduleLabel = (key) => MODULES[key]?.label ?? RETIRED[key] ?? key;

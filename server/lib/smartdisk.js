@@ -42,7 +42,9 @@ export async function checkTrimStatus() {
   const r = await spawnCapture('fsutil', ['behavior', 'query', 'DisableDeleteNotify']);
   if (r.code !== 0) return { enabled: false, unknown: true, raw: r.stderr };
   // DisableDeleteNotify = 0 significa que TRIM está HABILITADO
-  const enabled = r.stdout.includes('= 0') || r.stdout.includes('0 (Habilitado)') || r.stdout.includes('0 (Enabled)');
+  // Windows tambien imprime una linea para ReFS, con su propio valor.
+  const line = r.stdout.split('\n').find((l) => l.includes('NTFS')) ?? r.stdout;
+  const enabled = /=\s*0\b/.test(line);
   return { enabled, raw: r.stdout.trim() };
 }
 

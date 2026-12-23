@@ -2,6 +2,7 @@ import { rename } from 'fs/promises';
 import {
   VALID_MODULES, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
+import { NO_VALUE } from './contextmenu.js';
 import { setDisabledRegistryEntry } from './startup.js';
 
 /**
@@ -49,7 +50,8 @@ const REVERTERS = {
   async contextmenu(change) {
     // La fila nombra "(Default)" al valor predeterminado; para reg es /ve.
     const [key] = splitRegTarget(change.target);
-    const r = await spawnCapture('reg', change.previousValue === null
+    // Las filas viejas guardaron ese aviso como si fuera el valor anterior.
+    const r = await spawnCapture('reg', change.previousValue === null || NO_VALUE.test(change.previousValue)
       ? ['delete', key, '/ve', '/f']
       : ['add', key, '/ve', '/t', change.valueType || 'REG_SZ', '/d', change.previousValue, '/f']);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
@@ -130,7 +132,7 @@ export function listAllChanges() {
   for (const key of VALID_MODULES) {
     let damaged = damagedJournals(key).length > 0;
     try {
-      changes.push(...readChanges(key));
+      changes.push(...readChanges(key).map((c) => (undoneInVain(c) ? { ...c, undoneAt: undefined } : c)));
     } catch (err) {
       if (!err.damagedJournal) throw err;
       damaged = true;
@@ -141,12 +143,19 @@ export function listAllChanges() {
   return { changes, unreadable };
 }
 
+/**
+ * Hasta la 1.6.0, deshacer estos dos cambios escribia otra cosa y los marcaba igual. Siguen
+ * sin revertir, asi que se ofrecen de nuevo. Los que deshace esta version llevan `undoVersion`.
+ */
+const undoneInVain = (c) => !!c.undoneAt && !c.undoVersion
+  && (c.module === 'contextmenu' || (c.module === 'startup' && c.previousValue === null));
+
 /** El cambio, si se puede deshacer; si no, lanza con el motivo. */
 export function findUndoable(moduleKey, id) {
   const reject = (statusCode, message) => { throw Object.assign(new Error(message), { statusCode }); };
   const change = readChanges(moduleKey).find((c) => c.id === id);
   if (!change) reject(404, 'Ese cambio no existe');
-  if (change.undoneAt) reject(409, 'Ese cambio ya se deshizo');
+  if (change.undoneAt && !undoneInVain(change)) reject(409, 'Ese cambio ya se deshizo');
   if (!change.reversible) reject(400, 'Ese cambio no se puede deshacer: no se guardo un valor anterior');
   if (!REVERTERS[moduleKey]) reject(400, `El modulo ${moduleKey} no soporta deshacer`);
   return change;
@@ -161,6 +170,7 @@ export async function undoChange(moduleKey, id) {
   const freshJournal = readChanges(moduleKey);
   const freshChange = freshJournal.find((c) => c.id === id) || change;
   freshChange.undoneAt = new Date().toISOString();
+  freshChange.undoVersion = 2;
   writeChanges(moduleKey, freshJournal);
   return freshChange;
 }

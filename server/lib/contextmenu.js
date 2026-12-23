@@ -123,6 +123,9 @@ function isAllowedContextLocation(targetKey) {
   return CONTEXT_LOCATIONS.some((loc) => normalized.startsWith(loc.key.toUpperCase() + '\\'));
 }
 
+/** El "(value not set)" de `reg query /ve`, que no es un valor. */
+export const NO_VALUE = /^\(.*\)$/;
+
 export async function runContextMenuActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('contextmenu', onOutput);
   const dryRun = envVars.DRY_RUN === 'true';
@@ -158,7 +161,8 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     let currentClsid = '';
     if (check.code === 0 && check.stdout) {
       const m = check.stdout.match(/REG_SZ\s+(.*)/);
-      if (m) currentClsid = m[1].trim();
+      // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
+      if (m && !NO_VALUE.test(m[1].trim())) currentClsid = m[1].trim();
     }
 
     if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {

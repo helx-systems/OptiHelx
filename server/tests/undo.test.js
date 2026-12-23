@@ -11,7 +11,8 @@ const dataDir = mkdtempSync(join(tmpdir(), 'optihelx-undo-'));
 process.env.OPTIHELX_DATA_DIR = dataDir;
 
 const { MODULES, appendChange, readChanges } = await import('../lib/shared.js');
-const { undoChange } = await import('../lib/changes.js');
+const { undoChange, listAllChanges } = await import('../lib/changes.js');
+const { runContextMenuActionNative } = await import('../lib/contextmenu.js');
 const { runStartupActionNative } = await import('../lib/startup.js');
 const { runSmartDiskActionNative } = await import('../lib/smartdisk.js');
 
@@ -38,6 +39,25 @@ describe('deshacer emite el comando que de verdad revierte', () => {
   it('menu contextual sin valor previo: borra el predeterminado', async () => {
     const entry = { target: `${HANDLER}\\(Default)`, valueType: 'REG_SZ', newValue: '-disabled', previousValue: null };
     assert.deepEqual(await undo('contextmenu', entry), [`reg delete ${HANDLER} /ve /f`]);
+  });
+
+  it('menu contextual: el aviso de "sin valor" que guardaron las versiones viejas no se escribe', async () => {
+    const entry = { target: `${HANDLER}\\(Default)`, valueType: 'REG_SZ', newValue: '-(valor no establecido)', previousValue: '(valor no establecido)' };
+    assert.deepEqual(await undo('contextmenu', entry), [`reg delete ${HANDLER} /ve /f`]);
+  });
+
+  it('lo que una version anterior marco como deshecho sin revertirlo se puede deshacer una vez mas', async () => {
+    const old = { target: `${HANDLER}\\(Default)`, newValue: '-{abc}', previousValue: '{abc}', undoneAt: '2026-01-01T00:00:00.000Z' };
+    const id = appendChange('contextmenu', old);
+    const listed = () => listAllChanges().changes.find((c) => c.module === 'contextmenu' && c.id === id);
+    assert.equal(listed().undoneAt, undefined);
+    fakeWindows();
+    await undoChange('contextmenu', id);
+    assert.ok(listed().undoneAt);
+    await assert.rejects(undoChange('contextmenu', id), /ya se deshizo/);
+    // En los demas modulos, deshacer siempre funciono: su marca vale.
+    const done = appendChange('privacy', { target: 'HKCU\\X\\v', previousValue: '1', undoneAt: old.undoneAt });
+    await assert.rejects(undoChange('privacy', done), /ya se deshizo/);
   });
 
   it('servicio detenido: lo arranca', async () => {
@@ -87,6 +107,19 @@ describe('lo que se anota sirve para deshacer', () => {
     await runSmartDiskActionNative({ ACTIONS: 'enable_trim' }, () => {});
     assert.deepEqual(calls, ['fsutil behavior query DisableDeleteNotify']);
     assert.equal(readChanges('smartdisk').length, before);
+  });
+
+  it('TRIM apagado en NTFS se activa aunque ReFS diga otra cosa', async () => {
+    fakeWindows((_c, args) => (args[1] === 'query' ? { stdout: 'NTFS DisableDeleteNotify = 1  (Deshabilitado)\r\nReFS DisableDeleteNotify = 0  (Habilitado)\r\n' } : {}));
+    await runSmartDiskActionNative({ ACTIONS: 'enable_trim' }, () => {});
+    assert.equal(calls.at(-1), 'fsutil behavior set DisableDeleteNotify 0');
+  });
+
+  it('menu contextual sin valor predeterminado: se anota que no habia', async () => {
+    fakeWindows((_c, args) => (args[0] === 'query' ? { stdout: '    (Predeterminado)    REG_SZ    (valor no establecido)\r\n' } : {}));
+    await runContextMenuActionNative({ HANDLERS: 'HKCR\\*\\shellex\\ContextMenuHandlers\\Zip' }, () => {});
+    const { previousValue, newValue } = readChanges('contextmenu').at(-1);
+    assert.deepEqual([previousValue, newValue], [null, '-disabled']);
   });
 
   it('TRIM sin poder leer el estado: se anota como irreversible', async () => {

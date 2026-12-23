@@ -38,6 +38,7 @@ import { getRestorePoints, createRestorePoint, validateRestoreDescription } from
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
 import { assertOffered } from './lib/selection.js';
+import { checkUpdate, installUpdate } from './lib/appupdate.js';
 import { generateSystemExport } from './lib/exportreport.js';
 import {
   listScheduledProfiles,
@@ -183,7 +184,7 @@ app.use('/api/scan', rateLimit({
   message: limiterMsg(15),
   handler: onLimit,
 }));
-app.use(['/api/action', '/api/profiles', '/api/changes', '/api/restore', '/api/quick-optimize'], rateLimit({
+app.use(['/api/action', '/api/profiles', '/api/changes', '/api/restore', '/api/quick-optimize', '/api/update'], rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 120,
   message: limiterMsg(15),
@@ -221,6 +222,7 @@ app.get('/api/system/metrics', safeHandler(async (_req, res) => {
 // a medias una reparacion o la instalacion que siguiera en la lista. Se pueden cancelar.
 const SCAN_TIMEOUT_MS = 30 * 60000;
 const QUICK_TIMEOUT_MS = 150000;
+const UPDATE_TIMEOUT_MS = 30 * 60000;
 
 const launch = (res, spec) => {
   const { job } = startJob(spec);
@@ -280,6 +282,21 @@ app.post('/api/restore/create', safeHandler((req, res) => {
       if (!result.ok) throw new Error(result.error);
       return { description };
     },
+  });
+}));
+
+// ═══════════════════════════════════════════════════════
+// /api/update — la propia app: que version hay publicada, y bajarla y abrir su instalador
+// ═══════════════════════════════════════════════════════
+app.get('/api/update', safeHandler(async (_req, res) => res.json(await checkUpdate())));
+
+app.post('/api/update', safeHandler(async (_req, res) => {
+  const { latest, installer } = await checkUpdate();
+  if (!installer) return res.status(409).json({ error: 'No hay una versión más nueva para instalar' });
+  // El instalador cierra la app: no puede coincidir con algo que cambia Windows.
+  launch(res, {
+    key: 'app-update', meta: { version: latest }, exclusive: true, timeoutMs: UPDATE_TIMEOUT_MS,
+    run: (io) => installUpdate(installer, io),
   });
 }));
 
@@ -1008,7 +1025,7 @@ app.use((err, _req, res, _next) => {
   // Solo loguea internamente; NUNCA envia stack al cliente
   console.error(`[${new Date().toISOString()}] Error: ${err.message}`);
   const statusCode = err.statusCode || 500;
-  const message = statusCode >= 500 ? 'Error interno del servidor'
+  const message = statusCode === 500 ? 'Error interno del servidor'
     : err.type === 'entity.parse.failed' ? 'El cuerpo de la petición no es JSON válido' : err.message;
   res.status(statusCode).json({ error: message, ...(err.job ? { job: err.job } : {}) });
 });

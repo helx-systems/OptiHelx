@@ -4,7 +4,7 @@
 
 OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 16 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
 
-> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la versión de Electron busca actualizaciones en GitHub Releases.
+> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en cuatro casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare, la app consulta GitHub Releases al abrirse por si hay una versión nueva (solo descarga el instalador cuando pulsas Actualizar) y la versión de Electron hace ahí su propia consulta.
 
 ## Módulos
 

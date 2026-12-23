@@ -9,6 +9,7 @@ import LargeFilesHunter from './components/LargeFilesHunter';
 import ErrorBoundary from './components/ErrorBoundary';
 import CommandPalette from './components/CommandPalette';
 import ActivityBar from './components/ActivityBar';
+import UpdateButton from './components/UpdateButton';
 import { MODULES, MODULE_KEYS } from './modules';
 import { ModuleIcon } from './components/ModuleIcon';
 import { API_BASE } from './config';
@@ -195,6 +196,8 @@ export default function App() {
             <span className={`status-dot ${isOnline ? 'online' : connected === false ? 'offline' : ''}`} />
             <span>{isOnline ? 'Conectado' : connected === false ? 'Sin conexión' : 'Conectando…'}</span>
           </div>
+
+          <UpdateButton />
 
           <button
             className="btn btn-secondary theme-toggle"

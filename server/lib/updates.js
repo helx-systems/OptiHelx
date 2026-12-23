@@ -434,6 +434,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
     if (item.manager === 'winget') {
       const blockingProcess = getBlockingProcessForPackage(item.id, item.name, activeProcesses);
       if (blockingProcess) {
+        if (!dryRun) reportFailure(`${item.name}: está abierto (${blockingProcess})`);
         writeLog(`  [Aviso] No se puede actualizar ${item.name} porque la aplicación está en ejecución (proceso: ${blockingProcess}). Ciérrala antes de reintentar.`);
         results.push({
           item: item.id,

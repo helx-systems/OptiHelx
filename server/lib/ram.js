@@ -448,6 +448,7 @@ export async function runRamActionNative(envVars, onOutput) {
       return;
     }
     if (!allowedTiers.includes(p.tier)) {
+      if (!dryRun) reportFailure(`${p.name}: ya no es seguro cerrarlo`);
       writeLog(`OMITIDO (clasificacion cambio a '${p.tier}', ya no es seguro liberarlo automaticamente): ${p.name} (PID: ${pid})`);
       return;
     }

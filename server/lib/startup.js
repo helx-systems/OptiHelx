@@ -3,7 +3,7 @@ import { readdir, rename } from 'fs/promises';
 import { join, dirname } from 'path';
 import {
   MODULES, spawnCapture, isAdminWindows, parseCsvLine,
-  makeLogger, makeGuard, prepareReport, finishReport, errText,
+  makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
   loadJsonSafe, normalizeSchTaskStatus,
 } from './shared.js';
 
@@ -413,6 +413,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
       }
       if (e.type === 'registry') {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
+          if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
           writeLog(`OMITIDO (admin requerido para reactivar): ${e.name} desde ${e.keyPath}`);
           notifyProgress();
           continue;
@@ -499,6 +500,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
       }
       if (e.type === 'registry') {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
+          if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
           writeLog(`OMITIDO (admin requerido): ${e.name} desde ${e.keyPath}`);
           notifyProgress();
           continue;

@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, LONG_COMMAND_MS,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, LONG_COMMAND_MS,
 } from './shared.js';
 
 function parseWingetList(stdout) {
@@ -118,6 +118,7 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
 
     if (isProtectedApp(id)) {
       skipped++;
+      if (!dryRun) reportFailure(`${id}: paquete protegido del sistema`);
       writeLog(`OMITIDO (paquete protegido del sistema): ${id}`);
       continue;
     }

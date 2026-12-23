@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { calls, fakeWindows } from './support/fake-spawn.js';
+import { calls, fakeWindows, scQc } from './support/fake-spawn.js';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'optihelx-selection-'));
 process.env.OPTIHELX_DATA_DIR = dataDir;
@@ -94,7 +94,7 @@ describe('el modulo tampoco lo toca si le llega por otro camino', () => {
 
   it('OEM no cambia un servicio que no es de fabricante ni uno que no pudo leer', async () => {
     fakeWindows((_cmd, args) => (args[1] === 'WinDefend'
-      ? { stdout: 'SERVICE_NAME: WinDefend\n START_TYPE : 2 AUTO_START\n DISPLAY_NAME : Defender' }
+      ? { stdout: scQc('WinDefend', 'Defender') }
       : { code: 1060 }));
     await runOemDebloatActionNative({ SERVICES: 'WinDefend,SupportAssistAgent' }, () => {});
     assert.deepEqual(calls.filter((c) => c.includes('config')), []);

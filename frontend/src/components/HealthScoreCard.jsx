@@ -118,7 +118,7 @@ export default function HealthScoreCard({ onOptimized }) {
               width: 76,
               height: 76,
               borderRadius: '50%',
-              background: `radial-gradient(closest-side, var(--color-surface-panel) 78%, transparent 80% 100%), conic-gradient(${scoreColor} ${score}%, var(--color-border-subtle) 0)`,
+              background: `radial-gradient(closest-side, var(--color-surface-panel) 78%, transparent 80% 100%), conic-gradient(${scoreColor} ${unscanned ? 0 : score}%, var(--color-border-subtle) 0)`,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -127,7 +127,7 @@ export default function HealthScoreCard({ onOptimized }) {
             }}
           >
             <span style={{ fontSize: 'var(--text-xl)', fontWeight: 800, fontFamily: 'var(--font-mono)', lineHeight: 1 }}>
-              {score}
+              {unscanned ? '–' : score}
             </span>
             <span style={{ fontSize: '9px', color: 'var(--color-ink-3)', marginTop: 2 }}>/100</span>
           </div>
@@ -141,7 +141,7 @@ export default function HealthScoreCard({ onOptimized }) {
             </div>
             <p style={{ margin: 'var(--space-1) 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
               {unscanned > 0
-                ? `${unscanned === 1 ? 'Falta 1 escaneo' : `Faltan ${unscanned} escaneos`}. La nota solo cuenta lo que ya se midió.`
+                ? `${unscanned === 1 ? 'Falta 1 escaneo' : `Faltan ${unscanned} escaneos`} para calcular la nota.`
                 : data?.quickFixes?.length
                 ? `${data.quickFixes.length} optimizaciones recomendadas para máxima eficiencia.`
                 : 'Tu sistema se encuentra en estado óptimo.'}
@@ -167,7 +167,7 @@ export default function HealthScoreCard({ onOptimized }) {
               <div key={b.category} style={{ minWidth: 100 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: 2 }}>
                   <span style={{ color: 'var(--color-ink-2)' }}>{b.category}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? 'Sin escanear' : `${pct}%`}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? 'Falta' : `${pct}%`}</span>
                 </div>
                 <div style={{ height: 4, background: 'var(--color-border-subtle)', borderRadius: 2, overflow: 'hidden' }}>
                   <div

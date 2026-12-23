@@ -176,6 +176,7 @@ describe('salud del sistema', () => {
     const health = calculateHealthScore(getConsolidatedStatus(), { ram: { usedPercent: 90 } });
     assert.deepEqual(health.breakdown.filter((b) => b.measured).map((b) => b.category), ['Memoria RAM']);
     assert.equal(health.grade, 'Parcial');
+    assert.deepEqual(health.quickFixes, []);
     assert.equal(health.score, 40);
     assert.equal(calculateHealthScore(getConsolidatedStatus()).score, null);
   });

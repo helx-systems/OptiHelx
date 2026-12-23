@@ -135,6 +135,9 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   gamingScore = Math.max(0, Math.round(gamingScore));
   breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming) });
 
+  // Nunca se ofrece aplicar cambios en un modulo que no se escaneo.
+  const offered = quickFixes.filter((f) => scanned(status[f.module] || {}));
+
   const measured = breakdown.filter((b) => b.measured);
   const sum = (key) => measured.reduce((acc, b) => acc + b[key], 0);
   const score = measured.length ? Math.round((sum('score') / sum('max')) * 100) : null;
@@ -160,7 +163,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     grade,
     badgeTone,
     breakdown,
-    quickFixes,
-    fixableCount: quickFixes.length,
+    quickFixes: offered,
+    fixableCount: offered.length,
   };
 }

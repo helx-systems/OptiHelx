@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isCancelled,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -200,7 +200,12 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     healthyCount: disks.filter((d) => d.health.toLowerCase() === 'healthy').length,
   };
 
-  finishReport(paths, lines, counts, onOutput, disks);
+  // Lo que se elige son tareas, no discos: con la lista de discos la accion recibia
+  // sus numeros como tareas, no reconocia ninguna y terminaba "bien" sin hacer nada.
+  const items = SMARTDISK_ACTIONS.map(({ id, name, desc }) => ({
+    id, name, desc, recommended: id === 'enable_trim' ? !trim.enabled : id === 'trim_all',
+  }));
+  finishReport(paths, lines, counts, onOutput, items);
   log('Diagnóstico de discos completado con éxito.');
   if (onProgress) onProgress({ percent: 100, message: 'Diagnóstico finalizado' });
   return { ok: true, markdown: lines.join('\n') };
@@ -212,6 +217,11 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   const guard = makeGuard('smartdisk', { dryRun, writeLog });
   const rawActions = String(envVars.ACTIONS || envVars.ITEMS || '').split(',').map((s) => s.trim()).filter(Boolean);
   const rawDisks = String(envVars.DISKS || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+  const unknown = rawActions.filter((a) => !SMARTDISK_ACTIONS.some((k) => k.id === a));
+  if (unknown.length > 0) {
+    throw new Error(`Tareas desconocidas: ${unknown.join(', ')}. Vuelve a escanear el módulo.`);
+  }
 
   writeLog(`Iniciando optimización de almacenamiento SSD (Modo: ${dryRun ? 'SIMULACIÓN (dryRun)' : 'REAL'})...`);
 
@@ -262,7 +272,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   }
 
   // 3. Manejo de Micro-Benchmark de Velocidad
-  if (rawActions.includes('benchmark')) {
+  if (rawActions.includes('benchmark') && !isCancelled()) {
     if (onProgress) onProgress({ percent: 80, message: 'Ejecutando micro-benchmark de velocidad...' });
     writeLog('Iniciando micro-benchmark secuencial de velocidad (64 MB)...');
     const requestedDrive = rawDisks.find((disk) => /^[A-Za-z]:?$/.test(disk));

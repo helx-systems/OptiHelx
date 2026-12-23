@@ -11,7 +11,7 @@ function getAllChanges() {
       changes.push({ module: mod, ...item });
     }
   }
-  return changes.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+  return changes.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
 }
 
 // ═══════════════════════════════════════════════════════
@@ -120,7 +120,7 @@ export async function generateSystemExport(status, format = 'markdown') {
     lines.push('| Fecha | Módulo | Acción | Reversible |');
     lines.push('|---|---|---|---|');
     for (const c of changes.slice(0, 15)) {
-      lines.push(`| ${c.timestamp || ''} | \`${c.module || ''}\` | ${c.description || ''} | ${c.reversible ? 'Sí' : 'No'} |`);
+      lines.push(`| ${c.at || ''} | \`${c.module}\` | ${c.action || ''} | ${c.undoneAt ? 'Deshecho' : c.reversible ? 'Sí' : 'No'} |`);
     }
   }
 

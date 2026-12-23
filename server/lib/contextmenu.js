@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -149,6 +149,12 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
 
     // Leer el valor actual
     const check = await spawnCapture('reg', ['query', targetKey, '/ve']);
+    if (check.code !== 0 && !dryRun) {
+      // Escribir sin conocer el valor actual lo perdia: no habia con que deshacer.
+      reportFailure(`Leer ${targetKey}`);
+      writeLog(`- ${targetKey}: no se pudo leer su valor actual; no se toca.`);
+      continue;
+    }
     let currentClsid = '';
     if (check.code === 0 && check.stdout) {
       const m = check.stdout.match(/REG_SZ\s+(.*)/);

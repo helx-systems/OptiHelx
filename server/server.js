@@ -196,7 +196,10 @@ app.use(express.json({ limit: '16kb' }));
 // GET /api/health — health check rapido
 // GET /api/system/metrics — telemetría en tiempo real (CPU, RAM, Discos)
 // ═══════════════════════════════════════════════════════
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', ts: Date.now() }));
+// `busy` lo lee la ventana de escritorio (src-tauri/src/lib.rs) antes de cerrarse.
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', ts: Date.now(), busy: listJobs().some((j) => j.mutates && !j.finishedAt) });
+});
 
 app.get('/api/system/metrics', safeHandler(async (_req, res) => {
   const telemetry = await getSystemTelemetry();

@@ -1,6 +1,9 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::Manager;
 
 #[cfg(windows)]
@@ -201,7 +204,7 @@ fn spawn_server() -> Result<ServerState, String> {
     let mut cmd = std::process::Command::new(&node_bin);
     cmd.arg(&script_path);
     cmd.current_dir(&working_dir);
-    cmd.env("PORT", "3001");
+    cmd.env("PORT", SERVER_PORT.to_string());
     cmd.env("NODE_ENV", "production");
 
     let scripts_dir = working_dir.join("scripts");
@@ -279,6 +282,48 @@ fn spawn_server() -> Result<ServerState, String> {
     }
 }
 
+const SERVER_PORT: u16 = 3001;
+
+/// El servidor dice si hay una operación cambiando Windows. Si no contesta, no hay nada
+/// que proteger y la ventana se cierra.
+fn server_busy(port: u16) -> bool {
+    let ask = || -> std::io::Result<String> {
+        let timeout = Duration::from_millis(500);
+        let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout)?;
+        stream.set_read_timeout(Some(timeout))?;
+        stream.write_all(format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes())?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer)?;
+        Ok(answer)
+    };
+    ask().is_ok_and(|answer| answer.contains("\"busy\":true"))
+}
+
+#[cfg(windows)]
+fn confirm_close() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO,
+    };
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let text = wide("OptiHelx está cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?");
+    let title = wide("OptiHelx");
+    // SAFETY: ambos textos terminan en cero y viven hasta que MessageBoxW retorna.
+    let answer = unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+        )
+    };
+    answer == IDYES
+}
+
+#[cfg(not(windows))]
+fn confirm_close() -> bool {
+    true
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let server_state = match spawn_server() {
@@ -309,6 +354,13 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_window_event(|_window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if server_busy(SERVER_PORT) && !confirm_close() {
+                    api.prevent_close();
+                }
+            }
+        })
         .manage(server_state)
         .build(tauri::generate_context!())
         .expect("Error al inicializar la aplicación Tauri");
@@ -325,8 +377,32 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::copy_dir;
+    use super::{copy_dir, server_busy};
     use std::fs;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn solo_pregunta_al_cerrar_si_el_servidor_dice_que_esta_ocupado() {
+        let answer = |body: &'static str| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 512];
+                let n = stream.read(&mut request).unwrap();
+                write!(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{body}").unwrap();
+                String::from_utf8_lossy(&request[..n]).into_owned()
+            });
+            let busy = server_busy(port);
+            assert!(server.join().unwrap().contains(&format!("Host: 127.0.0.1:{port}")));
+            (busy, port)
+        };
+        assert!(answer(r#"{"status":"ok","busy":true}"#).0);
+        let (busy, closed_port) = answer(r#"{"status":"ok","busy":false}"#);
+        assert!(!busy);
+        assert!(!server_busy(closed_port), "sin servidor no hay nada que proteger");
+    }
 
     #[test]
     fn la_migracion_copia_los_diarios_de_cada_modulo() {

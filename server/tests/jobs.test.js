@@ -317,6 +317,24 @@ describe('rutas', () => {
     assert.deepEqual(ran, ['apps', 'gaming'], 'gaming no vuelve a correr');
   });
 
+  it('health avisa solo mientras algo cambia Windows', async () => {
+    // El texto exacto que busca server_busy en src-tauri/src/lib.rs.
+    const busy = async () => (await (await fetch(`${base}/api/health`)).text()).includes('"busy":true');
+    const scan = held();
+    const change = held();
+    const a = startJob({ key: 'scan:apps', modules: ['apps'], run: scan.run });
+    assert.equal(await busy(), false);
+    const b = startJob({ key: 'action:privacy', modules: ['privacy'], exclusive: true, run: change.run });
+    assert.equal(await busy(), true);
+    cancelJob(b.job.id);
+    assert.equal(await busy(), true, 'cancelando todavia puede estar a mitad de un cambio');
+    change.release();
+    await b.done;
+    assert.equal(await busy(), false);
+    scan.release();
+    await a.done;
+  });
+
   it('valida la entrada antes de crear el trabajo', async () => {
     assert.equal((await call('/api/scan-all', { body: { modules: ['../x'] } })).status, 404);
     assert.equal((await call('/api/scan-all', { body: { modules: [] } })).status, 400);

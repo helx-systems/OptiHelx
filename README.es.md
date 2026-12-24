@@ -129,7 +129,10 @@ Tauri v2 (la que se usa para el instalador NSIS publicado):
 ```powershell
 npm run tauri:dev          # modo desarrollo
 npm run tauri:build        # genera el instalador NSIS
+node tools/update-manifest.mjs  # escribe update.json al lado
 ```
+
+Sube los dos archivos al GitHub Release, con la etiqueta `v<versión>`. La app lee `update.json` del último release para saber si hay una versión nueva y para comprobar la descarga.
 
 Electron (icono en la bandeja y auto-actualización vía GitHub Releases):
 

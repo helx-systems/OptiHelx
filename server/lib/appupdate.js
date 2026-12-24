@@ -5,7 +5,7 @@ import { PROJECT_ROOT, spawnCapture, throwIfCancelled } from './shared.js';
 
 const REPO = 'helx-systems/OptiHelx';
 const MAX_BYTES = 200 * 1024 * 1024;
-const HEADERS = { 'User-Agent': 'OptiHelx', Accept: 'application/vnd.github+json' };
+const HEADERS = { 'User-Agent': 'OptiHelx' };
 
 const parse = (tag) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(tag ?? '')?.slice(1).map(Number) ?? null;
 
@@ -22,28 +22,28 @@ const currentVersion = () => JSON.parse(readFileSync(new URL('../../package.json
 export async function checkUpdate() {
   const current = currentVersion();
   const fail = (message, cause) => { throw Object.assign(new Error(message, { cause }), { statusCode: 502 }); };
-  const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: HEADERS, signal: AbortSignal.timeout(10000) })
+  // No usa api.github.com: su limite de 60 consultas por hora se comparte con todo lo que sale por la misma IP.
+  const res = await fetch(`https://github.com/${REPO}/releases/latest/download/update.json`, { headers: HEADERS, signal: AbortSignal.timeout(10000) })
     .catch((err) => fail('No se pudo contactar a GitHub. Revisa tu conexión.', err));
-  if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
-    fail('GitHub alcanzó el límite de consultas por hora para tu conexión. Inténtalo de nuevo más tarde.');
-  }
+  if (res.status === 429) fail('GitHub limitó las consultas desde tu conexión. Inténtalo de nuevo más tarde.');
   if (!res.ok) fail(`No se pudo buscar actualizaciones: GitHub respondió ${res.status}.`);
-  const release = await res.json();
-  const latest = parse(release.tag_name)?.join('.') ?? null;
+  const { version, sha256, size } = await res.json().catch(() => ({}));
+  if (!parse(version) || !/^[0-9a-f]{64}$/.test(sha256) || !Number.isInteger(size) || size <= 0) {
+    fail('Los datos de la última versión están incompletos. Inténtalo de nuevo más tarde.');
+  }
+  const latest = parse(version).join('.');
   const name = `OptiHelx_${latest}_x64-setup.exe`;
-  // Sin la huella que publica GitHub no hay con que comprobar la descarga.
-  const asset = release.assets?.find((a) => a.name === name && /^sha256:[0-9a-f]{64}$/.test(a.digest));
   return {
     current,
     latest,
-    installer: asset && isNewer(latest, current)
-      ? { name, url: `https://github.com/${REPO}/releases/download/${release.tag_name}/${name}`, sha256: asset.digest.slice(7), size: asset.size }
+    installer: isNewer(latest, current)
+      ? { name, url: `https://github.com/${REPO}/releases/download/v${latest}/${name}`, sha256, size }
       : null,
   };
 }
 
 async function download({ url, sha256, size }, { signal, onProgress }) {
-  const res = await fetch(url, { headers: { 'User-Agent': HEADERS['User-Agent'] }, signal });
+  const res = await fetch(url, { headers: HEADERS, signal });
   if (!res.ok) throw new Error(`No se pudo descargar la actualización: GitHub respondió ${res.status}`);
   const chunks = [];
   let received = 0;

@@ -11,7 +11,7 @@ OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Wi
 | Módulo | Qué hace |
 |---|---|
 | Update Checker | Busca actualizaciones en winget (apps y drivers), pip, npm global y Chocolatey en paralelo. |
-| Disk Cleanup | Escanea y limpia archivos temporales, la papelera de reciclaje del usuario actual, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
+| Disk Cleanup | Escanea y limpia archivos temporales de más de 24 horas, la papelera de reciclaje del usuario actual, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
 | Startup Optimizer | Audita y deshabilita programas de inicio, servicios automáticos y tareas de inicio de sesión. Guarda un manifiesto para reactivarlos y admite `dryRun`. |
 | RAM Optimizer | Muestra el consumo de memoria por proceso y clasifica los procesos por riesgo: seguro, riesgoso o crítico para el sistema. |
 | Network Optimizer | Revisa conectividad, latencia, tamaño de la caché DNS y adaptadores de red. Permite purgar y volver a registrar. |
@@ -30,7 +30,7 @@ OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Wi
 Todos los módulos siguen el mismo patrón:
 
 - El escaneo lee el sistema y genera un reporte en Markdown, un JSON de conteos y un JSON de elementos seleccionables. No modifica nada.
-- La acción toca solo lo que seleccionaste. Puedes simularla antes con `dryRun`. Los cambios de configuración quedan en un historial (`changes.json`) con su valor anterior, para poder deshacerlos.
+- La acción toca solo lo que seleccionaste. Antes de cambiar algo, un diálogo muestra qué va a cambiar, separando lo que se puede deshacer de lo que no. Si cancelas, no se ejecuta nada. Los cambios de configuración quedan en un historial (`changes.json`) con su valor anterior, para poder deshacerlos.
 
 ## Funciones
 
@@ -162,6 +162,6 @@ npm run dev
 2. Los comandos se ejecutan con `spawn()`, arrays de argumentos y sin shell, incluidas las actualizaciones de npm. Los nombres de paquetes npm se validan antes de usarlos.
 3. Solo pueden ejecutarse los 16 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
 4. Todo borrado en disco resuelve la ruta con `realpath` y verifica que quede dentro de una carpeta permitida (`%TEMP%`, cachés y similares).
-5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
+5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. La app siempre lo corre primero y te pide confirmar el resultado; la línea de comandos aplica directamente, salvo con `--dry-run`. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
 6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes. Los cambios anotados por versiones anteriores se siguen pudiendo deshacer, también los de módulos que quitó la 1.6.0 (salvo el bloqueo de anuncios: Historial explica cómo limpiar el archivo hosts).
 7. Los endpoints usan `express-rate-limit` y los headers de seguridad de `helmet`.

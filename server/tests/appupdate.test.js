@@ -1,6 +1,6 @@
 // Boton de actualizar. GitHub es falso y ningun comando llega a Windows (support/fake-spawn).
 import { createHash } from 'crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, it, before, after, beforeEach } from 'node:test';
@@ -15,6 +15,7 @@ const { isNewer } = await import('../lib/appupdate.js');
 
 const NAME = 'OptiHelx_99.0.0_x64-setup.exe';
 const saved = join(dataDir, 'updates', NAME);
+const link = join(dataDir, 'updates', 'actualizar.lnk');
 const content = Buffer.from('instalador de prueba');
 const manifest = (over = {}) => ({ version: '99.0.0', sha256: createHash('sha256').update(content).digest('hex'), size: content.length, ...over });
 
@@ -35,7 +36,12 @@ before(async () => {
 });
 after(() => { globalThis.fetch = realFetch; server.closeAllConnections(); server.close(); rmSync(dataDir, { recursive: true, force: true }); });
 beforeEach(() => {
-  fakeWindows(() => ({ code: 1 })); // como el Explorador, que devuelve 1 aunque abra
+  fakeWindows((cmd, _args, { env }) => {
+    if (cmd === 'explorer.exe') return { code: 1 }; // devuelve 1 aunque abra
+    assert.equal(env.UPDATE_SETUP, saved);
+    writeFileSync(env.UPDATE_LINK, '');
+    return { code: 0 };
+  });
   rmSync(join(dataDir, 'updates'), { recursive: true, force: true });
   github = { latest: () => Response.json(manifest()), file: () => new Response(content) };
 });
@@ -57,11 +63,21 @@ describe('actualizar la app', () => {
     for (const tag of ['1.9.9', '1.9.8', '0.99.0', 'v2.0.0-beta', '../2.0.0', undefined]) assert.equal(isNewer(tag, '1.9.9'), false, tag);
   });
 
-  it('descarga, comprueba y abre el instalador por el Explorador', async () => {
+  it('descarga, comprueba e instala sin asistente, volviendo a abrir la app', async () => {
     const job = await finished(await post());
     assert.equal(job.status, 'done', job.error);
     assert.deepEqual(readFileSync(saved), content);
-    assert.deepEqual(calls, [`explorer.exe ${saved}`]);
+    assert.match(calls[0], /Arguments = '\/P \/R \/UPDATE'/);
+    assert.deepEqual(calls.slice(1), [`explorer.exe ${link}`]);
+    assert.equal(job.result.automatic, true);
+  });
+
+  it('si Windows no deja crear el acceso directo, abre el asistente y lo dice', async () => {
+    fakeWindows(() => ({ code: 1 }));
+    const job = await finished(await post());
+    assert.equal(job.status, 'done', job.error);
+    assert.equal(calls.at(-1), `explorer.exe ${saved}`);
+    assert.equal(job.result.automatic, false);
   });
 
   it('una descarga alterada no se guarda ni se abre', async () => {

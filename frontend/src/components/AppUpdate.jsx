@@ -26,7 +26,7 @@ export function UpdateShortcut({ info }) {
 }
 
 function describe({ info, error, checking, checkedAt }, installing) {
-  if (installing) return ['', 'El instalador se abrirá al terminar la descarga.'];
+  if (installing) return ['', 'Al terminar la descarga, OptiHelx se cierra, se actualiza y vuelve a abrirse sola.'];
   if (checking) return ['', 'Buscando una versión nueva…'];
   if (error) return ['is-error', error];
   if (!info) return ['', 'Todavía no se buscó una versión nueva.'];

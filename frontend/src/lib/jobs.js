@@ -249,7 +249,10 @@ export function outcome(job) {
     return [what, job.error, installer].filter(Boolean).join(' ');
   }
   if (job.status === 'error') return applied ? `${job.error} Antes del fallo: ${applied}.` : job.error;
-  if (job.key === 'app-update') return 'Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.';
+  if (job.key === 'app-update') {
+    return job.result?.automatic ? 'Instalando. OptiHelx se cerrará y volverá a abrirse en la versión nueva.'
+      : 'Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.';
+  }
   if (job.dryRun) return 'Simulación completada: no se cambió nada.';
   if (applied) return `Completado: ${applied}.`;
   return job.mutates && /^(action|profile|optimize)/.test(job.key) ? 'Completado. No se anotó ningún cambio en Historial.' : 'Completado.';

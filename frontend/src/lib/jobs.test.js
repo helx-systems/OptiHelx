@@ -156,6 +156,8 @@ describe('que se puede lanzar y que se cuenta', () => {
     assert.match(outcome(job({ key: 'action:apps', status: 'cancelled', mutates: true })), /instalador abierto/);
     assert.match(outcome(job({ status: 'cancelled', mutates: true, error: 'winget no se dejó detener.' })), /no se dejó detener/);
     assert.match(outcome(job({ key: 'app-update', status: 'cancelled', mutates: true, error: 'No se dejó detener.' })), /misma versión.*No se dejó detener/);
+    assert.match(outcome(job({ key: 'app-update', status: 'done', result: { automatic: true } })), /volverá a abrirse/);
+    assert.match(outcome(job({ key: 'app-update', status: 'done', result: { automatic: false } })), /Sigue sus pasos/);
     assert.match(outcome(job({ key: 'action:startup', status: 'done', mutates: true })), /ningún cambio/);
     assert.equal(outcome(job({ key: 'undo:startup', status: 'done', mutates: true })), 'Completado.');
     assert.match(outcome(job({ status: 'error', error: 'Falló X.', changes: 1 })), /Falló X\. .*1 cambio aplicado/);

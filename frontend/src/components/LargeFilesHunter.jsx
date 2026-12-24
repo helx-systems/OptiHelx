@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import JobStatus from './JobStatus';
+import PlacePicker from './PlacePicker';
 import { isLive, start, useConnected, useJob } from '../lib/jobs';
 import { API_BASE } from '../config';
 
@@ -10,6 +11,8 @@ const THRESHOLD_OPTIONS = [
   { label: '> 1 GB', value: 1024 },
   { label: '> 5 GB', value: 5120 },
 ];
+
+const launch = (minSizeMB, places) => start('large-files', '/large-files/search', { minSizeMB, places }, { meta: { minSizeMB, places } });
 
 export default function LargeFilesHunter() {
   const [error, setError] = useState(null);
@@ -22,12 +25,19 @@ export default function LargeFilesHunter() {
   const loading = isLive(job) || (!job && connected !== false);
   const data = job?.status === 'done' ? job.result : null;
   const minSizeMB = job?.meta.minSizeMB ?? 250;
-  const search = (threshold) => start('large-files', '/large-files/search', { minSizeMB: threshold }, { meta: { minSizeMB: threshold } });
+  const [chosen, setChosen] = useState(null);
+  const places = chosen ?? job?.meta.places ?? ['home'];
+  const search = (threshold) => {
+    setError(null);
+    setFilterCategory('all');
+    setSearchQuery('');
+    return launch(threshold, places);
+  };
 
   // Primera visita: busca sola. Al volver muestra la busqueda que ya hay, en curso
   // o terminada, en vez de lanzar otra.
   useEffect(() => {
-    if (connected && !job) search(250);
+    if (connected && !job) launch(250, ['home']);
   }, [connected, job]);
 
   const handleReveal = async (filePath) => {
@@ -81,7 +91,7 @@ export default function LargeFilesHunter() {
           <div>
             <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>Cazador de Archivos Gigantes</h1>
             <p style={{ margin: 'var(--space-1) 0 0 0', color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
-              Localiza y audita archivos masivos (ISOs, videos, copias de seguridad) ocupando espacio en tus carpetas.
+              Localiza y audita archivos masivos (ISOs, videos, copias de seguridad) ocupando espacio en tus carpetas o en los discos que marques.
             </p>
           </div>
 
@@ -94,7 +104,7 @@ export default function LargeFilesHunter() {
                   type="button"
                   className={`btn btn-sm ${minSizeMB === opt.value ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => search(opt.value)}
-                  disabled={loading}
+                  disabled={loading || !places.length}
                 >
                   {opt.label}
                 </button>
@@ -103,6 +113,14 @@ export default function LargeFilesHunter() {
           </div>
         </div>
       </header>
+
+      <div className="glass-panel place-panel">
+        <PlacePicker places={places} onChange={setChosen} homeHint="Descargas, Documentos, Escritorio, Videos y temporales" disabled={loading} />
+        <button type="button" className="btn btn-primary" onClick={() => search(minSizeMB)} disabled={loading || !places.length}>
+          {loading ? 'Buscando…' : 'Buscar'}
+        </button>
+        <p className="field-hint">{places.length ? 'Un disco entero puede tardar uno o dos minutos. No mira Windows ni los programas instalados en su sitio habitual. Los juegos se desinstalan desde su tienda, no borrando archivos.' : 'Marca al menos un lugar.'}</p>
+      </div>
 
       {/* Tarjeta de Métricas Globales */}
       <div
@@ -129,6 +147,8 @@ export default function LargeFilesHunter() {
             <div style={{ fontSize: 'var(--text-xl)', fontWeight: 700 }}>
               {data ? `${data.fileCount} archivos` : '—'}
             </div>
+            {data?.fileCount > data?.files.length && <div className="field-hint">Se muestran los {data.files.length} mayores</div>}
+            {data?.incomplete?.length > 0 && <div className="field-hint">Puede faltar algo: Windows no dejó leer algunas carpetas de {data.incomplete.map((d) => d[0]).join(', ')}</div>}
           </div>
           {filterCategory !== 'all' || searchQuery ? (
             <div>
@@ -180,14 +200,6 @@ export default function LargeFilesHunter() {
             ))}
           </select>
 
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => search(minSizeMB)}
-            disabled={loading}
-          >
-            {loading ? 'Escaneando…' : 'Reescanear'}
-          </button>
         </div>
       </div>
 
@@ -211,7 +223,7 @@ export default function LargeFilesHunter() {
           {data.fileCount > 0 ? <h2>Ningún archivo coincide con el filtro</h2> : (
             <>
               <h2>No se encontraron archivos mayores a {minSizeMB} MB</h2>
-              <p style={{ margin: 0 }}>Tus carpetas principales están libres de archivos masivos en este umbral.</p>
+              <p style={{ margin: 0 }}>Prueba con un tamaño menor o marca otro disco.</p>
             </>
           )}
         </div>

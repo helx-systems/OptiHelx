@@ -1,4 +1,5 @@
 import ItemCheckboxList from './ItemCheckboxList';
+import PlacePicker from './PlacePicker';
 
 function Choice({ label, hint, value, options, onChange, disabled }) {
   return (
@@ -58,6 +59,15 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
           />
           <Range label="Umbral mínimo de RAM:" unit="MB" min="10" max="500" step="10" value={options.minRamMB} onChange={(minRamMB) => setOptions({ minRamMB })} disabled={disabled} />
         </>
+      )}
+
+      {module === 'devspace' && (
+        <PlacePicker
+          places={options.places ?? raw?.places ?? ['home']}
+          onChange={(places) => setOptions({ places })}
+          homeHint="Tu carpeta de usuario"
+          disabled={disabled}
+        />
       )}
 
       {module === 'oemdebloat' && filled.length > 0 && (

@@ -78,6 +78,14 @@ describe('lo que se envia a cada modulo', () => {
     assert.deepEqual(pickedIds(buildGroups('ram', raw)[2], chosen, DEFAULT_OPTIONS), []);
   });
 
+  it('desarrollo separa cachés y proyectos, no marca nada y recuerda donde buscar', () => {
+    const raw = { places: ['home', 'A:'], caches: [{ id: 'uv', name: 'uv', bytes: 1048576, paths: ['C:\\uv'] }], builds: [{ path: 'A:\\p\\target', project: 'p', tool: 'Rust', bytes: 1, lastChange: '2026-12-24' }] };
+    assert.deepEqual(bodyFor('devspace', raw), { caches: [], builds: [] });
+    assert.deepEqual(bodyFor('devspace', raw, {}, { caches: ['uv'], builds: ['A:\\p\\target'] }), { caches: ['uv'], builds: ['A:\\p\\target'] });
+    assert.doesNotMatch(JSON.stringify(buildGroups('devspace', raw).map((g) => g.renderItem(g.items[0]))), /undefined|null/);
+    assert.equal(JSON.stringify(scanBody('devspace', DEFAULT_OPTIONS)), '{}', 'sin tocar nada, el servidor repite la ultima eleccion');
+  });
+
   it('inicio arma sus cuatro listas aunque falte alguna', () => {
     const groups = buildGroups('startup', { programs: [{ id: 'p' }], disabledTasks: [{ id: 't' }] });
     assert.deepEqual(actionBody('startup', groups, { programs: ['p'], enableTasks: ['t'] }, DEFAULT_OPTIONS),

@@ -83,7 +83,7 @@ describe('Limpieza segura de disco (cleanup)', () => {
     await runCleanupScanNative({ DOWNLOADS_AGE_DAYS: 30 }, (msg) => logs.push(msg));
     const items = loadItems('cleanup');
     assert.ok(Array.isArray(items), 'items debe ser un array de categorías');
-    assert.equal(items.length, 9, 'deben estar las 9 categorías');
+    assert.strictEqual(new Set(items.map((i) => i.key.split(':')[0])).size, 9, 'deben estar las 9 categorías'); // la Papelera, una vez por disco
     for (const item of items) {
       assert.ok(item.key, 'debe tener key');
       assert.ok(item.label, 'debe tener label');

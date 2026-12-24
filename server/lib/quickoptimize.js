@@ -3,7 +3,7 @@ import { PRIVACY_SETTINGS } from './privacy.js';
 import { failureMessage } from './shared.js';
 import { QUICK_PRIVACY_EXCLUDED } from './healthscore.js';
 
-// Un clic sin confirmacion: ni la Papelera (irreversible) ni apagar dispositivos.
+// Un clic para todo: ni la Papelera (irreversible) ni apagar dispositivos.
 export function quickOptimizeEnv(module, dryRun) {
   const env = { DRY_RUN: dryRun ? 'true' : 'false' };
   if (module === 'cleanup') env.CLEAN_CATEGORIES = 'temp,cache';

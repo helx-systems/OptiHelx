@@ -16,7 +16,7 @@ const startupItem = (it) => ({ title: it.name, subtitle: it.source });
 
 // Antes del primer escaneo se puede limpiar igual: las categorias son fijas.
 export const CLEAN_CATEGORIES = [
-  { key: 'temp', label: 'Archivos temporales', hint: '%TEMP% y Windows\\Temp', safety: 'SAFE' },
+  { key: 'temp', label: 'Archivos temporales', hint: '%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca', safety: 'SAFE' },
   { key: 'windowsUpdate', label: 'Windows Update Cache', hint: 'Instaladores descargados ya aplicados', safety: 'SAFE' },
   { key: 'crashDumps', label: 'Volcados de error y WER', hint: 'Crash dumps y reportes pasados', safety: 'SAFE' },
   { key: 'devCache', label: 'Cachés de desarrollo', hint: 'npm, pip, yarn, nuget, vscode', safety: 'SAFE' },

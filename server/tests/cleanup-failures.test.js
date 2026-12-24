@@ -3,7 +3,7 @@
 import { root } from './support/sandbox.js';
 import { fakeWindows } from './support/fake-spawn.js';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,6 +32,12 @@ const run = async (fn, env) => {
   const { failures } = await collectFailures(() => fn(env, (l) => out.push(l)));
   return { failures, log: out.join('\n') };
 };
+/** Lo de las ultimas 24 horas no se borra, y en Windows la fecha de creacion no se puede atrasar. */
+async function twoDaysLater(fn) {
+  const now = Date.now;
+  Date.now = () => now() + 2 * 86400000;
+  try { return await fn(); } finally { Date.now = now; }
+}
 const changes = (module) => readChanges(module).length;
 
 beforeEach(() => {
@@ -43,7 +49,7 @@ beforeEach(() => {
 afterEach(() => { Object.assign(fsp, real); syncBuiltinESMExports(); });
 
 describe('limpieza', () => {
-  const clean = () => run(runCleanupActionNative, { CLEAN_CATEGORIES: 'temp' });
+  const clean = () => twoDaysLater(() => run(runCleanupActionNative, { CLEAN_CATEGORIES: 'temp' }));
 
   it('todo en uso: fallo y sin historial', async () => {
     put(temp, 'locked.tmp');
@@ -56,6 +62,13 @@ describe('limpieza', () => {
     process.env.TEMP = join(root, 'closed-temp');
     mkdirSync(process.env.TEMP, { recursive: true });
     try { assert.equal((await clean()).failures.length, 1); } finally { process.env.TEMP = temp; }
+  });
+
+  it('si no puede ver cuan reciente es una carpeta, no la borra', async () => {
+    put(join(temp, 'instalador', 'closed-sub'), 'en-uso.tmp');
+    const { failures } = await clean();
+    assert.ok(existsSync(join(temp, 'instalador', 'closed-sub', 'en-uso.tmp')));
+    assert.equal(failures.length, 1);
   });
 
   it('parcial: termina bien y dice cuantos quedaron', async () => {

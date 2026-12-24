@@ -43,6 +43,7 @@ describe('que se ofrece', () => {
     put('java', 'Cargo.toml'); put('java', 'target', 'x.jar'); // sin la marca de Cargo
     node('sin-bloqueo', null);
     rust(join('.oculta', 'x')); rust(join('AppData', 'x')); rust(join('web', 'node_modules', 'dentro'));
+    node(join('ia', 'venv', 'Lib', 'site-packages', 'gradio')); // viene dentro del paquete de Python: ningun proyecto la rehace
     assert.equal((await scan(['home'])).status, 'done');
     assert.deepEqual(found(), good.sort());
     assert.deepEqual(loadItems('devspace').builds.map((b) => b.tool).sort(), ['Node', 'Node', 'Rust']);

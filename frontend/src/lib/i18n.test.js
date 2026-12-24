@@ -30,7 +30,7 @@ const looksSpanish = (s) => /[áéíóúñ¿¡]/i.test(s) || /(^|[^\p{L}\\])(de|
 const PAGES = /[ÇüâäàåçêëèïîìÄÅ]{8}|€\uFFFD|ErrorActionPreference|\$src = @"/;
 
 /** Textos que se muestran sin pasar por t(), y claves que se le piden a t(). */
-export function readTexts(code, server = false) {
+export function readTexts(code, server = false, cli = false) {
   const loose = [];
   const keys = [];
   const text = (node) => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null);
@@ -46,7 +46,13 @@ export function readTexts(code, server = false) {
       node.arguments.slice(1).forEach((a) => visit(a, node));
       return;
     }
-    if (node.type === 'CallExpression' && node.callee.object?.name === 'console') return;
+    // La consola es para quien programa, salvo en la CLI. Lo que ya pasa por t() se traduce siempre.
+    if (!cli && node.type === 'CallExpression' && node.callee.object?.name === 'console') {
+      const before = loose.length;
+      node.arguments.forEach((a) => visit(a, node));
+      loose.length = before;
+      return;
+    }
     if (server && ((node.type === 'BinaryExpression' && /[!=]==/.test(node.operator)) || (node.type === 'Property' && parent?.type === 'ObjectExpression' && node.key.type === 'Literal' && /^(Ready|Running|Disabled)$/.test(node.value.value)))) return;
     if (server && node.type === 'CallExpression' && ['includes', 'test', 'startsWith'].includes(node.callee.property?.name)) { visit(node.callee.object, node); return; }
     if (node.type === 'JSXAttribute' && CODE_ATTRS.includes(node.name.name)) return;
@@ -68,7 +74,7 @@ const read = (file) => readFileSync(file, 'utf-8');
 const readScript = (code) => ({ loose: [], keys: [...code.matchAll(/\bT '([^']+)'(?: @\{([^\n]*)\})?/g)].map(([, key, values = '']) => ({ key, given: holes(key).filter((h) => new RegExp(`\\b${h} = `).test(values)), line: 0 })) });
 const all = [
   ...files.map((file) => ({ file, ...readTexts(read(file)) })),
-  ...serverFiles.map((file) => ({ file, ...readTexts(read(file), true) })),
+  ...serverFiles.map((file) => ({ file, ...readTexts(read(file), true, file.endsWith('cli.js')) })),
   ...scripts.map((file) => ({ file, ...readScript(read(file)) })),
 ];
 
@@ -82,6 +88,9 @@ describe('idiomas', () => {
   it('en el servidor delata el español suelto, no el codigo ni lo que compara', () => {
     const { loose } = readTexts("log('Limpieza de disco'); const a = { name: 'Papelera vacía' }; run('sfc', ['/scannow']); x.includes('daños en'); y === 'se fue'; log(t('Borrado de caché'));", true);
     assert.deepEqual(loose, ['1: Limpieza de disco', '1: Papelera vacía']);
+    const log = "console.log('Limpieza de disco'); console.log(t('Listo'));";
+    assert.deepEqual([readTexts(log, true).loose, readTexts(log, true).keys.length], [[], 1]);
+    assert.equal(readTexts(log, true, true).loose.length, 1);
   });
 
   it('ningun texto llega a la pantalla sin pasar por t()', () => {

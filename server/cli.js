@@ -91,7 +91,7 @@ async function main() {
 
   if (command === 'profile') {
     if (!target) {
-      console.error(t('Error: Debes especificar el ID del perfil (ej. optimizador profile gaming)'));
+      console.error(t('Error: Debes especificar el ID del perfil (ej. optihelx profile gaming)'));
       process.exit(1);
     }
     logProgress(t('Aplicando perfil \'{target}\' (dryRun: {isDryRun})...\n', { target, isDryRun }));

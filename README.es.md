@@ -2,7 +2,7 @@
 
 [English](README.md) · **Español**
 
-OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 16 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
+OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 17 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
 
 > Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en cuatro casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare, la app consulta GitHub Releases al abrirse por si hay una versión nueva (se puede apagar en Configuración, y solo descarga el instalador cuando pulsas Actualizar) y la versión de Electron hace ahí su propia consulta.
 
@@ -26,6 +26,7 @@ OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Wi
 | Search Indexer | Ajusta el servicio Windows Search y desactiva los resultados web y de Bing en el menú Inicio. |
 | SSD Health & TRIM | Lee la salud SMART de las unidades físicas, verifica que TRIM esté activo y ejecuta `defrag.exe /O /C`. |
 | GPU Shader Cache | Busca y purga las cachés de sombreadores de DirectX, NVIDIA, AMD e Intel, útil contra los tirones después de actualizar drivers. |
+| Desarrollo | Muestra cuánto ocupa la caché de cada herramienta (npm, pnpm, Yarn, pip, uv, Cargo, Go, Gradle, NuGet, VS Code) y busca carpetas `target` de Rust y `node_modules` en los discos que elijas. Solo ofrece las que su proyecto puede rehacer, y eliges cuáles borrar. |
 
 Todos los módulos siguen el mismo patrón:
 
@@ -42,7 +43,8 @@ Todos los módulos siguen el mismo patrón:
 - La pantalla Configuración muestra la versión instalada, busca actualizaciones, cambia el tema (oscuro, claro o el de Windows), permite empezar los perfiles y Optimizar Todo en modo simulación y restablece el orden del Dashboard.
 - Una paleta de comandos (`Ctrl+K` / `Cmd+K`) lleva a cualquier módulo o vista, alterna el modo claro y oscuro y exporta reportes.
 - Un Health Score de 0 a 100 califica el estado general del sistema, y Quick Optimize ejecuta en un clic los módulos más seguros.
-- Large Files Hunter encuentra archivos pesados (umbral elegible de 100 MB a 5 GB, 250 MB por defecto) y los abre en el Explorador de archivos.
+- Large Files Hunter encuentra archivos pesados (umbral elegible de 100 MB a 5 GB, 250 MB por defecto) en tus carpetas o en los discos que elijas, y los abre en el Explorador de archivos.
+- En Configuración eliges qué módulos aparecen en el menú y en el Dashboard.
 - Un gestor de puntos de restauración crea y lista puntos de restauración de Windows. Windows permite como máximo un punto automático cada 24 horas.
 
 ## CLI
@@ -85,7 +87,7 @@ OptiHelx/
 ├── server/
 │   ├── server.js            # Express: rutas, seguridad, rate limiting
 │   ├── cli.js               # CLI sin interfaz
-│   ├── lib/                 # Lógica de los 16 módulos, en Node.js
+│   ├── lib/                 # Lógica de los 17 módulos, en Node.js
 │   │   ├── shared.js        # Whitelist de módulos, validadores, helpers de spawn, historial
 │   │   ├── jobs.js          # Operaciones en curso: avance, cancelación, exclusión
 │   │   ├── changes.js       # Deshacer cambios aplicados
@@ -93,10 +95,11 @@ OptiHelx/
 │   │   ├── profiles.js      # Perfiles de optimización
 │   │   ├── smartdisk.js     # Módulo SMART y TRIM
 │   │   ├── shadercache.js   # Módulo de caché de sombreadores de GPU
+│   │   ├── devspace.js      # Módulo Desarrollo: cachés y compilados de proyectos
 │   │   └── <modulo>.js      # Un archivo por módulo: escaneo + acción
 │   └── tests/               # Pruebas unitarias y de integración
 ├── frontend/                # React + Vite
-│   ├── src/modules.js       # Registro declarativo de los 16 módulos
+│   ├── src/modules.js       # Registro declarativo de los 17 módulos
 │   ├── src/lib/jobs.js      # Espejo de los trabajos del servidor, por un único stream
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
@@ -160,7 +163,7 @@ npm run dev
 
 1. El servidor Express escucha solo en `127.0.0.1`, así que otras máquinas de la LAN o de internet no pueden alcanzarlo.
 2. Los comandos se ejecutan con `spawn()`, arrays de argumentos y sin shell, incluidas las actualizaciones de npm. Los nombres de paquetes npm se validan antes de usarlos.
-3. Solo pueden ejecutarse los 16 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
+3. Solo pueden ejecutarse los 17 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
 4. Todo borrado en disco resuelve la ruta con `realpath` y verifica que quede dentro de una carpeta permitida (`%TEMP%`, cachés y similares).
 5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. La app siempre lo corre primero y te pide confirmar el resultado; la línea de comandos aplica directamente, salvo con `--dry-run`. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
 6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes. Los cambios anotados por versiones anteriores se siguen pudiendo deshacer, también los de módulos que quitó la 1.6.0 (salvo el bloqueo de anuncios: Historial explica cómo limpiar el archivo hosts).

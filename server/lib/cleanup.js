@@ -4,6 +4,7 @@ import { join } from 'path';
 import {
   WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure, isCancelled, spawnCapture, planChange,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Limpieza de disco y optimizador de almacenamiento
@@ -281,7 +282,7 @@ async function ownRecycleBin() {
   // Ruta completa: Git para Windows trae otro `whoami` que no conoce /user.
   const r = await spawnCapture(join(WINDIR, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], 10000);
   const sid = r.code === 0 && r.stdout.match(/"(S-1-[\d-]+)"/)?.[1];
-  if (!sid) return { error: 'no se pudo identificar al usuario actual' };
+  if (!sid) return { error: t('no se pudo identificar al usuario actual') };
   const dir = join(RECYCLE_BIN_ROOT, sid);
   try {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -289,7 +290,7 @@ async function ownRecycleBin() {
     return { dir, entries: entries.filter((e) => e.name.toLowerCase() !== 'desktop.ini').sort((x, y) => y.name.localeCompare(x.name)) };
   } catch (err) {
     // Sin carpeta todavia no se ha enviado nada a la Papelera.
-    return err.code === 'ENOENT' ? { dir, entries: [] } : { error: 'no se pudo abrir la Papelera' };
+    return err.code === 'ENOENT' ? { dir, entries: [] } : { error: t('no se pudo abrir la Papelera') };
   }
 }
 
@@ -371,7 +372,7 @@ export function getSafeTargets() {
 
   return {
     temp: {
-      name: 'Archivos temporales de más de 24 horas',
+      name: t('Archivos temporales de más de 24 horas'),
       safety: 'SAFE',
       minAgeMs: TEMP_MIN_AGE_MS,
       paths: [
@@ -380,7 +381,7 @@ export function getSafeTargets() {
       ].filter(Boolean),
     },
     windowsUpdate: {
-      name: 'Caché de descargas de Windows Update',
+      name: t('Caché de descargas de Windows Update'),
       safety: 'SAFE',
       paths: [
         join(WINDIR, 'SoftwareDistribution', 'Download'),
@@ -388,7 +389,7 @@ export function getSafeTargets() {
       ],
     },
     crashDumps: {
-      name: 'Volcados de error y Crash Dumps',
+      name: t('Volcados de error y Crash Dumps'),
       safety: 'SAFE',
       paths: [
         join(localAppData, 'CrashDumps'),
@@ -399,12 +400,12 @@ export function getSafeTargets() {
       ],
     },
     devCache: {
-      name: 'Cachés de paquetes y herramientas de desarrollo',
+      name: t('Cachés de paquetes y herramientas de desarrollo'),
       safety: 'SAFE',
       paths: getDevCaches().flatMap((c) => c.paths),
     },
     shaderCache: {
-      name: 'Cachés de shaders de gráficos (GPU)',
+      name: t('Cachés de shaders de gráficos (GPU)'),
       safety: 'SAFE',
       paths: [
         join(localAppData, 'D3DSCache'),
@@ -415,7 +416,7 @@ export function getSafeTargets() {
       ],
     },
     browserCache: {
-      name: 'Caché de navegadores web (sin cookies ni logins)',
+      name: t('Caché de navegadores web (sin cookies ni logins)'),
       safety: 'SAFE',
       paths: [
         join(localAppData, 'Google', 'Chrome', 'User Data', 'Default', 'Cache'),
@@ -450,7 +451,7 @@ export function getSafeTargets() {
       },
     },
     thumbnails: {
-      name: 'Caché de miniaturas de Windows Explorer',
+      name: t('Caché de miniaturas de Windows Explorer'),
       safety: 'SAFE',
       paths: [],
       customClean: (dryRun) => removeMatchingFiles(
@@ -458,11 +459,11 @@ export function getSafeTargets() {
       ),
     },
     recycle: {
-      name: 'Papelera de reciclaje',
+      name: t('Papelera de reciclaje'),
       safety: 'CAUTION',
     },
     downloads: {
-      name: 'Descargas antiguas',
+      name: t('Descargas antiguas'),
       safety: 'CAUTION',
     },
   };
@@ -478,7 +479,7 @@ async function cleanTarget({ paths, minAgeMs, customClean }, dryRun) {
 }
 
 const toMB = (bytes) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
-const countOf = (n) => `${n} elemento${n === 1 ? '' : 's'}`;
+const countOf = (n) => (n === 1 ? t('1 elemento') : t('{n} elementos', { n }));
 
 // ═══════════════════════════════════════════════════════
 // Escaneo de Almacenamiento
@@ -490,7 +491,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   const line = (s) => { onOutput(s); return s; };
   const lines = [];
 
-  lines.push(line(`# Reporte de Liberación de Espacio en Disco - ${today}`));
+  lines.push(line(t('# Reporte de Liberación de Espacio en Disco - {today}', { today })));
   lines.push(line(''));
 
   const targets = getSafeTargets();
@@ -505,9 +506,9 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   const tempMB = Math.round((userTempMB + winTempMB) * 10) / 10;
   summary.temp = { total_mb: tempMB, error: false };
   grandTotalMB += tempMB;
-  lines.push(line(`## Archivos Temporales de más de 24 horas (${tempMB} MB)`));
-  lines.push(line(`- Temporales de usuario (%TEMP%): ${userTempMB} MB`));
-  lines.push(line(`- Temporales de Windows (%WINDIR%\\Temp): ${winTempMB} MB`));
+  lines.push(line(t('## Archivos Temporales de más de 24 horas ({tempMB} MB)', { tempMB })));
+  lines.push(line(t('- Temporales de usuario (%TEMP%): {userTempMB} MB', { userTempMB })));
+  lines.push(line(t('- Temporales de Windows (%WINDIR%\\Temp): {winTempMB} MB', { winTempMB })));
   lines.push(line(''));
 
   // 2. Windows Update
@@ -516,9 +517,9 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   winUpdateMB = Math.round(winUpdateMB * 10) / 10;
   summary.windows_update = { total_mb: winUpdateMB, error: false };
   grandTotalMB += winUpdateMB;
-  lines.push(line(`## Windows Update Download Cache (${winUpdateMB} MB)`));
+  lines.push(line(t('## Windows Update Download Cache ({winUpdateMB} MB)', { winUpdateMB })));
   lines.push(line(`- SoftwareDistribution\\Download: ${await getDirSizeMB(join(WINDIR, 'SoftwareDistribution', 'Download'))} MB`));
-  lines.push(line(`- Delivery Optimization: ${await getDirSizeMB(join(WINDIR, 'SoftwareDistribution', 'DeliveryOptimization'))} MB`));
+  lines.push(line(t('- Delivery Optimization: {size} MB', { size: await getDirSizeMB(join(WINDIR, 'SoftwareDistribution', 'DeliveryOptimization')) })));
   lines.push(line(''));
 
   // 3. Crash Dumps
@@ -527,8 +528,8 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   crashMB = Math.round(crashMB * 10) / 10;
   summary.crash_dumps = { total_mb: crashMB, error: false };
   grandTotalMB += crashMB;
-  lines.push(line(`## Volcados de Error y Crash Dumps (${crashMB} MB)`));
-  lines.push(line(`- Volcados en AppData y WER: ${crashMB} MB`));
+  lines.push(line(t('## Volcados de Error y Crash Dumps ({crashMB} MB)', { crashMB })));
+  lines.push(line(t('- Volcados en AppData y WER: {crashMB} MB', { crashMB })));
   lines.push(line(''));
 
   // 4. Developer Caches
@@ -537,7 +538,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   devMB = Math.round(devMB * 10) / 10;
   summary.dev_cache = { total_mb: devMB, error: false };
   grandTotalMB += devMB;
-  lines.push(line(`## Cachés de Desarrollo (${devMB} MB)`));
+  lines.push(line(t('## Cachés de Desarrollo ({devMB} MB)', { devMB })));
   for (const p of targets.devCache.paths) {
     const size = await getDirSizeMB(p);
     if (size > 0) lines.push(line(`- \`${p}\`: ${size} MB`));
@@ -550,7 +551,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   shaderMB = Math.round(shaderMB * 10) / 10;
   summary.shader_cache = { total_mb: shaderMB, error: false };
   grandTotalMB += shaderMB;
-  lines.push(line(`## Cachés de Shaders GPU (${shaderMB} MB)`));
+  lines.push(line(t('## Cachés de Shaders GPU ({shaderMB} MB)', { shaderMB })));
   lines.push(line(`- DirectX / Vulkan / NVIDIA / AMD / Intel: ${shaderMB} MB`));
   lines.push(line(''));
 
@@ -558,24 +559,24 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   const browserMB = await measure(targets.browserCache);
   summary.browser_cache = { total_mb: browserMB, error: false };
   grandTotalMB += browserMB;
-  lines.push(line(`## Caché de Navegadores Web (${browserMB} MB)`));
-  lines.push(line(`- Chrome, Edge, Firefox, Brave: ${browserMB} MB`));
+  lines.push(line(t('## Caché de Navegadores Web ({browserMB} MB)', { browserMB })));
+  lines.push(line(t('- Chrome, Edge, Firefox, Brave: {browserMB} MB', { browserMB })));
   lines.push(line(''));
 
   // 7. Miniaturas
   const thumbMB = await measure(targets.thumbnails);
   summary.thumbnails = { total_mb: thumbMB, error: false };
   grandTotalMB += thumbMB;
-  lines.push(line(`## Miniaturas de Explorador (${thumbMB} MB)`));
-  lines.push(line(`- Caché de Explorer (thumbcache_*.db): ${thumbMB} MB`));
+  lines.push(line(t('## Miniaturas de Explorador ({thumbMB} MB)', { thumbMB })));
+  lines.push(line(t('- Caché de Explorer (thumbcache_*.db): {thumbMB} MB', { thumbMB })));
   lines.push(line(''));
 
   // 8. Papelera
   const rb = await measureRecycleBin();
   summary.recycle_bin = { total_mb: rb.mb, count: rb.count, error: !rb.ok };
   grandTotalMB += rb.mb;
-  lines.push(line(`## Papelera de Reciclaje (${rb.mb} MB)`));
-  lines.push(line(rb.ok ? `- Elementos en papelera: ${rb.count} (${rb.mb} MB)` : `- Sin datos: ${rb.error}`));
+  lines.push(line(t('## Papelera de Reciclaje ({mb} MB)', { mb: rb.mb })));
+  lines.push(line(rb.ok ? t('- Elementos en papelera: {count} ({mb} MB)', { count: rb.count, mb: rb.mb }) : t('- Sin datos: {error}', { error: rb.error })));
   lines.push(line(''));
 
   // 9. Descargas
@@ -583,32 +584,32 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   const dlMB = Math.round((dlResult.files.reduce((s, f) => s + f.bytes, 0) / (1024 * 1024)) * 10) / 10;
   summary.downloads = { total_mb: dlMB, count: dlResult.files.length, error: dlResult.error };
   grandTotalMB += dlMB;
-  lines.push(line(`## Descargas Antiguas (> ${ageDays} días) (${dlMB} MB)`));
-  lines.push(line(`- Archivos detectados: ${dlResult.files.length} (${dlMB} MB)`));
+  lines.push(line(t('## Descargas Antiguas (> {ageDays} días) ({dlMB} MB)', { ageDays, dlMB })));
+  lines.push(line(t('- Archivos detectados: {length} ({dlMB} MB)', { length: dlResult.files.length, dlMB })));
   if (dlResult.files.length > 0) {
     lines.push(line('```'));
     for (const f of dlResult.files.slice(0, 30)) {
       lines.push(line(`${f.mb.toFixed(1)} MB  ${f.name}`));
     }
-    if (dlResult.files.length > 30) lines.push(line(`... y ${dlResult.files.length - 30} archivos más`));
+    if (dlResult.files.length > 30) lines.push(line(t('... y {files} archivos más', { files: dlResult.files.length - 30 })));
     lines.push(line('```'));
   }
   lines.push(line(''));
 
   grandTotalMB = Math.round(grandTotalMB * 10) / 10;
   lines.push(line(`---`));
-  lines.push(line(`**Espacio Total Recuperable Estimado: ${grandTotalMB >= 1024 ? (grandTotalMB / 1024).toFixed(2) + ' GB' : grandTotalMB + ' MB'}**`));
+  lines.push(line(t('**Espacio Total Recuperable Estimado: {grandTotalMB}**', { grandTotalMB: grandTotalMB >= 1024 ? (grandTotalMB / 1024).toFixed(2) + ' GB' : grandTotalMB + ' MB' })));
 
   const cleanupItems = [
-    { key: 'temp', label: targets.temp.name, sizeMB: tempMB, safety: targets.temp.safety, hint: '%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca' },
-    { key: 'windowsUpdate', label: targets.windowsUpdate.name, sizeMB: winUpdateMB, safety: targets.windowsUpdate.safety, hint: 'Instaladores descargados ya aplicados' },
-    { key: 'crashDumps', label: targets.crashDumps.name, sizeMB: crashMB, safety: targets.crashDumps.safety, hint: 'Crash dumps y reportes pasados' },
-    { key: 'devCache', label: targets.devCache.name, sizeMB: devMB, safety: targets.devCache.safety, hint: 'npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una' },
+    { key: 'temp', label: targets.temp.name, sizeMB: tempMB, safety: targets.temp.safety, hint: t('%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca') },
+    { key: 'windowsUpdate', label: targets.windowsUpdate.name, sizeMB: winUpdateMB, safety: targets.windowsUpdate.safety, hint: t('Instaladores descargados ya aplicados') },
+    { key: 'crashDumps', label: targets.crashDumps.name, sizeMB: crashMB, safety: targets.crashDumps.safety, hint: t('Crash dumps y reportes pasados') },
+    { key: 'devCache', label: targets.devCache.name, sizeMB: devMB, safety: targets.devCache.safety, hint: t('npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una') },
     { key: 'shaderCache', label: targets.shaderCache.name, sizeMB: shaderMB, safety: targets.shaderCache.safety, hint: 'DirectX, Vulkan, NVIDIA, AMD' },
-    { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: 'Chrome, Edge, Brave y Firefox (sin cookies)' },
-    { key: 'thumbnails', label: targets.thumbnails.name, sizeMB: thumbMB, safety: targets.thumbnails.safety, hint: 'Caché de vistas previas de Explorer' },
-    { key: 'recycle', label: targets.recycle.name, sizeMB: rb.mb, count: rb.count, safety: targets.recycle.safety, hint: rb.ok ? 'Vacía tu Papelera (unidad del sistema)' : `Sin datos: ${rb.error}` },
-    { key: 'downloads', label: targets.downloads.name, sizeMB: dlMB, count: dlResult.files.length, safety: targets.downloads.safety, hint: `Archivos con más de ${ageDays} días; van a la Papelera` },
+    { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: t('Chrome, Edge, Brave y Firefox (sin cookies)') },
+    { key: 'thumbnails', label: targets.thumbnails.name, sizeMB: thumbMB, safety: targets.thumbnails.safety, hint: t('Caché de vistas previas de Explorer') },
+    { key: 'recycle', label: targets.recycle.name, sizeMB: rb.mb, count: rb.count, safety: targets.recycle.safety, hint: rb.ok ? t('Vacía tu Papelera (unidad del sistema)') : t('Sin datos: {error}', { error: rb.error }) },
+    { key: 'downloads', label: targets.downloads.name, sizeMB: dlMB, count: dlResult.files.length, safety: targets.downloads.safety, hint: t('Archivos con más de {ageDays} días; van a la Papelera', { ageDays }) },
   ];
 
   finishReport(paths, lines, {
@@ -624,32 +625,32 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
 // ═══════════════════════════════════════════════════════
 
 // Los archivos en uso se toleran; no poder abrir la carpeta es un fallo.
-export function reportRecycle({ ok, freedBytes, error = 'no se pudo abrir la Papelera' }) {
+export function reportRecycle({ ok, freedBytes, error = t('no se pudo abrir la Papelera') }) {
   if (!ok) {
-    reportFailure(`Vaciar la Papelera: ${error}`);
-    return `ERROR: ${error}; no se vació.`;
+    reportFailure(t('Vaciar la Papelera: {error}', { error }));
+    return t('ERROR: {error}; no se vació.', { error });
   }
-  return `Papelera: vaciada con éxito (${(freedBytes / (1024 * 1024)).toFixed(1)} MB liberados)`;
+  return t('Papelera: vaciada con éxito ({freedBytes} MB liberados)', { freedBytes: (freedBytes / (1024 * 1024)).toFixed(1) });
 }
 
 export function reportDownloads({ error, deleted, failed = 0, recycledBytes = 0 }) {
   if (error) {
-    reportFailure('Limpiar descargas antiguas');
-    return 'ERROR: no se pudo leer la carpeta Descargas; no se tocó nada.';
+    reportFailure(t('Limpiar descargas antiguas'));
+    return t('ERROR: no se pudo leer la carpeta Descargas; no se tocó nada.');
   }
-  if (failed) reportFailure(`Enviar ${failed} descarga(s) a la Papelera`);
-  const sent = `Descargas antiguas: ${deleted} archivos enviados a la Papelera (${(recycledBytes / (1024 * 1024)).toFixed(1)} MB; el espacio se libera al vaciarla)`;
-  return failed ? `${sent}. ${failed} no se pudieron enviar y siguen en Descargas.` : sent;
+  if (failed) reportFailure(t('Enviar {failed} descarga(s) a la Papelera', { failed }));
+  const sent = t('Descargas antiguas: {deleted} archivos enviados a la Papelera ({recycledBytes} MB; el espacio se libera al vaciarla)', { deleted, recycledBytes: (recycledBytes / (1024 * 1024)).toFixed(1) });
+  return failed ? t('{sent}. {failed} no se pudieron enviar y siguen en Descargas.', { sent, failed }) : sent;
 }
 
 const LOG_LABELS = {
-  temp: 'Temporales',
-  windowsUpdate: 'Windows Update Cache',
+  get temp() { return t('Temporales'); },
+  get windowsUpdate() { return t('Windows Update Cache'); },
   crashDumps: 'Crash Dumps & WER',
-  devCache: 'Cachés de Desarrollo',
-  shaderCache: 'Cachés de Shaders GPU',
-  browserCache: 'Caché de Navegadores',
-  thumbnails: 'Miniaturas Explorer',
+  get devCache() { return t('Cachés de Desarrollo'); },
+  get shaderCache() { return t('Cachés de Shaders GPU'); },
+  get browserCache() { return t('Caché de Navegadores'); },
+  get thumbnails() { return t('Miniaturas Explorer'); },
 };
 const MAX_PLAN_NAMES = 100;
 
@@ -662,8 +663,8 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   const selected = new Set(rawCats.map((c) => (c === 'cache' ? 'browserCache' : c)));
   const targets = getSafeTargets();
 
-  writeLog(`=== Limpieza de Disco y Almacenamiento - Inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
-  writeLog(`Categorias seleccionadas: ${[...selected].join(', ')}`);
+  writeLog(t('=== Limpieza de Disco y Almacenamiento - Inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
+  writeLog(t('Categorias seleccionadas: {selected}', { selected: [...selected].join(', ') }));
 
   const categoryList = [
     'temp', 'windowsUpdate', 'crashDumps', 'devCache', 'shaderCache',
@@ -676,7 +677,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
 
   for (let i = 0; i < categoryList.length; i++) {
     if (isCancelled()) {
-      writeLog(`Cancelado. Sin tocar: ${categoryList.slice(i).join(', ')}.`);
+      writeLog(t('Cancelado. Sin tocar: {categoryList}.', { categoryList: categoryList.slice(i).join(', ') }));
       break;
     }
     const cat = categoryList[i];
@@ -688,14 +689,14 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       const r = await cleanTarget(targets[cat], dryRun);
       const size = `${toMB(r.freedBytes).toFixed(1)} MB (${countOf(r.deleted)})`;
       if (dryRun) {
-        writeLog(`[SIMULACION] ${LOG_LABELS[cat]}: se liberarian ~${size}`);
-        if (r.errors) writeLog(`  ${countOf(r.errors)} sin permiso de lectura: se quedan como están.`);
-        if (r.deleted) planChange('cleanup', `${targets[cat].name}: borrar ${size}`, false);
+        writeLog(t('[SIMULACION] {category}: se liberarian ~{size}', { category: LOG_LABELS[cat], size }));
+        if (r.errors) writeLog(t('  {items} sin permiso de lectura: se quedan como están.', { items: countOf(r.errors) }));
+        if (r.deleted) planChange('cleanup', t('{name}: borrar {size}', { name: targets[cat].name, size }), false);
       } else {
         totalFreedBytes += r.freedBytes;
         totalErrors += r.errors;
         totalDeletedFiles += r.deleted;
-        writeLog(`${LOG_LABELS[cat]}: liberados ${size}`);
+        writeLog(t('{category}: liberados {size}', { category: LOG_LABELS[cat], size }));
       }
     }
 
@@ -703,8 +704,8 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       if (dryRun) {
         const rb = await measureRecycleBin();
         if (!rb.ok) writeLog(reportRecycle(rb));
-        else writeLog(`[SIMULACION] Papelera: se vaciarian ${rb.count} elementos (~${rb.mb} MB). ESTO NO SE PUEDE DESHACER.`);
-        if (rb.count) planChange('cleanup', `Vaciar la Papelera: borrar ${rb.mb.toFixed(1)} MB (${countOf(rb.count)})`, false);
+        else writeLog(t('[SIMULACION] Papelera: se vaciarian {count} elementos (~{mb} MB). ESTO NO SE PUEDE DESHACER.', { count: rb.count, mb: rb.mb }));
+        if (rb.count) planChange('cleanup', t('Vaciar la Papelera: borrar {mb} MB ({items})', { mb: rb.mb.toFixed(1), items: countOf(rb.count) }), false);
       } else {
         const r = await emptyRecycleBinNative();
         totalFreedBytes += r.freedBytes;
@@ -719,13 +720,13 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       if (dryRun) {
         const r = await deleteOldDownloads(ageDays, { dryRun: true });
         if (r.error) writeLog(reportDownloads(r));
-        else writeLog(`[SIMULACION] Descargas antiguas (> ${ageDays} dias): ${r.files.length} archivos detectados`);
+        else writeLog(t('[SIMULACION] Descargas antiguas (> {ageDays} dias): {length} archivos detectados', { ageDays, length: r.files.length }));
         for (const f of r.files.slice(0, 20)) writeLog(`  - ${f.name} (${f.mb} MB)`);
         if (r.files.length) {
           const names = r.files.slice(0, MAX_PLAN_NAMES).map((f) => f.name);
-          if (r.files.length > names.length) names.push(`y ${r.files.length - names.length} más`);
+          if (r.files.length > names.length) names.push(t('y {files} más', { files: r.files.length - names.length }));
           const mb = toMB(r.files.reduce((sum, f) => sum + f.bytes, 0)).toFixed(1);
-          planChange('cleanup', `Descargas de más de ${ageDays} días: enviar a la Papelera ${mb} MB (${countOf(r.files.length)})`, true, { names });
+          planChange('cleanup', t('Descargas de más de {ageDays} días: enviar a la Papelera {mb} MB ({items})', { ageDays, mb, items: countOf(r.files.length) }), true, { names });
         }
       } else {
         const r = await deleteOldDownloads(ageDays, { dryRun: false });
@@ -745,7 +746,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
     });
   }
 
-  if (totalErrors > 0 && totalDeletedFiles === 0) reportFailure(`Limpieza: no se borró nada; ${totalErrors} elemento(s) en uso o sin permiso`);
-  const errorSuffix = totalErrors > 0 ? ` | ${totalErrors} elemento(s) quedaron sin borrar porque están en uso o sin permiso` : '';
-  writeLog(`=== Limpieza de Disco - Fin (${dryRun ? 'Simulacion completada' : 'Liberados ' + totalFreedMB + ' MB en total'}${errorSuffix}) ===`);
+  if (totalErrors > 0 && totalDeletedFiles === 0) reportFailure(t('Limpieza: no se borró nada; {totalErrors} elemento(s) en uso o sin permiso', { totalErrors }));
+  const errorSuffix = totalErrors > 0 ? t(' | {totalErrors} elemento(s) quedaron sin borrar porque están en uso o sin permiso', { totalErrors }) : '';
+  writeLog(t('=== Limpieza de Disco - Fin ({result}{errorSuffix}) ===', { result: dryRun ? t('Simulacion completada') : t('Liberados {totalFreedMB} MB en total', { totalFreedMB }), errorSuffix }));
 }

@@ -4,6 +4,7 @@ import JobStatus from './JobStatus';
 import { useJob } from '../lib/jobs';
 import { MODULES, MODULE_KEYS } from '../modules';
 import { CHECK_ON_OPEN, DEFAULT_LAYOUT, isDefaultLayout, saveLayout, SIMULATE_FIRST, toggleModule, useFlag, useLayout } from '../lib/prefs';
+import { API_BASE } from '../config';
 import { language, languages, saveLanguage, t } from '../lib/i18n.js';
 
 const THEMES = [
@@ -41,6 +42,31 @@ function FlagSetting({ flag, label, hint }) {
         </span>
       </span>
     </label>
+  );
+}
+
+function LanguageSetting() {
+  const [error, setError] = useState(null);
+  // Primero el servidor: escribe los reportes y avisos, y no pueden quedar en idiomas distintos.
+  const change = async (lang) => {
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/language`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: lang }) });
+      if (!res.ok) throw new Error(t('El servidor respondió {status}', { status: res.status }));
+      saveLanguage(lang);
+      window.location.reload();
+    } catch (err) { setError(t('No se pudo cambiar el idioma: {message}', { message: err.message })); }
+  };
+  return (
+    <>
+      <label className="setting">
+        <span className="setting-text"><strong>{t('Idioma de OptiHelx')}</strong><small>{t('Al cambiarlo, la pantalla se recarga. Lo ya escrito en reportes e historial queda como está.')}</small></span>
+        <select className="input" value={language()} onChange={(e) => change(e.target.value)}>
+          {languages().map((code) => <option key={code} value={code} lang={code}>{nativeName(code)}</option>)}
+        </select>
+      </label>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+    </>
   );
 }
 
@@ -97,12 +123,7 @@ export default function Settings({ theme, onTheme, update }) {
       </Section>
 
       <Section id="set-language" title={t('Idioma')}>
-        <label className="setting">
-          <span className="setting-text"><strong>{t('Idioma de OptiHelx')}</strong><small>{t('Al cambiarlo, la pantalla se recarga. Lo que esté en curso sigue.')}</small></span>
-          <select className="input" value={language()} onChange={(e) => { saveLanguage(e.target.value); window.location.reload(); }}>
-            {languages().map((code) => <option key={code} value={code} lang={code}>{nativeName(code)}</option>)}
-          </select>
-        </label>
+        <LanguageSetting />
       </Section>
 
       <Section id="set-theme" title={t('Tema')}>

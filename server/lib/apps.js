@@ -2,6 +2,7 @@ import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, LONG_COMMAND_MS, loadItems,
 } from './shared.js';
 import { parseWingetTable } from './winget.js';
+import { t } from '../../locales/i18n.js';
 
 /** Un id recortado por winget ("...") no sirve para desinstalar. */
 const parseWingetList = (stdout) => (parseWingetTable(stdout)?.rows ?? [])
@@ -13,14 +14,14 @@ export async function runAppsScanNative(onOutput) {
   const { today, reportPath } = paths;
 
   let scanError = false;
-  onOutput('Listando aplicaciones instaladas (winget)...');
+  onOutput(t('Listando aplicaciones instaladas (winget)...'));
   const r = await spawnCapture('winget', ['list', '--accept-source-agreements']);
   const apps = r.code === 0 ? parseWingetList(r.stdout) : [];
   if (r.code !== 0) scanError = true;
 
   const lines = [
-    `# Reporte de Aplicaciones - ${today}`, '',
-    `## Aplicaciones Instaladas (${apps.length})`, '',
+    t('# Reporte de Aplicaciones - {today}', { today }), '',
+    t('## Aplicaciones Instaladas ({length})', { length: apps.length }), '',
   ];
 
   if (apps.length > 0) {
@@ -30,12 +31,12 @@ export async function runAppsScanNative(onOutput) {
     });
     lines.push('```');
   } else {
-    lines.push('No se pudieron obtener aplicaciones via winget.');
+    lines.push(t('No se pudieron obtener aplicaciones via winget.'));
   }
   lines.push('');
 
-  lines.push('## Resumen', '');
-  lines.push(`- Total: ${apps.length}`);
+  lines.push(t('## Resumen'), '');
+  lines.push(t('- Total: {length}', { length: apps.length }));
   lines.push('');
 
   finishReport(paths, lines, {
@@ -79,14 +80,14 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
   const dryRun = envVars.DRY_RUN === 'true';
   const guard = makeGuard('apps', { dryRun, writeLog });
 
-  writeLog(`=== Desinstalacion de aplicaciones - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Desinstalacion de aplicaciones - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
 
   const selection = envVars.OPTIMIZE_APPS || envVars.ITEMS || envVars.APPS || '';
   const ids = selection.split(',').map((s) => s.trim()).filter(Boolean);
 
   if (ids.length === 0) {
-    writeLog('No se seleccionaron aplicaciones para desinstalar.');
-    writeLog('=== Desinstalacion de aplicaciones - fin ===');
+    writeLog(t('No se seleccionaron aplicaciones para desinstalar.'));
+    writeLog(t('=== Desinstalacion de aplicaciones - fin ==='));
     return;
   }
 
@@ -104,14 +105,14 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
 
     if (isProtectedApp(id)) {
       skipped++;
-      if (!dryRun) reportFailure(`${id}: paquete protegido del sistema`);
-      writeLog(`OMITIDO (paquete protegido del sistema): ${id}`);
+      if (!dryRun) reportFailure(t('{id}: paquete protegido del sistema', { id }));
+      writeLog(t('OMITIDO (paquete protegido del sistema): {id}', { id }));
       continue;
     }
 
-    writeLog(`Desinstalando: ${id}...`);
+    writeLog(t('Desinstalando: {id}...', { id }));
     const r = await guard(
-      `Desinstalar ${names.has(id) ? `${names.get(id)} (${id})` : id}`,
+      t('Desinstalar {names}', { names: names.has(id) ? `${names.get(id)} (${id})` : id }),
       () => spawnCapture('winget', ['uninstall', '--id', id, '--exact', '--silent', '--accept-source-agreements'], LONG_COMMAND_MS),
       // Sin previousValue: desinstalar no se puede deshacer desde la app.
       { target: id },
@@ -119,17 +120,17 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
     if (r.simulated) continue;
     if (r.ok) {
       uninstalled++;
-      writeLog(`  Desinstalado: ${id}`);
+      writeLog(t('  Desinstalado: {id}', { id }));
     } else {
       errors++;
-      writeLog(`  ERROR desinstalando ${id}: ${errText(r)}`);
+      writeLog(t('  ERROR desinstalando {id}: {error}', { id, error: errText(r) }));
     }
   }
 
   writeLog(
     dryRun
-      ? `Simulacion: ${ids.length - skipped} se desinstalarian, ${skipped} omitidos por proteccion`
-      : `Resumen: ${uninstalled} desinstalados, ${skipped} omitidos por proteccion, ${errors} errores`,
+      ? t('Simulacion: {ids} se desinstalarian, {skipped} omitidos por proteccion', { ids: ids.length - skipped, skipped })
+      : t('Resumen: {uninstalled} desinstalados, {skipped} omitidos por proteccion, {errors} errores', { uninstalled, skipped, errors }),
   );
-  writeLog('=== Desinstalacion de aplicaciones - fin ===');
+  writeLog(t('=== Desinstalacion de aplicaciones - fin ==='));
 }

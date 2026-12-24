@@ -1,6 +1,7 @@
 import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 // Una sola consulta para bateria, CPU, GPU, RAM y discos.
 //
@@ -35,7 +36,7 @@ export async function runPowerScanNative(onOutput) {
   const { today, reportPath } = paths;
 
   let scanError = false;
-  onOutput('Obteniendo plan de energía activo...');
+  onOutput(t('Obteniendo plan de energía activo...'));
   let activeGuid = '', activeName = '';
   const activeResult = await spawnCapture('powercfg', ['/getactivescheme']);
   if (activeResult.code === 0) {
@@ -45,7 +46,7 @@ export async function runPowerScanNative(onOutput) {
     if (n) activeName = n[1];
   } else { scanError = true; }
 
-  onOutput('Listando planes disponibles...');
+  onOutput(t('Listando planes disponibles...'));
   const plans = [];
   const listResult = await spawnCapture('powercfg', ['/list']);
   if (listResult.code === 0) {
@@ -58,12 +59,12 @@ export async function runPowerScanNative(onOutput) {
     }
   } else {
     scanError = true;
-    onOutput(`Error listando planes de energía: ${errText(listResult)}`);
+    onOutput(t('Error listando planes de energía: {error}', { error: errText(listResult) }));
   }
 
   let batteryPct = null, batteryStatus = '', runtimeMin = null, powerWatts = null;
   let capFull = null, capDesign = null, wearPct = null;
-  onOutput('Consultando hardware del sistema...');
+  onOutput(t('Consultando hardware del sistema...'));
   const sysResult = await spawnCapture('powershell', [
     '-NoProfile', '-NonInteractive', '-Command', SYSTEM_INFO_PS,
   ]);
@@ -72,12 +73,12 @@ export async function runPowerScanNative(onOutput) {
     try {
       sysInfo = JSON.parse(sysResult.stdout.trim());
     } catch (e) {
-      onOutput(`Error parseando informacion del sistema: ${e.message}`);
+      onOutput(t('Error parseando informacion del sistema: {message}', { message: e.message }));
       scanError = true;
     }
   } else {
     scanError = true;
-    onOutput(`Error consultando hardware: ${errText(sysResult)}`);
+    onOutput(t('Error consultando hardware: {error}', { error: errText(sysResult) }));
   }
 
   const b = sysInfo?.battery;
@@ -107,14 +108,14 @@ export async function runPowerScanNative(onOutput) {
     }
 
     const bs = parseInt(b.status, 10);
-    if (bs === 1) batteryStatus = 'Descargando';
+    if (bs === 1) batteryStatus = t('Descargando');
     else if (bs === 2 || bs === 3) batteryStatus = 'En CA';
-    else if (bs === 4) batteryStatus = 'Batería baja';
-    else if (bs === 5) batteryStatus = 'Batería crítica';
-    else if (bs >= 6 && bs <= 9) batteryStatus = 'Cargando';
-    else if (bs === 10) batteryStatus = 'Cargando';
-    else if (bs === 11) batteryStatus = 'Parcialmente cargada';
-    else batteryStatus = 'Conectado';
+    else if (bs === 4) batteryStatus = t('Batería baja');
+    else if (bs === 5) batteryStatus = t('Batería crítica');
+    else if (bs >= 6 && bs <= 9) batteryStatus = t('Cargando');
+    else if (bs === 10) batteryStatus = t('Cargando');
+    else if (bs === 11) batteryStatus = t('Parcialmente cargada');
+    else batteryStatus = t('Conectado');
 
     capFull = parseInt(b.full, 10);
     capDesign = parseInt(b.design, 10);
@@ -252,7 +253,7 @@ export async function runPowerScanNative(onOutput) {
 
   // CPU
   const cpuEstWatts = cpuLoad !== null ? Math.round((cpuLoad / 100) * cpuTDP) : Math.round(cpuTDP * 0.1);
-  compBreakdown.push({ name: cpuName || 'CPU', watts: cpuEstWatts, tdp: cpuTDP, pct: cpuLoad, note: cpuLoad !== null ? `CPU al ${cpuLoad}%` : 'Idle' });
+  compBreakdown.push({ name: cpuName || 'CPU', watts: cpuEstWatts, tdp: cpuTDP, pct: cpuLoad, note: cpuLoad !== null ? t('CPU al {cpuLoad}%', { cpuLoad }) : 'Idle' });
   totalEstWatts += cpuEstWatts;
 
   // GPU
@@ -263,32 +264,32 @@ export async function runPowerScanNative(onOutput) {
     // GPU sin medición real: usar TDP escalado por carga de CPU como proxy
     const gpuLoad = cpuLoad !== null ? cpuLoad : 10;
     const gpuEst = Math.round((gpuLoad / 100) * gpuTDP);
-    compBreakdown.push({ name: gpuName || 'GPU', watts: gpuEst, tdp: gpuTDP, note: 'Estimado por TDP' });
+    compBreakdown.push({ name: gpuName || 'GPU', watts: gpuEst, tdp: gpuTDP, note: t('Estimado por TDP') });
     totalEstWatts += gpuEst;
   } else if (gpuMethod === 'shared') {
-    compBreakdown.push({ name: gpuName || 'GPU (integrada)', watts: 0, note: 'Comparte consumo con CPU' });
+    compBreakdown.push({ name: gpuName || 'GPU (integrada)', watts: 0, note: t('Comparte consumo con CPU') });
   } else {
-    compBreakdown.push({ name: 'GPU', watts: 0, note: 'No detectada' });
+    compBreakdown.push({ name: 'GPU', watts: 0, note: t('No detectada') });
   }
 
   // RAM
   if (ramWatts > 0) {
-    compBreakdown.push({ name: `RAM (${ramGB} GB, ${ramSticks} módulos)`, watts: ramWatts });
+    compBreakdown.push({ name: t('RAM ({ramGB} GB, {ramSticks} módulos)', { ramGB, ramSticks }), watts: ramWatts });
     totalEstWatts += ramWatts;
   }
 
   // Discos
   if (diskWatts > 0) {
-    compBreakdown.push({ name: `${diskCount} disco(s)`, watts: diskWatts });
+    compBreakdown.push({ name: t('{diskCount} disco(s)', { diskCount }), watts: diskWatts });
     totalEstWatts += diskWatts;
   }
 
   // Placa madre
-  compBreakdown.push({ name: 'Placa madre / chipset', watts: moboWatts });
+  compBreakdown.push({ name: t('Placa madre / chipset'), watts: moboWatts });
   totalEstWatts += moboWatts;
 
   // Otros (USB, ventiladores, etc.)
-  compBreakdown.push({ name: 'Otros (USB, ventiladores)', watts: otherWatts });
+  compBreakdown.push({ name: t('Otros (USB, ventiladores)'), watts: otherWatts });
   totalEstWatts += otherWatts;
 
   // Para desktops sin batería: usar total estimado como powerWatts
@@ -301,17 +302,17 @@ export async function runPowerScanNative(onOutput) {
   // y su lectura por GUID es fragil. Solo mostramos los nombres y permitimos cambiar.
   function planDesc(name) {
     const n = (name || '').toLowerCase();
-    if (n.includes('balanced') || n.includes('equilibrado')) return 'CPU 5%-100%, enfriamiento pasivo, suspension a los 30min.';
-    if (n.includes('high performance') || n.includes('alto rendimiento') || n.includes('ultimate')) return 'CPU 100% fijo, enfriamiento activo, sin suspension.';
-    if (n.includes('power saver') || n.includes('ahorrador')) return 'CPU 5%-100%, enfriamiento pasivo, suspension a los 15min, brillo reducido.';
+    if (n.includes('balanced') || n.includes('equilibrado')) return t('CPU 5%-100%, enfriamiento pasivo, suspension a los 30min.');
+    if (n.includes('high performance') || n.includes('alto rendimiento') || n.includes('ultimate')) return t('CPU 100% fijo, enfriamiento activo, sin suspension.');
+    if (n.includes('power saver') || n.includes('ahorrador')) return t('CPU 5%-100%, enfriamiento pasivo, suspension a los 15min, brillo reducido.');
     return 'Personalizado.';
   }
 
   const lines = [
-    `# Reporte de Energia - ${today}`, '',
-    '## Plan activo', '',
-    `- **${activeName || 'Desconocido'}** — ${planDesc(activeName)}`, '',
-    '## Planes disponibles', '',
+    t('# Reporte de Energia - {today}', { today }), '',
+    t('## Plan activo'), '',
+    `- **${activeName || t('Desconocido')}** — ${planDesc(activeName)}`, '',
+    t('## Planes disponibles'), '',
   ];
   if (plans.length > 0) {
     lines.push('```');
@@ -325,52 +326,52 @@ export async function runPowerScanNative(onOutput) {
 
   // ── Bateria (si existe) ──
   if (hasBattery) {
-    lines.push('## Bateria', '');
-    lines.push(`- Estado: ${batteryStatus}`);
-    lines.push(`- Carga: ${batteryPct}%`);
-    if (runtimeMin !== null) lines.push(`- Tiempo restante: ${fmtMinutes(runtimeMin)}`);
-    if (powerWatts !== null) lines.push(`- Consumo total: ~${powerWatts} W`);
+    lines.push(t('## Bateria'), '');
+    lines.push(t('- Estado: {batteryStatus}', { batteryStatus }));
+    lines.push(t('- Carga: {batteryPct}%', { batteryPct }));
+    if (runtimeMin !== null) lines.push(t('- Tiempo restante: {runtimeMin}', { runtimeMin: fmtMinutes(runtimeMin) }));
+    if (powerWatts !== null) lines.push(t('- Consumo total: ~{powerWatts} W', { powerWatts }));
     if (capFull !== null && capDesign !== null) {
-      lines.push(`- Capacidad actual: ${(capFull / 1000).toFixed(1)} Wh`);
-      lines.push(`- Capacidad de diseño: ${(capDesign / 1000).toFixed(1)} Wh`);
-      lines.push(`- Desgaste: ${wearPct}%`);
+      lines.push(t('- Capacidad actual: {capFull} Wh', { capFull: (capFull / 1000).toFixed(1) }));
+      lines.push(t('- Capacidad de diseño: {capDesign} Wh', { capDesign: (capDesign / 1000).toFixed(1) }));
+      lines.push(t('- Desgaste: {wearPct}%', { wearPct }));
     }
     lines.push('');
   }
 
   // ── Consumo por componente ──
-  lines.push('## Consumo por componente', '');
-  lines.push('| Componente | Consumo | Detalle |');
+  lines.push(t('## Consumo por componente'), '');
+  lines.push(t('| Componente | Consumo | Detalle |'));
   lines.push('| --- | --- | --- |');
   for (const c of compBreakdown) {
-    const wStr = c.real ? `${c.watts} W (real)` : c.watts === 0 ? (c.note || '—') : `${c.watts} W`;
-    const detail = c.real ? 'Medido por sensor' : (c.note || (c.tdp ? `TDP ${c.tdp}W` : ''));
+    const wStr = c.real ? t('{watts} W (real)', { watts: c.watts }) : c.watts === 0 ? (c.note || '—') : `${c.watts} W`;
+    const detail = c.real ? t('Medido por sensor') : (c.note || (c.tdp ? `TDP ${c.tdp}W` : ''));
     lines.push(`| ${c.name} | ${wStr} | ${detail} |`);
   }
-  lines.push(`| **Total estimado** | **${totalEstWatts} W** | |`);
+  lines.push(t('| **Total estimado** | **{totalEstWatts} W** | |', { totalEstWatts }));
   lines.push('');
 
   if (hasBattery && powerWatts !== null) {
-    lines.push(`(Bateria marca ${powerWatts} W total vs ${totalEstWatts} W estimado. Diferencia por picos y eficiencia de fuente.)`);
+    lines.push(t('(Bateria marca {powerWatts} W total vs {totalEstWatts} W estimado. Diferencia por picos y eficiencia de fuente.)', { powerWatts, totalEstWatts }));
     lines.push('');
   } else {
-    lines.push('(Consumo estimado sumando TDP de componentes escalado por carga. Para medicion precisa usa medidor de pared.)');
+    lines.push(t('(Consumo estimado sumando TDP de componentes escalado por carga. Para medicion precisa usa medidor de pared.)'));
     lines.push('');
   }
 
-  lines.push('## Resumen', '');
-  lines.push(`- Plan activo: ${activeName || 'N/A'}`);
-  lines.push(`- Batería presente: ${hasBattery ? 'Sí' : 'No'}`);
+  lines.push(t('## Resumen'), '');
+  lines.push(t('- Plan activo: {activeName}', { activeName: activeName || 'N/A' }));
+  lines.push(t('- Batería presente: {hasBattery}', { hasBattery: hasBattery ? t('Sí') : t('No') }));
   if (hasBattery) {
-    lines.push(`- Carga: ${batteryPct}%`);
-    if (runtimeMin !== null) lines.push(`- Autonomía: ${fmtMinutes(runtimeMin)}`);
-    if (wearPct !== null) lines.push(`- Desgaste: ${wearPct}%`);
+    lines.push(t('- Carga: {batteryPct}%', { batteryPct }));
+    if (runtimeMin !== null) lines.push(t('- Autonomía: {runtimeMin}', { runtimeMin: fmtMinutes(runtimeMin) }));
+    if (wearPct !== null) lines.push(t('- Desgaste: {wearPct}%', { wearPct }));
   }
-  lines.push(`- Consumo total estimado: ~${totalEstWatts} W`);
+  lines.push(t('- Consumo total estimado: ~{totalEstWatts} W', { totalEstWatts }));
   lines.push(`- CPU: ${cpuName ? cpuName.split('(')[0].trim() : 'N/A'} al ${cpuLoad !== null ? cpuLoad + '%' : 'N/A'}`);
   if (gpuName) lines.push(`- GPU: ${gpuName}`);
-  lines.push(`- RAM: ${ramGB} GB (${ramSticks} módulos)`);
-  if (diskCount > 0) lines.push(`- Discos: ${diskCount}`);
+  lines.push(t('- RAM: {ramGB} GB ({ramSticks} módulos)', { ramGB, ramSticks }));
+  if (diskCount > 0) lines.push(t('- Discos: {diskCount}', { diskCount }));
   lines.push('');
 
   finishReport(paths, lines, {
@@ -419,15 +420,15 @@ export async function runPowerActionNative(envVars, onOutput, onProgress) {
   const dryRun = envVars?.DRY_RUN === 'true';
   const guard = makeGuard('power', { dryRun, writeLog });
 
-  writeLog(`=== Cambio de plan de energía - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Cambio de plan de energía - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
 
   // Por GUID, no por posicion. `powercfg /list` puede cambiar de orden si se
   // crea o borra un plan entre el escaneo y el clic, y ahi el indice N pasa a
   // apuntar a otro plan. El GUID identifica al plan sin ambiguedad.
   const planGuid = String(envVars?.PLAN_GUID || envVars?.GUID || envVars?.PLAN || '').trim().toLowerCase();
   if (!planGuid) {
-    writeLog('No se seleccionó un plan válido.');
-    writeLog('=== Cambio de plan de energía - fin ===');
+    writeLog(t('No se seleccionó un plan válido.'));
+    writeLog(t('=== Cambio de plan de energía - fin ==='));
     return;
   }
 
@@ -454,29 +455,29 @@ export async function runPowerActionNative(envVars, onOutput, onProgress) {
 
   const target = plans.find((p) => p.guid.toLowerCase() === planGuid);
   if (!target) {
-    const reason = listResult.code === 0 ? `El plan ${planGuid} ya no existe en este equipo` : 'No se pudieron listar los planes de energía';
+    const reason = listResult.code === 0 ? t('El plan {planGuid} ya no existe en este equipo', { planGuid }) : t('No se pudieron listar los planes de energía');
     if (!dryRun) reportFailure(reason);
-    writeLog(`${reason}. Vuelve a escanear.`);
-    writeLog('=== Cambio de plan de energía - fin ===');
+    writeLog(t('{reason}. Vuelve a escanear.', { reason }));
+    writeLog(t('=== Cambio de plan de energía - fin ==='));
     return;
   }
 
   if (!currentActiveGuid) {
-    if (!dryRun) reportFailure('Leer el plan de energía activo');
-    writeLog('No se pudo leer el plan activo; no se cambia.');
-    writeLog('=== Cambio de plan de energía - fin ===');
+    if (!dryRun) reportFailure(t('Leer el plan de energía activo'));
+    writeLog(t('No se pudo leer el plan activo; no se cambia.'));
+    writeLog(t('=== Cambio de plan de energía - fin ==='));
     return;
   }
   if (currentActiveGuid.toLowerCase() === planGuid) {
     onProgress?.(100);
-    writeLog(`${target.name} ya es el plan activo; no se cambia.`);
-    writeLog('=== Cambio de plan de energía - fin ===');
+    writeLog(t('{name} ya es el plan activo; no se cambia.', { name: target.name }));
+    writeLog(t('=== Cambio de plan de energía - fin ==='));
     return;
   }
 
-  writeLog(`Cambiando a: ${target.name} (${target.guid})`);
+  writeLog(t('Cambiando a: {name} ({guid})', { name: target.name, guid: target.guid }));
   const setResult = await guard(
-    `Activar plan de energía ${target.name}`,
+    t('Activar plan de energía {name}', { name: target.name }),
     () => spawnCapture('powercfg', ['/setactive', target.guid]),
     {
       target: target.guid,
@@ -487,16 +488,16 @@ export async function runPowerActionNative(envVars, onOutput, onProgress) {
 
   if (setResult.simulated) {
     onProgress?.(100);
-    writeLog('=== Cambio de plan de energía - fin ===');
+    writeLog(t('=== Cambio de plan de energía - fin ==='));
     return;
   }
 
   if (setResult.ok) {
-    writeLog(`Plan activado: ${target.name}`);
+    writeLog(t('Plan activado: {name}', { name: target.name }));
   } else {
-    writeLog(`ERROR al cambiar plan: ${errText(setResult)}`);
+    writeLog(t('ERROR al cambiar plan: {error}', { error: errText(setResult) }));
   }
 
   onProgress?.(100);
-  writeLog('=== Cambio de plan de energía - fin ===');
+  writeLog(t('=== Cambio de plan de energía - fin ==='));
 }

@@ -3,6 +3,7 @@ import { join } from 'path';
 import {
   PROJECT_ROOT, jobContext, collectFailures, failureMessage, loadJsonSafe, writeFileAtomic,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Registro de trabajos
@@ -89,7 +90,7 @@ export function recoverInterruptedJobs() {
       job: {
         id: randomUUID(), key, meta: meta ?? {}, modules: [], dryRun: false, mutates: true, status: 'error',
         startedAt, finishedAt: Date.now(), progress: null, result: null, changes: 0, dropped: 0, log: [],
-        error: 'La aplicación se cerró mientras corría. Revisa en Historial qué alcanzó a aplicarse.',
+        error: t('La aplicación se cerró mientras corría. Revisa en Historial qué alcanzó a aplicarse.'),
       },
     });
   }
@@ -111,7 +112,7 @@ export function recoverInterruptedJobs() {
 export function startJob({ key, meta = {}, dryRun = false, modules = [], exclusive = false, timeoutMs, run }) {
   const blocker = findBlocker({ key, modules, exclusive });
   if (blocker) {
-    const err = new Error(`Ya hay una operacion en curso (${blocker.job.key}). Espera a que termine.`);
+    const err = new Error(t('Ya hay una operacion en curso ({key}). Espera a que termine.', { key: blocker.job.key }));
     err.statusCode = 409;
     err.job = withoutLog(blocker.job);
     throw err;
@@ -168,7 +169,7 @@ async function settle(rec, run) {
   clearTimeout(rec.stuckTimer);
   // Cancelar algo que ya habia terminado su trabajo no lo vuelve "cancelado".
   if (stats.interrupted) {
-    if (rec.timedOut) error = 'Tiempo de espera agotado: se detuvo antes de terminar.';
+    if (rec.timedOut) error = t('Tiempo de espera agotado: se detuvo antes de terminar.');
     else if (!failures.length) error = null;
   }
   job.status = stats.interrupted && !rec.timedOut ? 'cancelled' : error ? 'error' : 'done';
@@ -184,7 +185,7 @@ function abort(rec) {
   rec.job.status = 'cancelling';
   clearTimeout(rec.timer); // el tope no convierte en error lo que cancelo el usuario
   rec.stuckTimer = setTimeout(() => {
-    appendLog(rec, 'Windows todavía no responde a la cancelación. Se sigue esperando para no pisar lo que está haciendo.', 'error');
+    appendLog(rec, t('Windows todavía no responde a la cancelación. Se sigue esperando para no pisar lo que está haciendo.'), 'error');
   }, STUCK_NOTICE_MS);
   rec.stuckTimer.unref?.();
   publish(rec);

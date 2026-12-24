@@ -4,6 +4,7 @@ import { join, extname, basename } from 'path';
 import { listFiles } from './foldersize.js';
 import { rootsOf, systemPaths } from './places.js';
 import { spawnCapture, isCancelled, reportFailure, throwIfCancelled } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Buscador de Archivos Gigantes (Space Hogs Hunter)
@@ -14,26 +15,26 @@ import { spawnCapture, isCancelled, reportFailure, throwIfCancelled } from './sh
 // ═══════════════════════════════════════════════════════
 
 const CATEGORY_MAP = {
-  '.iso': 'Imagen de Disco',
-  '.vmdk': 'Disco Virtual',
-  '.vhd': 'Disco Virtual',
-  '.vhdx': 'Disco Virtual',
-  '.qcow2': 'Disco Virtual',
+  get '.iso'() { return t('Imagen de Disco'); },
+  get '.vmdk'() { return t('Disco Virtual'); },
+  get '.vhd'() { return t('Disco Virtual'); },
+  get '.vhdx'() { return t('Disco Virtual'); },
+  get '.qcow2'() { return t('Disco Virtual'); },
   '.mp4': 'Video',
   '.mkv': 'Video',
   '.avi': 'Video',
   '.mov': 'Video',
-  '.zip': 'Archivo Comprimido',
-  '.rar': 'Archivo Comprimido',
-  '.7z': 'Archivo Comprimido',
-  '.tar': 'Archivo Comprimido',
-  '.gz': 'Archivo Comprimido',
-  '.exe': 'Instalador / Ejecutable',
-  '.msi': 'Instalador / Paquete',
+  get '.zip'() { return t('Archivo Comprimido'); },
+  get '.rar'() { return t('Archivo Comprimido'); },
+  get '.7z'() { return t('Archivo Comprimido'); },
+  get '.tar'() { return t('Archivo Comprimido'); },
+  get '.gz'() { return t('Archivo Comprimido'); },
+  get '.exe'() { return t('Instalador / Ejecutable'); },
+  get '.msi'() { return t('Instalador / Paquete'); },
   '.dmp': 'Crash Dump',
   '.dump': 'Crash Dump',
-  '.log': 'Registro de Logs',
-  '.bak': 'Copia de Seguridad',
+  get '.log'() { return t('Registro de Logs'); },
+  get '.bak'() { return t('Copia de Seguridad'); },
 };
 
 const IGNORED_DIR_NAMES = new Set([
@@ -52,7 +53,7 @@ const IGNORED_DIR_NAMES = new Set([
 
 export function classifyFile(filePath) {
   const ext = extname(filePath).toLowerCase();
-  return CATEGORY_MAP[ext] || 'Otro archivo grande';
+  return CATEGORY_MAP[ext] || t('Otro archivo grande');
 }
 
 export function formatBytes(bytes) {
@@ -110,7 +111,7 @@ async function scanDrive(drive, minSizeBytes, results) {
     files: ['pagefile.sys', 'hiberfil.sys', 'swapfile.sys'].map((f) => `${drive}${f}`),
   });
   throwIfCancelled();
-  if (!ok) reportFailure(`Leer ${drive}`);
+  if (!ok) reportFailure(t('Leer {name}', { name: drive }));
   for (const path of paths) {
     const file = await describeFile(path, minSizeBytes);
     if (file) results.push(file);
@@ -168,15 +169,15 @@ export async function findLargeFiles(minSizeMB = 250, onProgress = () => {}, pla
  */
 export async function revealInExplorer(filePath) {
   if (typeof filePath !== 'string' || !filePath.trim()) {
-    throw new Error('Ruta de archivo inválida');
+    throw new Error(t('Ruta de archivo inválida'));
   }
   const cleanPath = filePath.trim();
   // Validar ruta local de Windows con letra de unidad absoluta y sin comodines ni rutas de red UNC
   if (!/^[A-Za-z]:\\[^"<>|?*]+$/.test(cleanPath) || cleanPath.startsWith('\\\\')) {
-    throw new Error('Ruta inválida o no permitida');
+    throw new Error(t('Ruta inválida o no permitida'));
   }
   if (!existsSync(cleanPath)) {
-    throw new Error('El archivo no existe en el disco');
+    throw new Error(t('El archivo no existe en el disco'));
   }
   // explorer.exe /select,"<ruta>"
   return spawnCapture('explorer.exe', [`/select,${cleanPath}`], 5000);

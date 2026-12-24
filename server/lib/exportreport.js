@@ -3,6 +3,7 @@ import { getSystemTelemetry } from './system.js';
 import { getScanTimeline } from './shared.js';
 import { listAllChanges } from './changes.js';
 import { calculateHealthScore } from './healthscore.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Generador y Exportador de Informes Técnicos del Sistema
@@ -37,86 +38,86 @@ export async function generateSystemExport(status, format = 'markdown') {
 
   // Markdown format
   const lines = [
-    '# Informe Técnico de Diagnóstico y Optimización del Sistema',
-    `**Generado el**: ${dateStr}`,
-    `**Equipo**: \`${os.hostname()}\` | **Sistema Operativo**: Windows ${os.release()} (${os.arch()})`,
-    `**Uptime**: ${telemetry.system?.uptimeFormatted || 'Desconocido'}`,
+    t('# Informe Técnico de Diagnóstico y Optimización del Sistema'),
+    t('**Generado el**: {dateStr}', { dateStr }),
+    t('**Equipo**: `{host}` | **Sistema Operativo**: Windows {release} ({arch})', { host: os.hostname(), release: os.release(), arch: os.arch() }),
+    t('**Uptime**: {uptimeFormatted}', { uptimeFormatted: telemetry.system?.uptimeFormatted || t('Desconocido') }),
     '',
     '---',
     '',
-    '## 1. Puntuación Global de Salud del Sistema (Health Score)',
+    t('## 1. Puntuación Global de Salud del Sistema (Health Score)'),
     '',
-    `### **${health.score} / 100** — Grado: **${health.grade}**`,
+    t('### **{score} / 100** — Grado: **{grade}**', { score: health.score, grade: health.grade }),
     '',
-    '| Pilar de Rendimiento | Puntuación Obtenida | Estado |',
+    t('| Pilar de Rendimiento | Puntuación Obtenida | Estado |'),
     '|---|---|---|',
   ];
 
   for (const b of health.breakdown || []) {
     lines.push(b.measured
-      ? `| **${b.category}** | ${b.score} / ${b.max} pts | ${b.score === b.max ? 'Óptimo' : 'Requiere optimización'} |`
-      : `| **${b.category}** | - | Sin escanear |`);
+      ? `| **${b.category}** | ${b.score} / ${b.max} pts | ${b.score === b.max ? t('Óptimo') : t('Requiere optimización')} |`
+      : t('| **{category}** | - | Sin escanear |', { category: b.category }));
   }
 
   lines.push(
     '',
     '---',
     '',
-    '## 2. Telemetría de Hardware en Tiempo Real',
+    t('## 2. Telemetría de Hardware en Tiempo Real'),
     '',
-    `- **Carga de CPU**: ${telemetry.cpu?.usagePercent}% (${telemetry.cpu?.model || 'Desconocido'}, ${telemetry.cpu?.cores || 0} núcleos)`,
-    `- **Memoria RAM**: ${telemetry.ram?.usedGB ?? 0} GB usados de ${telemetry.ram?.totalGB ?? 0} GB (${telemetry.ram?.usagePercent ?? 0}% ocupado, ${telemetry.ram?.freeGB ?? 0} GB libres)`,
+    t('- **Carga de CPU**: {usagePercent}% ({model}, {cores} núcleos)', { usagePercent: telemetry.cpu?.usagePercent, model: telemetry.cpu?.model || t('Desconocido'), cores: telemetry.cpu?.cores || 0 }),
+    t('- **Memoria RAM**: {usedGB} GB usados de {totalGB} GB ({usagePercent}% ocupado, {freeGB} GB libres)', { usedGB: telemetry.ram?.usedGB ?? 0, totalGB: telemetry.ram?.totalGB ?? 0, usagePercent: telemetry.ram?.usagePercent ?? 0, freeGB: telemetry.ram?.freeGB ?? 0 }),
     '',
-    '### Particiones de Disco',
-    '| Unidad | Sistema de Archivos | Espacio Libre | Tamaño Total | Porcentaje Libre |',
+    t('### Particiones de Disco'),
+    t('| Unidad | Sistema de Archivos | Espacio Libre | Tamaño Total | Porcentaje Libre |'),
     '|---|---|---|---|---|',
   );
 
   for (const d of telemetry.disks || []) {
-    lines.push(`| **${d.drive}** | ${d.filesystem || 'NTFS'} | ${d.freeFormatted} | ${d.totalFormatted} | ${d.percentFree}% libre |`);
+    lines.push(t('| **{drive}** | {filesystem} | {freeFormatted} | {totalFormatted} | {percentFree}% libre |', { drive: d.drive, filesystem: d.filesystem || 'NTFS', freeFormatted: d.freeFormatted, totalFormatted: d.totalFormatted, percentFree: d.percentFree }));
   }
 
-  lines.push('', '---', '', '## 3. Estado de los Módulos de Optimización', '');
-  lines.push('| Módulo | Último Escaneo | Métrica Clave |');
+  lines.push('', '---', '', t('## 3. Estado de los Módulos de Optimización'), '');
+  lines.push(t('| Módulo | Último Escaneo | Métrica Clave |'));
   lines.push('|---|---|---|');
 
   if (status.cleanup) {
     const { temp, browserCache, downloads, recycleBin } = status.cleanup;
     const recoverableMB = [temp, browserCache, downloads, recycleBin].reduce((sum, c) => sum + (c?.total_mb || 0), 0);
-    lines.push(`| **Limpieza de Disco** | ${status.cleanup.lastScan || 'Nunca'} | ${Math.round(recoverableMB)} MB recuperables |`);
+    lines.push(t('| **Limpieza de Disco** | {lastScan} | {recoverable} MB recuperables |', { lastScan: status.cleanup.lastScan || t('Nunca'), recoverable: Math.round(recoverableMB) }));
   }
   if (status.startup) {
-    lines.push(`| **Inicio de Windows** | ${status.startup.lastScan || 'Nunca'} | ${status.startup.startupPrograms?.count || 0} elementos en inicio |`);
+    lines.push(t('| **Inicio de Windows** | {lastScan} | {count} elementos en inicio |', { lastScan: status.startup.lastScan || t('Nunca'), count: status.startup.startupPrograms?.count || 0 }));
   }
   if (status.ram) {
-    lines.push(`| **Optimización de RAM** | ${status.ram.lastScan || 'Nunca'} | ${status.ram.usedMB || 0} de ${status.ram.totalMB || 0} MB en uso |`);
+    lines.push(t('| **Optimización de RAM** | {lastScan} | {usedMB} de {totalMB} MB en uso |', { lastScan: status.ram.lastScan || t('Nunca'), usedMB: status.ram.usedMB || 0, totalMB: status.ram.totalMB || 0 }));
   }
   if (status.gaming) {
-    lines.push(`| **Gaming & GPU** | ${status.gaming.lastScan || 'Nunca'} | ${status.gaming.optimizedCount || 0}/${status.gaming.total || 6} ajustes activos |`);
+    lines.push(t('| **Gaming & GPU** | {lastScan} | {optimizedCount}/{total} ajustes activos |', { lastScan: status.gaming.lastScan || t('Nunca'), optimizedCount: status.gaming.optimizedCount || 0, total: status.gaming.total || 6 }));
   }
   if (status.integrity) {
-    lines.push(`| **Integridad DISM/SFC** | ${status.integrity.lastScan || 'Nunca'} | DISM: ${status.integrity.dismStatus || 'sin revisar'} · SFC: ${status.integrity.sfcStatus || 'sin revisar'} |`);
+    lines.push(t('| **Integridad DISM/SFC** | {lastScan} | DISM: {dism} · SFC: {sfc} |', { lastScan: status.integrity.lastScan || t('Nunca'), dism: t(status.integrity.dismStatus || 'sin revisar'), sfc: t(status.integrity.sfcStatus || 'sin revisar') }));
   }
   if (status.contextmenu) {
-    lines.push(`| **Menú Clic Derecho** | ${status.contextmenu.lastScan || 'Nunca'} | ${status.contextmenu.activeThirdParty || 0} extensiones de terceros activas |`);
+    lines.push(t('| **Menú Clic Derecho** | {lastScan} | {activeThirdParty} extensiones de terceros activas |', { lastScan: status.contextmenu.lastScan || t('Nunca'), activeThirdParty: status.contextmenu.activeThirdParty || 0 }));
   }
   if (status.oemdebloat) {
-    lines.push(`| **Debloat OEM** | ${status.oemdebloat.lastScan || 'Nunca'} | ${status.oemdebloat.autoCount || 0} servicios OEM automáticos |`);
+    lines.push(t('| **Debloat OEM** | {lastScan} | {autoCount} servicios OEM automáticos |', { lastScan: status.oemdebloat.lastScan || t('Nunca'), autoCount: status.oemdebloat.autoCount || 0 }));
   }
 
-  lines.push('', '---', '', '## 4. Últimos Cambios y Optimizaciones Aplicadas', '');
-  if (unreadable.length > 0) lines.push(`**Aviso**: el diario de ${unreadable.join(', ')} está dañado; faltan sus cambios.`, '');
+  lines.push('', '---', '', t('## 4. Últimos Cambios y Optimizaciones Aplicadas'), '');
+  if (unreadable.length > 0) lines.push(t('**Aviso**: el diario de {unreadable} está dañado; faltan sus cambios.', { unreadable: unreadable.join(', ') }), '');
   if (changes.length === 0) {
-    lines.push('*No hay cambios registrados en el diario de auditoría.*');
+    lines.push(t('*No hay cambios registrados en el diario de auditoría.*'));
   } else {
-    lines.push('| Fecha | Módulo | Acción | Reversible |');
+    lines.push(t('| Fecha | Módulo | Acción | Reversible |'));
     lines.push('|---|---|---|---|');
     for (const c of changes.slice(0, 15)) {
-      lines.push(`| ${c.at || ''} | \`${c.module}\` | ${c.action || ''} | ${c.undoneAt ? 'Deshecho' : c.reversible ? 'Sí' : 'No'} |`);
+      lines.push(`| ${c.at || ''} | \`${c.module}\` | ${c.action || ''} | ${c.undoneAt ? t('Deshecho') : c.reversible ? t('Sí') : t('No')} |`);
     }
   }
 
-  lines.push('', '---', '', '*Informe generado automáticamente por OptiHelx.*');
+  lines.push('', '---', '', t('*Informe generado automáticamente por OptiHelx.*'));
 
   return lines.join('\n');
 }

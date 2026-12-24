@@ -3,6 +3,7 @@ import { readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync, append
 import { join, dirname, resolve, normalize } from 'path';
 import { fileURLToPath } from 'url';
 import { AsyncLocalStorage } from 'async_hooks';
+import { t } from '../../locales/i18n.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // La app instalada escribe en %APPDATA%\optihelx: su carpeta de instalacion no es sitio para datos.
@@ -197,7 +198,7 @@ export const VALID_TASKS = Object.values(MODULES).map((m) => m.taskName);
 /** Valida que el parametro :module exista en la whitelist. */
 export function validateModule(module) {
   if (!VALID_MODULES.includes(module)) {
-    const err = new Error('Modulo no permitido');
+    const err = new Error(t('Modulo no permitido'));
     err.statusCode = 404;
     throw err;
   }
@@ -207,7 +208,7 @@ export function validateModule(module) {
 /** Valida formato de fecha YYYY-MM-DD y que sea una fecha real (no 2026-02-30). */
 export function validateDate(dateStr) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    const err = new Error('Formato de fecha invalido');
+    const err = new Error(t('Formato de fecha invalido'));
     err.statusCode = 400;
     throw err;
   }
@@ -215,13 +216,13 @@ export function validateDate(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
-    const err = new Error('Fecha no existe en calendario');
+    const err = new Error(t('Fecha no existe en calendario'));
     err.statusCode = 400;
     throw err;
   }
   // Rango razonable: no hardcodeado, asi no hay que tocarlo en 80 anos
   if (y < 2020 || y > new Date().getFullYear() + 10) {
-    const err = new Error('Fecha fuera de rango permitido');
+    const err = new Error(t('Fecha fuera de rango permitido'));
     err.statusCode = 400;
     throw err;
   }
@@ -231,7 +232,7 @@ export function validateDate(dateStr) {
 /** Valida que el parametro :task exista en la whitelist. */
 export function validateTask(task) {
   if (!VALID_TASKS.includes(task)) {
-    const err = new Error('Tarea no permitida');
+    const err = new Error(t('Tarea no permitida'));
     err.statusCode = 404;
     throw err;
   }
@@ -243,7 +244,7 @@ const VALID_WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 /** Valida hora en formato HH:MM (24h). */
 export function validateTime(value) {
   if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
-    const err = new Error('time debe tener formato HH:MM (24h)');
+    const err = new Error(t('time debe tener formato HH:MM (24h)'));
     err.statusCode = 400;
     throw err;
   }
@@ -253,7 +254,7 @@ export function validateTime(value) {
 /** Valida frecuencia ("daily" o "weekly"). */
 export function validateFrequency(value) {
   if (value !== 'daily' && value !== 'weekly') {
-    const err = new Error('frequency debe ser "daily" o "weekly"');
+    const err = new Error(t('frequency debe ser "daily" o "weekly"'));
     err.statusCode = 400;
     throw err;
   }
@@ -263,14 +264,14 @@ export function validateFrequency(value) {
 /** Valida lista de dias de la semana (solo para frequency=weekly). */
 export function validateWeekdays(value) {
   if (!Array.isArray(value) || value.length === 0) {
-    const err = new Error('days debe ser un array con al menos un dia (ej. ["MON","WED"])');
+    const err = new Error(t('days debe ser un array con al menos un dia (ej. ["MON","WED"])'));
     err.statusCode = 400;
     throw err;
   }
   const days = value.map((d) => String(d).toUpperCase());
   for (const d of days) {
     if (!VALID_WEEKDAYS.includes(d)) {
-      const err = new Error(`dia invalido: ${d}`);
+      const err = new Error(t('dia invalido: {d}', { d }));
       err.statusCode = 400;
       throw err;
     }
@@ -282,7 +283,7 @@ export function validateWeekdays(value) {
 export function validateIntervalDays(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 365) {
-    const err = new Error('intervalDays debe ser entero entre 1 y 365');
+    const err = new Error(t('intervalDays debe ser entero entre 1 y 365'));
     err.statusCode = 400;
     throw err;
   }
@@ -292,7 +293,7 @@ export function validateIntervalDays(value) {
 /** Valida que un body field sea booleano estricto (no truthy/falsy). */
 export function validateBooleanField(value, fieldName) {
   if (value !== true && value !== false) {
-    const err = new Error(`${fieldName} debe ser booleano (true o false)`);
+    const err = new Error(t('{fieldName} debe ser booleano (true o false)', { fieldName }));
     err.statusCode = 400;
     throw err;
   }
@@ -302,7 +303,7 @@ export function validateBooleanField(value, fieldName) {
 /** Valida lista de indices: string de numeros separados por coma, sin negativos. */
 export function validateIndexList(value, fieldName) {
   if (typeof value !== 'string') {
-    const err = new Error(`${fieldName} debe ser string (ej. "1,3,5")`);
+    const err = new Error(t('{fieldName} debe ser string (ej. "1,3,5")', { fieldName }));
     err.statusCode = 400;
     throw err;
   }
@@ -312,7 +313,7 @@ export function validateIndexList(value, fieldName) {
   // "todos" es valido para el script de PowerShell
   if (trimmed.toLowerCase() === 'todos') return trimmed;
   if (!/^\d+(,\s*\d+)*$/.test(trimmed)) {
-    const err = new Error(`${fieldName} debe ser numeros separados por coma (ej. "1,3,5")`);
+    const err = new Error(t('{fieldName} debe ser numeros separados por coma (ej. "1,3,5")', { fieldName }));
     err.statusCode = 400;
     throw err;
   }
@@ -326,7 +327,7 @@ export function validateIndexList(value, fieldName) {
 export function validateDays(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 365) {
-    const err = new Error('DownloadsAgeDays debe ser entero entre 1 y 365');
+    const err = new Error(t('DownloadsAgeDays debe ser entero entre 1 y 365'));
     err.statusCode = 400;
     throw err;
   }
@@ -343,7 +344,7 @@ export function validateDays(value) {
 export function validateMinRamMB(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 10 || n > 500) {
-    const err = new Error('minRamMB debe ser entero entre 10 y 500');
+    const err = new Error(t('minRamMB debe ser entero entre 10 y 500'));
     err.statusCode = 400;
     throw err;
   }
@@ -590,8 +591,8 @@ export function finishReport({ reportPath, countsPath, itemsPath, moduleKey }, l
   writeFileAtomic(countsPath, JSON.stringify(counts, null, 2));
   if (items) writeFileAtomic(itemsPath, JSON.stringify(items, null, 2));
   if (moduleKey) recordScanSnapshot(moduleKey, counts);
-  onOutput(`Reporte generado en: ${reportPath}`);
-  if (counts.error === true) reportFailure('Leer todos los datos del escaneo');
+  onOutput(t('Reporte generado en: {reportPath}', { reportPath }));
+  if (counts.error === true) reportFailure(t('Leer todos los datos del escaneo'));
 }
 
 /** Mensaje de error acotado a partir del resultado de spawnCapture. */
@@ -631,7 +632,7 @@ export function readChanges(moduleKey) {
   let journal;
   try { journal = JSON.parse(text); } catch (err) { console.warn(`${path}: ${err.message}`); }
   if (!Array.isArray(journal)) {
-    throw Object.assign(new Error(`El diario de cambios de ${moduleKey} está dañado: ${path}`), { statusCode: 409, damagedJournal: path });
+    throw Object.assign(new Error(t('El diario de cambios de {moduleKey} está dañado: {path}', { moduleKey, path })), { statusCode: 409, damagedJournal: path });
   }
   return journal;
 }
@@ -694,11 +695,11 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
   return async function guard(description, fn, meta = {}, { tolerate, transient, preview = description } = {}) {
     if (dryRun) {
       planChange(moduleKey, preview, transient ? null : meta.previousValue !== undefined);
-      writeLog(`[SIMULACION] ${description}`);
+      writeLog(`${t('[SIMULACION]')} ${description}`);
       return { simulated: true, ok: true };
     }
     // No lanza: startup guarda al final el manifiesto de lo que ya deshabilito.
-    if (isCancelled()) return { code: -1, stdout: '', stderr: 'Cancelado', aborted: true, ok: false, simulated: false };
+    if (isCancelled()) return { code: -1, stdout: '', stderr: t('Cancelado'), aborted: true, ok: false, simulated: false };
     const result = await fn();
     // 3010 y 1641 son exito de Windows que pide o inicia un reinicio.
     const ok = result?.ok ?? [0, 3010, 1641].includes(result?.code);
@@ -707,8 +708,8 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
         appendChange(moduleKey, { action: description, ...meta });
       } catch (err) {
         // Ya esta aplicado: se dice y se sigue, para que el modulo guarde lo suyo.
-        reportFailure(`${description}: se aplicó, pero no se pudo anotar para deshacerlo`);
-        writeLog(`[ERROR] ${description}: se aplicó, pero no se pudo anotar: ${err.message}`);
+        reportFailure(t('{description}: se aplicó, pero no se pudo anotar para deshacerlo', { description }));
+        writeLog(t('[ERROR] {description}: se aplicó, pero no se pudo anotar: {message}', { description, message: err.message }));
       }
     } else if (!tolerate?.(result)) {
       reportFailure(description);
@@ -737,7 +738,7 @@ export function isCancelled() {
 }
 
 export function throwIfCancelled() {
-  if (isCancelled()) throw new Error('Cancelado');
+  if (isCancelled()) throw new Error(t('Cancelado'));
 }
 
 /**
@@ -769,8 +770,8 @@ export async function collectFailures(fn) {
 }
 
 export function failureMessage(failures) {
-  return `${failures.length} operacion(es) fallaron: ${failures.slice(0, 3).join('; ')}. `
-    + 'Revisa el log; algunas requieren ejecutar como administrador.';
+  return t('{count} operacion(es) fallaron: {names}. ', { count: failures.length, names: failures.slice(0, 3).join('; ') })
+    + t('Revisa el log; algunas requieren ejecutar como administrador.');
 }
 
 function killTree(proc) {
@@ -880,7 +881,7 @@ function readOemCodePage() {
  * Guardarlo para deshacer escribiria otra cosa.
  */
 export const isInexact = (value) => /[\uFFFD?]/.test(value ?? '');
-export const INEXACT_REASON = 'su valor actual no se pudo leer con exactitud';
+export const inexactReason = () => t('su valor actual no se pudo leer con exactitud');
 
 export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
   return new Promise((resolve) => {
@@ -896,7 +897,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
     let settled = false;
     const { signal, failures } = jobContext.getStore() ?? {};
     if (isCancelled()) {
-      resolve({ code: -1, stdout: '', stderr: 'Cancelado', aborted: true });
+      resolve({ code: -1, stdout: '', stderr: t('Cancelado'), aborted: true });
       return;
     }
     // `abort` se emite en el contexto de quien cancela, no en el de este trabajo.
@@ -907,9 +908,9 @@ export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
       isCancelled();
       // Se espera a que muera de verdad, porque al terminar se suelta el bloqueo. El tope
       // cubre un hijo que no se deja matar, y entonces se dice.
-      const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout: text().stdout, stderr: 'Cancelado', aborted: true }); };
+      const finish = () => { clearTimeout(cap); resolve({ code: -1, stdout: text().stdout, stderr: t('Cancelado'), aborted: true }); };
       const cap = setTimeout(() => {
-        failures?.push(`${cmd} no se dejó detener y puede seguir trabajando; si no termina solo, reinicia Windows antes de repetir`);
+        failures?.push(t('{cmd} no se dejó detener y puede seguir trabajando; si no termina solo, reinicia Windows antes de repetir', { cmd }));
         finish();
       }, UNKILLABLE_MS);
       proc.once('close', finish);

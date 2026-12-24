@@ -183,9 +183,9 @@ export const MODULES = {
     description: t('Verifica la salud del almacén de componentes (DISM), audita archivos protegidos (SFC) y limpia componentes obsoletos de WinSxS para recuperar espacio.'),
     icon: ICONS.integrity,
     metrics: (d) => [
-      { label: t('DISM (Componentes)'), value: d.dismStatus || 'DESCONOCIDO',
+      { label: t('DISM (Componentes)'), value: t(d.dismStatus || 'DESCONOCIDO'),
         tone: d.dismStatus === 'SALUDABLE' ? 'is-success' : 'is-danger' },
-      { label: t('SFC (Archivos de Sistema)'), value: d.sfcStatus || 'DESCONOCIDO',
+      { label: t('SFC (Archivos de Sistema)'), value: t(d.sfcStatus || 'DESCONOCIDO'),
         tone: d.sfcStatus === 'INTEGRO' ? 'is-success' : d.sfcStatus === 'OMITIDO' ? 'is-warning' : 'is-danger' },
       { label: t('Estado global'), value: d.healthy === true ? t('Saludable') : d.healthy === false ? t('Requiere atención') : t('No verificado'),
         tone: d.healthy === true ? 'is-success' : 'is-warning' },

@@ -4,8 +4,8 @@ import { t } from '../lib/i18n.js';
 
 function classifyLine(line) {
   if (line.includes('===')) return 'sep';
-  if (line.match(/ERROR|FALLO|fallo|error/i)) return 'err';
-  if (line.match(/completado|OK|exitosamente|Deshabilitado|borrados|vaciada/i)) return 'ok';
+  if (line.match(/ERROR|FALLO|fallo|error|failed/i)) return 'err';
+  if (line.match(/completado|OK|exitosamente|Deshabilitado|borrados|vaciada|completed|successfully|disabled|deleted|emptied/i)) return 'ok';
   return '';
 }
 

@@ -3,6 +3,7 @@ import {
   spawnCapture, isAdminWindows, makeLogger, prepareReport, finishReport, errText, padRight, reportFailure,
   isCancelled, planChange,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 const OBJETIVO = '8.8.8.8';
 const MUESTRAS_PING = 20;
@@ -94,7 +95,7 @@ async function descubrirMtu(onOutput) {
     if (paso) { mejor = medio; bajo = medio + 1; } else { alto = medio - 1; }
   }
   if (mejor === null) {
-    onOutput('  No se pudo determinar el MTU (el destino no responde a ping con -f).');
+    onOutput(t('  No se pudo determinar el MTU (el destino no responde a ping con -f).'));
     return null;
   }
   return mejor + 28;
@@ -110,7 +111,7 @@ async function descubrirMtu(onOutput) {
 async function compararDns(onOutput) {
   const dominios = ['github.com', 'wikipedia.org', 'cloudflare.com', 'microsoft.com'];
   const candidatos = [
-    { nombre: 'Actual (del sistema)', servers: null },
+    { nombre: t('Actual (del sistema)'), servers: null },
     { nombre: 'Cloudflare', servers: ['1.1.1.1'] },
     { nombre: 'Google', servers: ['8.8.8.8'] },
     { nombre: 'Quad9', servers: ['9.9.9.9'] },
@@ -133,7 +134,7 @@ async function compararDns(onOutput) {
       ? Math.round(tiempos.reduce((a, b) => a + b, 0) / tiempos.length)
       : null;
     out.push({ nombre: c.nombre, servidor: c.servers?.[0] || null, ms, resueltos: tiempos.length });
-    onOutput(`  ${c.nombre}: ${ms === null ? 'sin respuesta' : `${ms} ms`}`);
+    onOutput(`  ${c.nombre}: ${ms === null ? t('sin respuesta') : `${ms} ms`}`);
   }
   return out;
 }
@@ -171,19 +172,19 @@ export async function runNetworkScanNative(bufferbloat, onOutput, onProgress) {
     onProgress?.({ current: paso, total: pasos, percentage: Math.round((paso / pasos) * 100) });
   };
 
-  onOutput(`Midiendo latencia sostenida (${MUESTRAS_PING} muestras)...`);
+  onOutput(t('Midiendo latencia sostenida ({MUESTRAS_PING} muestras)...', { MUESTRAS_PING }));
   const ping = await spawnCapture('ping', ['-n', String(MUESTRAS_PING), OBJETIVO], 60000);
   const lat = analizarPings(ping.stdout, MUESTRAS_PING);
   if (lat.recibidos === 0) scanError = true;
-  onOutput(`  mediana ${lat.mediana} ms, p95 ${lat.p95} ms, jitter ${lat.jitter} ms, perdida ${lat.perdidaPct}%`);
+  onOutput(t('  mediana {mediana} ms, p95 {p95} ms, jitter {jitter} ms, perdida {perdidaPct}%', { mediana: lat.mediana, p95: lat.p95, jitter: lat.jitter, perdidaPct: lat.perdidaPct }));
   avanzar();
 
-  onOutput('Trazando la ruta hasta el destino...');
+  onOutput(t('Trazando la ruta hasta el destino...'));
   const tr = await spawnCapture('tracert', ['-d', '-h', '10', '-w', '600', OBJETIVO], 90000);
   const saltos = parseTracert(tr.stdout);
   avanzar();
 
-  onOutput('Consultando adaptadores y DNS configurado...');
+  onOutput(t('Consultando adaptadores y DNS configurado...'));
   const info = await spawnCapture('powershell.exe', ['-ep', 'Bypass', '-nop', '-Command', INFO_PS], 30000);
   let adaptadores = [], dnsConfigurado = [];
   try {
@@ -193,17 +194,17 @@ export async function runNetworkScanNative(bufferbloat, onOutput, onProgress) {
   } catch { scanError = true; }
   avanzar();
 
-  onOutput('Buscando el MTU util...');
+  onOutput(t('Buscando el MTU util...'));
   const mtu = await descubrirMtu(onOutput);
   avanzar();
 
-  onOutput('Comparando servidores DNS...');
+  onOutput(t('Comparando servidores DNS...'));
   const dns = await compararDns(onOutput);
   avanzar();
 
   let carga = null;
   if (bufferbloat) {
-    onOutput('Midiendo latencia bajo carga (esto satura la conexion unos segundos)...');
+    onOutput(t('Midiendo latencia bajo carga (esto satura la conexion unos segundos)...'));
     carga = await medirBajoCarga(onOutput);
     avanzar();
   }
@@ -221,78 +222,78 @@ export async function runNetworkScanNative(bufferbloat, onOutput, onProgress) {
 
   const diagnostico = [];
   if (primerSalto && primerSalto.ms > 5) {
-    diagnostico.push(`El primer salto (${primerSalto.ip}, tu router) responde en ${primerSalto.ms} ms. Arriba de 5 ms por cable indica un problema local: cable, puerto o el router saturado.`);
+    diagnostico.push(t('El primer salto ({ip}, tu router) responde en {ms} ms. Arriba de 5 ms por cable indica un problema local: cable, puerto o el router saturado.', { ip: primerSalto.ip, ms: primerSalto.ms }));
   }
   if (lat.jitter !== null && lat.jitter > 10) {
-    diagnostico.push(`Jitter de ${lat.jitter} ms. Arriba de 10 ms se siente como tironeo aunque el ping promedio sea bueno.`);
+    diagnostico.push(t('Jitter de {jitter} ms. Arriba de 10 ms se siente como tironeo aunque el ping promedio sea bueno.', { jitter: lat.jitter }));
   }
   if (lat.perdidaPct > 0) {
-    diagnostico.push(`Hay ${lat.perdidaPct}% de perdida de paquetes. Cualquier perdida sostenida importa mas que el ping.`);
+    diagnostico.push(t('Hay {perdidaPct}% de perdida de paquetes. Cualquier perdida sostenida importa mas que el ping.', { perdidaPct: lat.perdidaPct }));
   }
   if (conAhorro.length > 0) {
-    diagnostico.push(`Windows tiene permiso para apagar ${conAhorro.map((a) => a.nombre).join(', ')} para ahorrar energia. Es una causa real de picos de latencia y se desactiva en las propiedades del adaptador.`);
+    diagnostico.push(t('Windows tiene permiso para apagar {conAhorro} para ahorrar energia. Es una causa real de picos de latencia y se desactiva en las propiedades del adaptador.', { conAhorro: conAhorro.map((a) => a.nombre).join(', ') }));
   }
   if (carga && carga.delta !== null && carga.delta > 100) {
-    diagnostico.push(`Bufferbloat: bajo carga la latencia sube ${carga.delta} ms (de ${carga.reposo} a ${carga.cargado}). Esto es lo que hace que todo se sienta mal cuando alguien mas descarga algo. Se arregla en el router, activando SQM o QoS, no en Windows.`);
+    diagnostico.push(t('Bufferbloat: bajo carga la latencia sube {delta} ms (de {reposo} a {cargado}). Esto es lo que hace que todo se sienta mal cuando alguien mas descarga algo. Se arregla en el router, activando SQM o QoS, no en Windows.', { delta: carga.delta, reposo: carga.reposo, cargado: carga.cargado }));
   }
   if (mejorDns && mejorDns.servidor && dns[0].ms !== null && mejorDns.ms < dns[0].ms * 0.7) {
-    diagnostico.push(`${mejorDns.nombre} resuelve mas rapido que tu DNS actual (${mejorDns.ms} vs ${dns[0].ms} ms). Afecta cuanto tarda en abrir una web, no el ping del juego.`);
+    diagnostico.push(t('{nombre} resuelve mas rapido que tu DNS actual ({ms} vs {ms2} ms). Afecta cuanto tarda en abrir una web, no el ping del juego.', { nombre: mejorDns.nombre, ms: mejorDns.ms, ms2: dns[0].ms }));
   }
   if (diagnostico.length === 0) {
-    diagnostico.push('No se detectaron problemas locales. Si la latencia en juego es mala igual, el cuello de botella esta fuera de tu red y no hay ajuste local que lo cambie.');
+    diagnostico.push(t('No se detectaron problemas locales. Si la latencia en juego es mala igual, el cuello de botella esta fuera de tu red y no hay ajuste local que lo cambie.'));
   }
 
   const lines = [
-    `# Reporte de Red - ${today}`, '',
-    `## Latencia hasta ${OBJETIVO}`, '',
+    t('# Reporte de Red - {today}', { today }), '',
+    t('## Latencia hasta {OBJETIVO}', { OBJETIVO }), '',
     '```',
-    `Minimo     ${lat.min ?? '—'} ms`,
-    `Mediana    ${lat.mediana ?? '—'} ms`,
+    t('Minimo     {min} ms', { min: lat.min ?? '—' }),
+    t('Mediana    {mediana} ms', { mediana: lat.mediana ?? '—' }),
     `p95        ${lat.p95 ?? '—'} ms`,
-    `Maximo     ${lat.max ?? '—'} ms`,
-    `Jitter     ${lat.jitter ?? '—'} ms  (desviacion estandar)`,
-    `Perdida    ${lat.perdidaPct}%  (${lat.recibidos}/${MUESTRAS_PING} respuestas)`,
+    t('Maximo     {max} ms', { max: lat.max ?? '—' }),
+    t('Jitter     {jitter} ms  (desviacion estandar)', { jitter: lat.jitter ?? '—' }),
+    t('Perdida    {perdidaPct}%  ({recibidos}/{MUESTRAS_PING} respuestas)', { perdidaPct: lat.perdidaPct, recibidos: lat.recibidos, MUESTRAS_PING }),
     '```', '',
-    '## Ruta hasta el destino', '',
-    'Donde se agrega la latencia. El salto 1 es tu router.', '',
+    t('## Ruta hasta el destino'), '',
+    t('Donde se agrega la latencia. El salto 1 es tu router.'), '',
     '```',
-    ...saltos.map((s) => `${padRight(String(s.salto), 4)}${padRight(s.ip || '*', 18)}${s.responde ? `${s.ms} ms` : 'sin respuesta'}`),
+    ...saltos.map((s) => `${padRight(String(s.salto), 4)}${padRight(s.ip || '*', 18)}${s.responde ? `${s.ms} ms` : t('sin respuesta')}`),
     '```', '',
   ];
 
   if (carga) {
-    lines.push('## Latencia bajo carga (bufferbloat)', '',
+    lines.push(t('## Latencia bajo carga (bufferbloat)'), '',
       '```',
-      `En reposo   ${carga.reposo ?? '—'} ms`,
-      `Bajo carga  ${carga.cargado ?? '—'} ms`,
-      `Diferencia  ${carga.delta ?? '—'} ms`,
+      t('En reposo   {reposo} ms', { reposo: carga.reposo ?? '—' }),
+      t('Bajo carga  {cargado} ms', { cargado: carga.cargado ?? '—' }),
+      t('Diferencia  {delta} ms', { delta: carga.delta ?? '—' }),
       '```', '');
   }
 
   lines.push(
-    '## Servidores DNS', '',
-    'Tiempo medio de resolucion sobre 4 dominios.', '',
+    t('## Servidores DNS'), '',
+    t('Tiempo medio de resolucion sobre 4 dominios.'), '',
     '```',
-    ...dns.map((d) => `${padRight(d.nombre, 24)}${d.ms === null ? 'sin respuesta' : `${d.ms} ms`}`),
+    ...dns.map((d) => `${padRight(d.nombre, 24)}${d.ms === null ? t('sin respuesta') : `${d.ms} ms`}`),
     '```', '',
-    `DNS configurado: ${dnsConfigurado.map((d) => `${d.interfaz} → ${[].concat(d.servidores).join(', ')}`).join(' | ') || 'desconocido'}`,
+    t('DNS configurado: {dnsConfigurado}', { dnsConfigurado: dnsConfigurado.map((d) => `${d.interfaz} → ${[].concat(d.servidores).join(', ')}`).join(' | ') || t('desconocido') }),
     '',
-    '## Adaptadores', '',
+    t('## Adaptadores'), '',
     '```',
-    ...adaptadores.map((a) => `${padRight(a.nombre, 16)}${padRight(a.velocidad, 10)}${a.ahorroEnergia === 'True' ? 'ahorro de energia ACTIVADO' : 'ahorro de energia off'}`),
+    ...adaptadores.map((a) => `${padRight(a.nombre, 16)}${padRight(a.velocidad, 10)}${a.ahorroEnergia === 'True' ? t('ahorro de energia ACTIVADO') : t('ahorro de energia off')}`),
     '```', '',
     // Como items de lista: en Markdown dos lineas contiguas se funden en un
     // mismo parrafo y quedaba "MTU util: 1480 bytes Cache DNS: 0 entradas".
-    `- MTU util: ${mtu ? `${mtu} bytes` : 'no determinado'}`,
-    `- Cache DNS: ${dnsEntries} entradas`, '',
-    '## Diagnostico', '',
+    t('- MTU util: {mtu}', { mtu: mtu ? `${mtu} bytes` : t('no determinado') }),
+    t('- Cache DNS: {dnsEntries} entradas', { dnsEntries }), '',
+    t('## Diagnostico'), '',
     ...diagnostico.map((d) => `- ${d}`), '',
-    '## Que NO puede hacer esta app', '',
-    '- No puede bajar el ping cambiando la ruta hacia el servidor del juego. Eso',
-    '  es lo que hacen ExitLag y similares, y requiere una red de servidores',
-    '  propia con mejor peering. No se puede replicar localmente.',
-    '- Los ajustes de registro tipo TcpAckFrequency o Nagle son de TCP; los',
-    '  juegos competitivos usan UDP y no los tocan.',
+    t('## Que NO puede hacer esta app'), '',
+    t('- No puede bajar el ping cambiando la ruta hacia el servidor del juego. Eso'),
+    t('  es lo que hacen ExitLag y similares, y requiere una red de servidores'),
+    t('  propia con mejor peering. No se puede replicar localmente.'),
+    t('- Los ajustes de registro tipo TcpAckFrequency o Nagle son de TCP; los'),
+    t('  juegos competitivos usan UDP y no los tocan.'),
     '',
   );
 
@@ -361,11 +362,11 @@ async function medirBajoCarga(onOutput) {
   await saturar;
 
   if (base.mediana === null || cargado.mediana === null) {
-    onOutput('  No se pudo medir la latencia bajo carga.');
+    onOutput(t('  No se pudo medir la latencia bajo carga.'));
     return { reposo: base.mediana, cargado: cargado.mediana, delta: null };
   }
   const delta = cargado.mediana - base.mediana;
-  onOutput(`  reposo ${base.mediana} ms, bajo carga ${cargado.mediana} ms (+${delta} ms)`);
+  onOutput(t('  reposo {mediana} ms, bajo carga {mediana2} ms (+{delta} ms)', { mediana: base.mediana, mediana2: cargado.mediana, delta }));
   return { reposo: base.mediana, cargado: cargado.mediana, delta };
 }
 
@@ -373,46 +374,46 @@ export async function runNetworkActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('network', onOutput);
   const dryRun = envVars?.DRY_RUN === 'true';
 
-  writeLog(`=== Optimizacion de Red - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Optimizacion de Red - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
 
   if (dryRun) {
     const admin = await isAdminWindows();
-    writeLog(`Simulación: se ejecutaría ipconfig /flushdns${admin ? ' e ipconfig /registerdns' : ''}.`);
-    planChange('network', 'Limpiar la caché DNS', null);
-    if (admin) planChange('network', 'Volver a registrar este equipo en el DNS', null);
+    writeLog(t('Simulación: se ejecutaría ipconfig /flushdns{admin}.', { admin: admin ? t(' e ipconfig /registerdns') : '' }));
+    planChange('network', t('Limpiar la caché DNS'), null);
+    if (admin) planChange('network', t('Volver a registrar este equipo en el DNS'), null);
     onProgress?.(100);
-    writeLog('=== Optimizacion de Red - fin ===');
+    writeLog(t('=== Optimizacion de Red - fin ==='));
     return;
   }
 
-  writeLog('Limpiando cache DNS...');
+  writeLog(t('Limpiando cache DNS...'));
   onProgress?.(25);
   const flushResult = await spawnCapture('ipconfig', ['/flushdns']);
   if (flushResult.code === 0) {
-    writeLog('Cache DNS limpiada exitosamente.');
+    writeLog(t('Cache DNS limpiada exitosamente.'));
   } else {
-    reportFailure('Limpiar la cache DNS');
-    writeLog(`ERROR limpiando cache DNS: ${errText(flushResult)}`);
+    reportFailure(t('Limpiar la cache DNS'));
+    writeLog(t('ERROR limpiando cache DNS: {error}', { error: errText(flushResult) }));
   }
   onProgress?.(50);
 
   const isAdmin = await isAdminWindows();
   if (isAdmin) {
-    writeLog('Re-registrando DNS...');
+    writeLog(t('Re-registrando DNS...'));
     const regResult = await spawnCapture('ipconfig', ['/registerdns']);
     if (regResult.code === 0) {
-      writeLog('DNS re-registrado exitosamente.');
+      writeLog(t('DNS re-registrado exitosamente.'));
     } else {
-      reportFailure('Re-registrar DNS');
-      writeLog(`ERROR re-registrando DNS: ${errText(regResult)}`);
+      reportFailure(t('Re-registrar DNS'));
+      writeLog(t('ERROR re-registrando DNS: {error}', { error: errText(regResult) }));
     }
   } else {
-    writeLog('Omitiendo re-registro DNS (requiere administrador).');
+    writeLog(t('Omitiendo re-registro DNS (requiere administrador).'));
   }
   onProgress?.(100);
 
   // Se dice explicitamente para no vender humo: esto no baja el ping.
-  writeLog('Nota: limpiar la cache DNS no reduce la latencia en juego. Sirve');
-  writeLog('cuando un dominio resuelve a una IP vieja, nada mas.');
-  writeLog('=== Optimizacion de Red - fin ===');
+  writeLog(t('Nota: limpiar la cache DNS no reduce la latencia en juego. Sirve'));
+  writeLog(t('cuando un dominio resuelve a una IP vieja, nada mas.'));
+  writeLog(t('=== Optimizacion de Red - fin ==='));
 }

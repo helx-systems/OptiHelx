@@ -66,12 +66,13 @@ async function download({ url, sha256, size }, { signal, onProgress }) {
 }
 
 // /P: solo una barra de progreso, sin preguntas. /R: al terminar vuelve a abrir la app.
-// Sale con 2 si la app corre como administrador: el Explorador lanza el instalador sin ese permiso
-// y no podria cerrarla. Sin UAC no hay esa diferencia.
+// Sale con 2 si la app corre elevada por UAC (TokenElevationType, 18, da 2): el Explorador lanza el
+// instalador sin ese permiso y no podria cerrarla. Sin UAC, los dos corren igual y el tipo es 1.
 const SHORTCUT_PS = `$ErrorActionPreference = 'Stop'
-$me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-$uac = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System').EnableLUA -ne 0
-if ($uac -and $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 2 }
+Add-Type -Namespace Win -Name Token -MemberDefinition '[DllImport("advapi32.dll")] public static extern bool GetTokenInformation(System.IntPtr token, int kind, out int value, int size, out int used);'
+$type = 0; $used = 0
+if (-not [Win.Token]::GetTokenInformation([Security.Principal.WindowsIdentity]::GetCurrent().Token, 18, [ref]$type, 4, [ref]$used)) { exit 1 }
+if ($type -eq 2) { exit 2 }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:UPDATE_LINK)
 $s.TargetPath = $env:UPDATE_SETUP
 $s.Arguments = '/P /R /UPDATE'

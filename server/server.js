@@ -37,6 +37,8 @@ import { getSystemTelemetry } from './lib/system.js';
 import { getRestorePoints, createRestorePoint, validateRestoreDescription } from './lib/restore.js';
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
+import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.js';
+import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
 import { checkUpdate, installUpdate } from './lib/appupdate.js';
 import { generateSystemExport } from './lib/exportreport.js';
@@ -319,13 +321,22 @@ app.get('/api/timeline', safeHandler((_req, res) => {
 // ═══════════════════════════════════════════════════════
 // Buscador de Archivos Gigantes
 // ═══════════════════════════════════════════════════════
+/** Donde buscar: `home` y letras de unidad. */
+function validatePlaces(value) {
+  const places = Array.isArray(value) ? [...new Set(value.map(String))] : null;
+  if (!places || !places.every(isPlace)) throw badRequest('places debe ser una lista con home o letras de unidad');
+  return places;
+}
+
 app.post('/api/large-files/search', safeHandler((req, res) => {
   const minSizeMB = Math.max(50, Math.min(10000, Number(req.body?.minSizeMB) || 250));
+  const places = validatePlaces(req.body?.places ?? ['home']);
+  if (!places.length) throw badRequest('Elige al menos un lugar donde buscar');
   launch(res, {
     key: 'large-files',
-    meta: { minSizeMB },
+    meta: { minSizeMB, places },
     timeoutMs: SCAN_TIMEOUT_MS,
-    run: ({ onProgress }) => findLargeFiles(minSizeMB, onProgress),
+    run: ({ onProgress }) => findLargeFiles(minSizeMB, onProgress, places),
   });
 }));
 
@@ -356,11 +367,14 @@ const SCAN_HANDLERS = {
   searchindex: runSearchIndexScanNative,
   smartdisk: runSmartDiskScanNative,
   shadercache: runShaderCacheScanNative,
+  devspace: runDevSpaceScanNative,
 };
 
 // Los que reciben algo antes de (onOutput, onProgress): cleanup(ageDays),
-// ram(cleanMode, minMB) y network(bufferbloat).
-const DEFAULT_SCAN_ARGS = { cleanup: [30], ram: ['soft', 50], network: [false] };
+// ram(cleanMode, minMB), network(bufferbloat) y devspace(places; sin nada, los de la ultima vez).
+const DEFAULT_SCAN_ARGS = { cleanup: [30], ram: ['soft', 50], network: [false], devspace: [undefined] };
+// Despues de borrar basta con volver a medir lo que ya se conocia, sin recorrer los discos.
+const RESYNC_ARGS = { ...DEFAULT_SCAN_ARGS, devspace: ['known'] };
 
 // Su escaneo tarda minutos: despues de una accion lo decide el usuario.
 const SLOW_RESCAN = new Set(['updates', 'integrity', 'network']);
@@ -378,7 +392,7 @@ async function resyncModule(mod, onOutput) {
   try {
     onOutput(`Actualizando el reporte de ${mod}...`);
     const failures = [];
-    await jobContext.run({ ...store, signal, failures, stats: { changes: 0, interrupted: false } }, () => SCAN_HANDLERS[mod](...(DEFAULT_SCAN_ARGS[mod] ?? []), onOutput));
+    await jobContext.run({ ...store, signal, failures, stats: { changes: 0, interrupted: false } }, () => SCAN_HANDLERS[mod](...(RESYNC_ARGS[mod] ?? []), onOutput));
     if (failures.length) throw new Error(failureMessage(failures));
   } catch (err) {
     if (signal.aborted) stale();
@@ -402,6 +416,7 @@ const ACTION_HANDLERS = {
   searchindex: runSearchIndexActionNative,
   smartdisk: runSmartDiskActionNative,
   shadercache: runShaderCacheActionNative,
+  devspace: runDevSpaceActionNative,
 };
 
 import { getConsolidatedStatus } from './lib/status.js';
@@ -651,6 +666,10 @@ app.post('/api/scan/:module', safeHandler((req, res) => {
     extraArgs = [cleanMode, minMB];
   }
 
+  if (req.params.module === 'devspace') {
+    extraArgs = [req.body?.places === undefined ? undefined : validatePlaces(req.body.places)];
+  }
+
   launch(res, scanJob(req.params.module, extraArgs));
 }));
 
@@ -679,6 +698,7 @@ const ID_FIELDS = {
   // Un nombre de handler puede llevar comas: la lista llega como arreglo y asi se conserva.
   handlers: { env: ['HANDLERS'], valid: PATH_ID, keepArray: true },
   caches: { env: ['CACHES'], valid: NAME },
+  builds: { env: ['BUILDS'], module: 'devspace', valid: PATH_ID, keepArray: true },
   disks: { env: ['DISKS'], valid: /^[A-Za-z]:?$/ },
   apps: { env: ['OPTIMIZE_APPS', 'APPS'], valid: LISTED_NAME },
   cleanCategories: {
@@ -769,6 +789,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     searchindex: ['SETTINGS'],
     smartdisk: ['ACTIONS', 'DISKS'],
     shadercache: ['CACHES'],
+    devspace: ['CACHES', 'BUILDS'],
     updates: ['PACKAGES', 'ITEMS'],
   };
   const required = SELECTION_FIELDS[req.params.module];

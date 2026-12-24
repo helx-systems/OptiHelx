@@ -4,13 +4,14 @@
 import { useSyncExternalStore } from 'react';
 import { API_BASE } from '../config.js';
 import { MODULES, moduleLabel } from '../modules.js';
+import { t } from './i18n.js';
 
 const NOTIFY_MS = 50; // un escaneo emite decenas de lineas por segundo
 const RECONNECT_MS = 1000; // se duplica en cada intento fallido, hasta MAX_RECONNECT_MS
 const MAX_RECONNECT_MS = 5000;
 const REQUEST_TIMEOUT_MS = 30000; // el servidor responde al aceptar el trabajo, no al terminarlo
-const RATE_LIMIT_MSG = 'Demasiadas solicitudes seguidas. Espera unos minutos y reintenta.';
-const LOST_MSG = 'Se perdió la conexión con OptiHelx mientras corría: no se sabe si terminó.';
+const RATE_LIMIT_MSG = t('Demasiadas solicitudes seguidas. Espera unos minutos y reintenta.');
+const LOST_MSG = t('Se perdió la conexión con OptiHelx mientras corría: no se sabe si terminó.');
 
 let jobs = new Map(); // clave -> trabajo; cada cambio reemplaza el objeto
 let list = []; // los mismos, en un arreglo estable entre cambios
@@ -112,11 +113,11 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
       notify();
       return res.status === 202 ? data.job.id : undefined;
     }
-    if (res.status === 409 && data?.job) failure = `Espera a que termine: ${describeJob(data.job).title}.`;
+    if (res.status === 409 && data?.job) failure = t('Espera a que termine: {title}.', { title: describeJob(data.job).title });
     else if (res.status === 429) failure = RATE_LIMIT_MSG;
-    else failure = data?.error || `El servidor respondió ${res.status}`;
+    else failure = data?.error || t('El servidor respondió {status}', { status: res.status });
   } catch (err) {
-    failure = `No se pudo contactar a OptiHelx: ${err.message}`;
+    failure = t('No se pudo contactar a OptiHelx: {message}', { message: err.message });
   }
   // Si el stream ya mostro el trabajo, se inicio aunque la respuesta se perdiera.
   const now = jobs.get(key);
@@ -139,10 +140,10 @@ export async function cancel(job) {
   say(null);
   try {
     const { res, body } = await request(`/jobs/${job.id}/cancel`, { method: 'POST' });
-    if (!res.ok) throw new Error(body?.error || `El servidor respondió ${res.status}`);
+    if (!res.ok) throw new Error(body?.error || t('El servidor respondió {status}', { status: res.status }));
   } catch (err) {
     // Si ya esta cancelando, el pedido llego aunque se perdiera la respuesta.
-    if (jobs.get(job.key)?.status === 'running') say(`No se pudo cancelar: ${err.message}`);
+    if (jobs.get(job.key)?.status === 'running') say(t('No se pudo cancelar: {message}', { message: err.message }));
   }
 }
 
@@ -217,16 +218,16 @@ export function describeJob({ key, meta = {}, dryRun }) {
   const target = key.slice(kind.length + 1);
   const label = moduleLabel(target);
   switch (kind) {
-    case 'scan': return { title: `Escaneo de ${label}`, to: `/report/${target}` };
-    case 'action': return { title: `${dryRun ? 'Simulación' : 'Cambios'} en ${label}`, to: `/report/${target}` };
-    case 'undo': return { title: `Deshacer en ${label}`, to: '/historial' };
-    case 'profile': return { title: `${dryRun ? 'Simulación: ' : ''}${meta.name ?? 'Perfil'}`, to: '/' };
-    case 'optimize': return { title: dryRun ? 'Simulación de Optimizar Todo' : 'Optimizar Todo', to: '/' };
-    case 'scan-all': return { title: 'Escaneo general', to: '/' };
-    case 'restore': return { title: 'Punto de restauración', to: '/restauracion' };
-    case 'large-files': return { title: 'Búsqueda de archivos grandes', to: '/archivos-grandes' };
-    case 'schedule': return { title: 'Cambio en el Programador', to: '/scheduler' };
-    case 'app-update': return { title: `Actualización a ${meta.version}`, to: '/configuracion' };
+    case 'scan': return { title: t('Escaneo de {label}', { label }), to: `/report/${target}` };
+    case 'action': return { title: dryRun ? t('Simulación en {label}', { label }) : t('Cambios en {label}', { label }), to: `/report/${target}` };
+    case 'undo': return { title: t('Deshacer en {label}', { label }), to: '/historial' };
+    case 'profile': return { title: dryRun ? t('Simulación: {name}', { name: meta.name ?? t('Perfil') }) : meta.name ?? t('Perfil'), to: '/' };
+    case 'optimize': return { title: dryRun ? t('Simulación de Optimizar Todo') : t('Optimizar Todo'), to: '/' };
+    case 'scan-all': return { title: t('Escaneo general'), to: '/' };
+    case 'restore': return { title: t('Punto de restauración'), to: '/restauracion' };
+    case 'large-files': return { title: t('Búsqueda de archivos grandes'), to: '/archivos-grandes' };
+    case 'schedule': return { title: t('Cambio en el Programador'), to: '/scheduler' };
+    case 'app-update': return { title: t('Actualización a {version}', { version: meta.version }), to: '/configuracion' };
     default: return { title: key, to: '/' };
   }
 }
@@ -234,29 +235,29 @@ export function describeJob({ key, meta = {}, dryRun }) {
 /** Que paso, en una frase. Nunca afirma un exito que el servidor no confirmo. */
 export function outcome(job) {
   if (isLive(job)) {
-    if (job.status === 'cancelling') return 'Cancelando: se espera a que Windows termine el paso actual, normalmente menos de un minuto.';
+    if (job.status === 'cancelling') return t('Cancelando: se espera a que Windows termine el paso actual, normalmente menos de un minuto.');
     const { current, total, module, message } = job.progress ?? {};
-    return [total && `Paso ${current} de ${total}`, MODULES[module]?.label ?? message].filter(Boolean).join(' · ') || 'En curso';
+    return [total && t('Paso {current} de {total}', { current, total }), MODULES[module]?.label ?? message].filter(Boolean).join(' · ') || t('En curso');
   }
-  const applied = job.changes === 1 ? '1 cambio aplicado, se ve en Historial'
-    : job.changes > 1 ? `${job.changes} cambios aplicados, se ven en Historial` : null;
+  const applied = job.changes === 1 ? t('1 cambio aplicado, se ve en Historial')
+    : job.changes > 1 ? t('{changes} cambios aplicados, se ven en Historial', { changes: job.changes }) : null;
   if (job.status === 'cancelled') {
     // winget delega en instaladores que pueden no morir con el.
-    const installer = job.mutates && /^action:(updates|apps)$/.test(job.key) && 'Si ya había un instalador abierto, puede terminar por su cuenta.';
-    const what = job.key === 'app-update' ? 'OptiHelx sigue en la misma versión. Si el instalador alcanzó a abrirse, ciérralo.'
-      : applied ? `Cancelado a mitad: ${applied}.`
-      : job.mutates ? 'Cancelado. No quedó ningún cambio registrado.' : 'Cancelado. No se cambió nada.';
+    const installer = job.mutates && /^action:(updates|apps)$/.test(job.key) && t('Si ya había un instalador abierto, puede terminar por su cuenta.');
+    const what = job.key === 'app-update' ? t('OptiHelx sigue en la misma versión. Si el instalador alcanzó a abrirse, ciérralo.')
+      : applied ? t('Cancelado a mitad: {applied}.', { applied })
+      : job.mutates ? t('Cancelado. No quedó ningún cambio registrado.') : t('Cancelado. No se cambió nada.');
     return [what, job.error, installer].filter(Boolean).join(' ');
   }
-  if (job.status === 'error') return applied ? `${job.error} Antes del fallo: ${applied}.` : job.error;
+  if (job.status === 'error') return applied ? t('{error} Antes del fallo: {applied}.', { error: job.error, applied }) : job.error;
   if (job.key === 'app-update') {
-    return job.result?.automatic ? 'Instalando. OptiHelx se cerrará y volverá a abrirse en la versión nueva.'
-      : job.result?.elevated ? 'Se abrió el instalador. Cierra OptiHelx antes de seguir sus pasos: está abierta como administrador y el instalador no puede cerrarla.'
-        : 'Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.';
+    return job.result?.automatic ? t('Instalando. OptiHelx se cerrará y volverá a abrirse en la versión nueva.')
+      : job.result?.elevated ? t('Se abrió el instalador. Cierra OptiHelx antes de seguir sus pasos: está abierta como administrador y el instalador no puede cerrarla.')
+        : t('Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.');
   }
-  if (job.dryRun) return 'Simulación completada: no se cambió nada.';
-  if (applied) return `Completado: ${applied}.`;
-  return job.mutates && /^(action|profile|optimize)/.test(job.key) ? 'Completado. No se anotó ningún cambio en Historial.' : 'Completado.';
+  if (job.dryRun) return t('Simulación completada: no se cambió nada.');
+  if (applied) return t('Completado: {applied}.', { applied });
+  return job.mutates && /^(action|profile|optimize)/.test(job.key) ? t('Completado. No se anotó ningún cambio en Historial.') : t('Completado.');
 }
 
 export function resetForTests() {

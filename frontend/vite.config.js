@@ -8,6 +8,7 @@ export default defineConfig({
   define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(version) },
   plugins: [react()],
   server: {
+    fs: { allow: ['..'] }, // locales/ esta fuera de frontend/
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3001',

@@ -44,7 +44,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   storageScore = Math.max(0, storageScore);
-  breakdown.push({ category: 'Almacenamiento', score: storageScore, max: 20, measured: scanned(cleanup, failed.cleanup) });
+  breakdown.push({ module: 'cleanup', category: 'Almacenamiento', score: storageScore, max: 20, measured: scanned(cleanup, failed.cleanup) });
 
   // 2. Memoria RAM (Peso: 20 pts)
   let ramScore = 20;
@@ -68,7 +68,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   ramScore = Math.max(0, ramScore);
-  breakdown.push({ category: 'Memoria RAM', score: ramScore, max: 20, measured: scanned(ram, failed.ram) || ramMeasure !== undefined });
+  breakdown.push({ module: 'ram', category: 'Memoria RAM', score: ramScore, max: 20, measured: scanned(ram, failed.ram) || ramMeasure !== undefined });
 
   // 3. Inicio y Arranque (Peso: 15 pts)
   let startupScore = 15;
@@ -80,7 +80,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     startupScore -= 4;
   }
   startupScore = Math.max(0, startupScore);
-  breakdown.push({ category: 'Inicio de Sistema', score: startupScore, max: 15, measured: scanned(startup, failed.startup) });
+  breakdown.push({ module: 'startup', category: 'Inicio de Sistema', score: startupScore, max: 15, measured: scanned(startup, failed.startup) });
 
   // 4. Actualizaciones de Software (Peso: 15 pts)
   let updatesScore = 15;
@@ -92,7 +92,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     updatesScore -= Math.min(8, pendingUpdates * 2);
   }
   updatesScore = Math.max(0, updatesScore);
-  breakdown.push({ category: 'Actualizaciones', score: updatesScore, max: 15, measured: scanned(updates, failed.updates) });
+  breakdown.push({ module: 'updates', category: 'Actualizaciones', score: updatesScore, max: 15, measured: scanned(updates, failed.updates) });
 
   // 5. Privacidad y Seguridad (Peso: 15 pts)
   let privacyScore = 15;
@@ -120,7 +120,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   privacyScore = Math.max(0, Math.round(privacyScore));
-  breakdown.push({ category: 'Privacidad', score: privacyScore, max: 15, measured: scanned(privacy, failed.privacy) });
+  breakdown.push({ module: 'privacy', category: 'Privacidad', score: privacyScore, max: 15, measured: scanned(privacy, failed.privacy) });
 
   // 6. Rendimiento Gráfico & Gaming (Peso: 15 pts)
   let gamingScore = 15;
@@ -142,7 +142,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     });
   }
   gamingScore = Math.max(0, Math.round(gamingScore));
-  breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming, failed.gaming) });
+  breakdown.push({ module: 'gaming', category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming, failed.gaming) });
 
   // Nunca se ofrece aplicar cambios en un modulo que no se escaneo.
   const offered = quickFixes.filter((f) => scanned(status[f.module] || {}, failed[f.module]));

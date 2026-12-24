@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { API_BASE } from '../config';
 import { useConnected } from '../lib/jobs';
 import { CHECK_ON_OPEN, readFlag } from '../lib/prefs';
+import { t } from '../lib/i18n.js';
 
 /** Lo que dijo GitHub sobre la version publicada. Vive en App: lo muestran varias pantallas. */
 export function useAppUpdate() {
@@ -21,7 +22,7 @@ export function useAppUpdate() {
       setInfo(body);
       setCheckedAt(Date.now());
     } catch (err) {
-      setError(err.message || 'No se pudo buscar actualizaciones.');
+      setError(err.message || t('No se pudo buscar actualizaciones.'));
     } finally {
       setChecking(false);
     }

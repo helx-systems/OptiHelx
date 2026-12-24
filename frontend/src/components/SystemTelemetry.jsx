@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { API_BASE } from '../config';
+import { t } from '../lib/i18n.js';
 
 /**
  * Indicador de tono según el porcentaje de uso (0-100).
@@ -59,7 +60,7 @@ export default function SystemTelemetry() {
     if (isManual) setRefreshing(true);
     try {
       const res = await fetch(`${API_BASE}/system/metrics`);
-      if (!res.ok) throw new Error('No se pudo obtener la telemetría del sistema');
+      if (!res.ok) throw new Error(t('No se pudo obtener la telemetría del sistema'));
       const data = await res.json();
       setTelemetry(data);
       if (typeof data?.cpu?.usagePercent === 'number') {
@@ -104,7 +105,7 @@ export default function SystemTelemetry() {
 
   if (loading && !telemetry) {
     return (
-      <section className="glass-panel telemetry-widget" aria-label="Telemetría en tiempo real" style={{ padding: 'var(--space-5)', marginBottom: 'var(--space-6)' }}>
+      <section className="glass-panel telemetry-widget" aria-label={t('Telemetría en tiempo real')} style={{ padding: 'var(--space-5)', marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
           <div className="skeleton" style={{ width: '30%', height: 20 }} />
           <div className="skeleton" style={{ width: '15%', height: 20 }} />
@@ -158,10 +159,10 @@ export default function SystemTelemetry() {
             }}
           />
           <h2 id="telemetry-title" style={{ fontSize: 'var(--text-base)', margin: 0, fontWeight: 600 }}>
-            {error ? 'Telemetría de Hardware (Desactualizada)' : 'Telemetría de Hardware en Vivo'}
+            {error ? t('Telemetría de Hardware (Desactualizada)') : t('Telemetría de Hardware en Vivo')}
           </h2>
           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', marginLeft: 'var(--space-2)' }}>
-            Uptime: {telemetry?.system?.uptimeFormatted || '—'}
+            {t('Encendido hace: {time}', { time: telemetry?.system?.uptimeFormatted || '—' })}
           </span>
         </div>
 
@@ -169,10 +170,10 @@ export default function SystemTelemetry() {
           className="btn btn-quiet btn-sm"
           onClick={() => fetchTelemetry(true)}
           disabled={refreshing}
-          title="Actualizar métricas ahora"
-          aria-label="Actualizar métricas en tiempo real"
+          title={t('Actualizar métricas ahora')}
+          aria-label={t('Actualizar métricas en tiempo real')}
         >
-          {refreshing ? 'Actualizando…' : 'Refrescar'}
+          {refreshing ? t('Actualizando…') : t('Refrescar')}
         </button>
       </header>
 
@@ -194,7 +195,7 @@ export default function SystemTelemetry() {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--space-2)' }}>
             <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-2)', fontWeight: 500 }}>
-              CPU ({telemetry?.cpu?.cores} Núcleos)
+              {t('CPU ({n} núcleos)', { n: telemetry?.cpu?.cores ?? '—' })}
             </span>
             <span className={`metric-value ${getUsageTone(cpuPct)}`} style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>
               {cpuPct}%
@@ -220,7 +221,7 @@ export default function SystemTelemetry() {
             />
           </div>
           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {telemetry?.cpu?.model || 'Procesador'}
+            {telemetry?.cpu?.model || t('Procesador')}
           </div>
           <MiniSparkline
             points={cpuHistory}
@@ -239,7 +240,7 @@ export default function SystemTelemetry() {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--space-2)' }}>
             <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-2)', fontWeight: 500 }}>
-              Memoria RAM
+              {t('Memoria RAM')}
             </span>
             <span className={`metric-value ${getUsageTone(ramPct)}`} style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>
               {ramPct}%
@@ -265,8 +266,8 @@ export default function SystemTelemetry() {
             />
           </div>
           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', display: 'flex', justifyContent: 'space-between' }}>
-            <span>{telemetry?.ram?.usedGB} GB en uso</span>
-            <span>{telemetry?.ram?.freeGB} GB libres ({telemetry?.ram?.totalGB} GB total)</span>
+            <span>{t('{size} GB en uso', { size: telemetry?.ram?.usedGB ?? '—' })}</span>
+            <span>{t('{free} GB libres ({total} GB total)', { free: telemetry?.ram?.freeGB ?? '—', total: telemetry?.ram?.totalGB ?? '—' })}</span>
           </div>
           <MiniSparkline
             points={ramHistory}
@@ -285,16 +286,16 @@ export default function SystemTelemetry() {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--space-2)' }}>
             <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-2)', fontWeight: 500 }}>
-              Almacenamiento Local
+              {t('Almacenamiento Local')}
             </span>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-              {disks.length} {disks.length === 1 ? 'unidad' : 'unidades'}
+              {disks.length === 1 ? t('1 unidad') : t('{n} unidades', { n: disks.length })}
             </span>
           </div>
 
           {disks.length === 0 ? (
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-              Consultando unidades...
+              {t('Consultando unidades...')}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
@@ -303,7 +304,7 @@ export default function SystemTelemetry() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-xs)' }}>
                     <span style={{ fontWeight: 600 }}>{d.drive} {d.volumeName ? `(${d.volumeName})` : ''}</span>
                     <span style={{ color: 'var(--color-ink-3)' }}>
-                      {d.freeGB} GB libres / {d.totalGB} GB ({d.usagePercent}%)
+                      {t('{free} GB libres / {total} GB', { free: d.freeGB, total: d.totalGB })} ({d.usagePercent}%)
                     </span>
                   </div>
                   <div
@@ -344,10 +345,10 @@ export default function SystemTelemetry() {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--space-2)' }}>
               <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-2)', fontWeight: 500 }}>
-                Red & Conectividad
+                {t('Red & Conectividad')}
               </span>
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-                {telemetry?.system?.hostname || 'Local'}
+                {telemetry?.system?.hostname || t('Local')}
               </span>
             </div>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
@@ -359,7 +360,7 @@ export default function SystemTelemetry() {
                   </div>
                 ))
               ) : (
-                <span>No se detectaron interfaces IPv4 activas</span>
+                <span>{t('No se detectaron interfaces IPv4 activas')}</span>
               )}
             </div>
           </div>

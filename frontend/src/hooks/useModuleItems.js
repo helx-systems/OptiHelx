@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../config.js';
 import { buildGroups, defaultSelection, keepSelection, DEFAULT_OPTIONS } from '../components/panelConfig.js';
+import { t } from '../lib/i18n.js';
 
 // Lo elegido en cada modulo sobrevive a cambiar de pantalla y a volver a escanear.
 const drafts = new Map(); // modulo -> { items, selection, options }
@@ -19,7 +20,7 @@ export function useModuleItems(module) {
   const load = useCallback(async (signal) => {
     try {
       const res = await fetch(`${API_BASE}/reports/${module}/items`, { signal });
-      if (!res.ok && res.status !== 404) throw new Error(`El servidor respondió ${res.status}`);
+      if (!res.ok && res.status !== 404) throw new Error(t('El servidor respondió {status}', { status: res.status }));
       const items = res.ok ? (await res.json()).items : null;
       setRaw(items);
       setError(null);

@@ -3,22 +3,23 @@ import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
 import JobStatus from './JobStatus';
 import { isLive, latest, onJobFinished, start, usePick } from '../lib/jobs';
+import { language, t } from '../lib/i18n.js';
 
 const WEEKDAYS = [
-  { value: 'MON', label: 'Lun' },
-  { value: 'TUE', label: 'Mar' },
-  { value: 'WED', label: 'Mié' },
-  { value: 'THU', label: 'Jue' },
-  { value: 'FRI', label: 'Vie' },
-  { value: 'SAT', label: 'Sáb' },
-  { value: 'SUN', label: 'Dom' },
+  { value: 'MON', label: t('Lun') },
+  { value: 'TUE', label: t('Mar') },
+  { value: 'WED', label: t('Mié') },
+  { value: 'THU', label: t('Jue') },
+  { value: 'FRI', label: t('Vie') },
+  { value: 'SAT', label: t('Sáb') },
+  { value: 'SUN', label: t('Dom') },
 ];
 
 const AVAILABLE_PROFILES = [
   {
     id: 'dev',
-    name: 'Mantenimiento & Limpieza Dev',
-    desc: 'Purga cachés de compiladores y temporales, renueva DNS y libera memoria en reposo.',
+    name: t('Mantenimiento & Limpieza Dev'),
+    desc: t('Purga cachés de compiladores y temporales, renueva DNS y libera memoria en reposo.'),
     defaultTime: '03:00',
     defaultDays: ['SUN'],
     color: 'var(--color-primary)',
@@ -27,8 +28,8 @@ const AVAILABLE_PROFILES = [
   },
   {
     id: 'gaming',
-    name: 'Perfil Gaming & Latencia',
-    desc: 'Aceleración GPU con HAGS, GameDVR y supresión de diálogos para evitar caídas de FPS.',
+    name: t('Perfil Gaming & Latencia'),
+    desc: t('Aceleración GPU con HAGS, GameDVR y supresión de diálogos para evitar caídas de FPS.'),
     defaultTime: '18:00',
     defaultDays: ['FRI', 'SAT'],
     color: 'oklch(70% 0.22 280)',
@@ -37,8 +38,8 @@ const AVAILABLE_PROFILES = [
   },
   {
     id: 'work',
-    name: 'Productividad & Oficina',
-    desc: 'Privacidad de red, telemetría reducida y optimización de indexación local.',
+    name: t('Productividad & Oficina'),
+    desc: t('Privacidad de red, telemetría reducida y optimización de indexación local.'),
     defaultTime: '08:30',
     defaultDays: ['MON'],
     color: 'var(--color-success)',
@@ -47,8 +48,8 @@ const AVAILABLE_PROFILES = [
   },
   {
     id: 'battery',
-    name: 'Laptop & Ahorro de Batería',
-    desc: 'Minimiza la actividad en segundo plano y desactiva precargas para prolongar la autonomía.',
+    name: t('Laptop & Ahorro de Batería'),
+    desc: t('Minimiza la actividad en segundo plano y desactiva precargas para prolongar la autonomía.'),
     defaultTime: '09:00',
     defaultDays: ['MON', 'TUE', 'WED', 'THU', 'FRI'],
     color: 'var(--color-warning)',
@@ -60,8 +61,8 @@ const AVAILABLE_PROFILES = [
 // El mismo nombre que arma el servidor (lib/automation.js, buildProfileTaskName).
 const profileTask = (id) => `Optimizador_Profile_${id[0].toUpperCase()}${id.slice(1)}`;
 const isOn = (status) => ['ready', 'running'].includes((status ?? '').toLowerCase());
-const ADMIN_NOTE = 'Necesita administrador y las tareas programadas corren sin él: no se puede programar.';
-const ADMIN_TASK_NOTE = 'Esta tarea no puede aplicarse sin administrador: falla en cada ejecución. Puedes eliminarla.';
+const ADMIN_NOTE = t('Necesita administrador y las tareas programadas corren sin él: no se puede programar.');
+const ADMIN_TASK_NOTE = t('Esta tarea no puede aplicarse sin administrador: falla en cada ejecución. Puedes eliminarla.');
 
 export default function Scheduler() {
   const [activeTab, setActiveTab] = useState('profiles'); // 'profiles' | 'modules' | 'history'
@@ -88,7 +89,7 @@ export default function Scheduler() {
       const get = async (path) => {
         const res = await fetch(`${API_BASE}${path}`, { signal });
         const body = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(body?.error || `El servidor respondió ${res.status}`);
+        if (!res.ok) throw new Error(body?.error || t('El servidor respondió {status}', { status: res.status }));
         return body;
       };
       const [modules, profiles, runs, catalog] = await Promise.all([get('/scheduler'), get('/scheduler/profiles'), get('/scheduler/history'), get('/profiles')]);
@@ -118,7 +119,7 @@ export default function Scheduler() {
   const handleToggleModule = (task, status) => start(`schedule:${task}`, `/scheduler/${task}/toggle`, { enable: !isOn(status) });
   const handleToggleProfile = (task, status) => start(`schedule:${task}`, `/scheduler/profiles/${task}/toggle`, { enable: !isOn(status) });
   const handleDeleteProfile = (task) => {
-    if (confirm(`¿Eliminar la tarea programada '${task}' del sistema?`)) {
+    if (confirm(t('¿Eliminar la tarea programada \'{task}\' del sistema?', { task }))) {
       start(`schedule:${task}`, `/scheduler/profiles/${task}`, {}, { method: 'DELETE' });
     }
   };
@@ -145,7 +146,7 @@ export default function Scheduler() {
   // Guardar horario (perfil o módulo)
   const saveSchedule = () => {
     if (frequency === 'weekly' && days.length === 0) {
-      setScheduleError('Selecciona al menos un día.');
+      setScheduleError(t('Selecciona al menos un día.'));
       return;
     }
     const { type, id } = editingItem;
@@ -161,7 +162,7 @@ export default function Scheduler() {
   if (loading) {
     return (
       <div className="glass-panel" style={{ padding: '2rem' }}>
-        <h1 className="panel-title">Programador de Tareas y Automatización</h1>
+        <h1 className="panel-title">{t('Programador de Tareas y Automatización')}</h1>
         {[1, 2, 3].map((i) => (
           <div key={i} className="skeleton" style={{ width: '100%', height: '50px', marginBottom: '1rem' }} />
         ))}
@@ -176,10 +177,10 @@ export default function Scheduler() {
           <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
           <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-        <h3>Error al consultar el Programador de Tareas</h3>
+        <h3>{t('Error al consultar el Programador de Tareas')}</h3>
         <p style={{ color: 'var(--color-ink-3)', marginTop: '0.5rem' }}>{error}</p>
         <button className="btn btn-secondary" style={{ marginTop: '1.5rem', width: 'auto' }} onClick={() => fetchData()}>
-          Reintentar
+          {t('Reintentar')}
         </button>
       </div>
     );
@@ -189,10 +190,10 @@ export default function Scheduler() {
     <div className="glass-panel" style={{ padding: '2rem' }}>
       <header style={{ marginBottom: '1.5rem' }}>
         <h1 className="panel-title" style={{ fontSize: 'var(--text-xl)', marginBottom: '0.25rem' }}>
-          Automatización y Mantenimiento Autónomo
+          {t('Automatización y Mantenimiento Autónomo')}
         </h1>
         <p style={{ color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)', margin: 0 }}>
-          Configura rutinas periódicas en Windows Task Scheduler que corren en segundo plano sin necesidad de abrir la aplicación.
+          {t('Configura rutinas periódicas en Windows Task Scheduler que corren en segundo plano sin necesidad de abrir la aplicación.')}
         </p>
 
         {/* Selector de pestañas */}
@@ -202,21 +203,21 @@ export default function Scheduler() {
             style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: 'var(--text-sm)' }}
             onClick={() => { setActiveTab('profiles'); setEditingItem(null); }}
           >
-            Perfiles de Mantenimiento
+            {t('Perfiles de Mantenimiento')}
           </button>
           <button
             className={`btn ${activeTab === 'modules' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: 'var(--text-sm)' }}
             onClick={() => { setActiveTab('modules'); setEditingItem(null); }}
           >
-            Escaneos por Módulo
+            {t('Escaneos por Módulo')}
           </button>
           <button
             className={`btn ${activeTab === 'history' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: 'var(--text-sm)' }}
             onClick={() => { setActiveTab('history'); setEditingItem(null); }}
           >
-            Historial de Ejecución ({history.length})
+            {t('Historial de Ejecución')} ({history.length})
           </button>
         </div>
       </header>
@@ -229,13 +230,13 @@ export default function Scheduler() {
           {/* Preajustes recomendados con 1 clic */}
           <section style={{ marginBottom: '2rem', padding: '1rem', background: 'var(--color-paper-3)', borderRadius: 'var(--radius)', border: '1px solid var(--color-rule)' }}>
             <h3 style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-2)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Preajustes Recomendados (Activación Directa)
+              {t('Preajustes Recomendados (Activación Directa)')}
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
               <div style={{ padding: '0.75rem', background: 'var(--color-paper)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-rule)' }}>
-                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Mantenimiento Semanal</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{t('Mantenimiento Semanal')}</div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', margin: '0.2rem 0 0.6rem' }}>
-                  Perfil Dev: Domingos 03:00 AM
+                  {t('Perfil Dev: Domingos 03:00 AM')}
                 </div>
                 <button
                   className="btn btn-secondary"
@@ -243,14 +244,14 @@ export default function Scheduler() {
                   onClick={() => applyPreset('dev', '03:00', ['SUN'])}
                   disabled={isBusy(profileTask('dev'))}
                 >
-                  Programar Rutina
+                  {t('Programar Rutina')}
                 </button>
               </div>
 
               <div style={{ padding: '0.75rem', background: 'var(--color-paper)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-rule)' }}>
-                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Optimización Gaming</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{t('Optimización Gaming')}</div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', margin: '0.2rem 0 0.6rem' }}>
-                  Perfil Gaming: Viernes y Sábados 18:00
+                  {t('Perfil Gaming: Viernes y Sábados 18:00')}
                 </div>
                 <button
                   className="btn btn-secondary"
@@ -258,15 +259,15 @@ export default function Scheduler() {
                   onClick={() => applyPreset('gaming', '18:00', ['FRI', 'SAT'])}
                   disabled={adminProfiles.includes('gaming') || isBusy(profileTask('gaming'))}
                 >
-                  Programar Rutina
+                  {t('Programar Rutina')}
                 </button>
                 {adminProfiles.includes('gaming') && <p className="field-hint">{ADMIN_NOTE}</p>}
               </div>
 
               <div style={{ padding: '0.75rem', background: 'var(--color-paper)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-rule)' }}>
-                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Oficina & Telemetría</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{t('Oficina & Telemetría')}</div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', margin: '0.2rem 0 0.6rem' }}>
-                  Perfil Oficina: Lunes 08:30 AM
+                  {t('Perfil Oficina: Lunes 08:30 AM')}
                 </div>
                 <button
                   className="btn btn-secondary"
@@ -274,7 +275,7 @@ export default function Scheduler() {
                   onClick={() => applyPreset('work', '08:30', ['MON'])}
                   disabled={adminProfiles.includes('work') || isBusy(profileTask('work'))}
                 >
-                  Programar Rutina
+                  {t('Programar Rutina')}
                 </button>
                 {adminProfiles.includes('work') && <p className="field-hint">{ADMIN_NOTE}</p>}
               </div>
@@ -282,10 +283,10 @@ export default function Scheduler() {
           </section>
 
           {/* Grilla de Perfiles */}
-          <h3 style={{ fontSize: 'var(--text-md)', marginBottom: '1rem' }}>Perfiles Configurables</h3>
+          <h3 style={{ fontSize: 'var(--text-md)', marginBottom: '1rem' }}>{t('Perfiles Configurables')}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
             {AVAILABLE_PROFILES.map((prof) => {
-              const taskInfo = scheduledProfiles.find((t) => t.profileId === prof.id);
+              const taskInfo = scheduledProfiles.find((task) => task.profileId === prof.id);
               const isRegistered = Boolean(taskInfo);
               const profStatus = (taskInfo?.status || '').toLowerCase();
               const isEnabled = isOn(profStatus);
@@ -342,7 +343,7 @@ export default function Scheduler() {
                           {taskInfo.status}
                         </span>
                       ) : (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-3)' }}>No programada</span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-3)' }}>{t('No programada')}</span>
                       )}
                     </div>
                     <p style={{ color: 'var(--color-ink-2)', fontSize: 'var(--text-xs)', margin: '0 0 1rem', lineHeight: '1.4' }}>
@@ -350,7 +351,7 @@ export default function Scheduler() {
                     </p>
                     {isRegistered && (
                       <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', marginBottom: '1rem' }}>
-                        Próxima ejecución: <strong>{taskInfo.nextRun || 'No especificada'}</strong>
+                        {t('Próxima ejecución:')} <strong>{taskInfo.nextRun || t('No especificada')}</strong>
                       </div>
                     )}
                   </div>
@@ -366,7 +367,7 @@ export default function Scheduler() {
                             onClick={() => handleDeleteProfile(taskInfo.taskName)}
                             disabled={isBusy(taskInfo.taskName)}
                           >
-                            Eliminar
+                            {t('Eliminar')}
                           </button>
                           {!needsAdmin && (
                             <label className="switch">
@@ -387,7 +388,7 @@ export default function Scheduler() {
                         onClick={() => isEditing ? closeScheduleEditor() : openScheduleEditor('profile', prof.id, prof.defaultTime, prof.defaultDays)}
                         disabled={needsAdmin || isBusy(profileTask(prof.id))}
                       >
-                        {isEditing ? 'Cerrar' : isRegistered ? 'Modificar Horario' : 'Programar Tarea'}
+                        {isEditing ? t('Cerrar') : isRegistered ? t('Modificar Horario') : t('Programar Tarea')}
                       </button>
                     </div>
 
@@ -395,27 +396,27 @@ export default function Scheduler() {
                     {isEditing && (
                       <div className="schedule-editor" style={{ marginTop: '1rem' }}>
                         <div className="schedule-editor-row">
-                          <label className="form-label" style={{ marginBottom: 0 }}>Frecuencia:</label>
+                          <label className="form-label" style={{ marginBottom: 0 }}>{t('Frecuencia:')}</label>
                           <div className="schedule-freq-toggle">
                             <button
                               className={`btn ${frequency === 'weekly' ? 'btn-primary' : 'btn-secondary'}`}
                               style={{ width: 'auto', padding: '0.3rem 0.8rem', fontSize: 'var(--text-xs)' }}
                               onClick={() => setFrequency('weekly')}
                             >
-                              Semanal
+                              {t('Semanal')}
                             </button>
                             <button
                               className={`btn ${frequency === 'daily' ? 'btn-primary' : 'btn-secondary'}`}
                               style={{ width: 'auto', padding: '0.3rem 0.8rem', fontSize: 'var(--text-xs)' }}
                               onClick={() => setFrequency('daily')}
                             >
-                              Diaria
+                              {t('Diaria')}
                             </button>
                           </div>
                         </div>
 
                         <div className="schedule-editor-row">
-                          <label className="form-label" style={{ marginBottom: 0 }}>Hora:</label>
+                          <label className="form-label" style={{ marginBottom: 0 }}>{t('Hora:')}</label>
                           <input
                             type="time"
                             value={time}
@@ -426,7 +427,7 @@ export default function Scheduler() {
 
                         {frequency === 'weekly' ? (
                           <div className="schedule-editor-row">
-                            <label className="form-label" style={{ marginBottom: 0 }}>Días:</label>
+                            <label className="form-label" style={{ marginBottom: 0 }}>{t('Días:')}</label>
                             <div className="schedule-days-picker">
                               {WEEKDAYS.map((d) => (
                                 <button
@@ -441,7 +442,7 @@ export default function Scheduler() {
                           </div>
                         ) : (
                           <div className="schedule-editor-row">
-                            <label className="form-label" style={{ marginBottom: 0 }}>Cada cuántos días:</label>
+                            <label className="form-label" style={{ marginBottom: 0 }}>{t('Cada cuántos días:')}</label>
                             <input
                               type="number"
                               min="1"
@@ -463,7 +464,7 @@ export default function Scheduler() {
                             style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: 'var(--text-xs)' }}
                             onClick={saveSchedule}
                           >
-                            Guardar en Task Scheduler
+                            {t('Guardar en Task Scheduler')}
                           </button>
                         </div>
                       </div>
@@ -481,16 +482,16 @@ export default function Scheduler() {
         <div style={{ overflowX: 'auto' }}>
           {tasks.length === 0 ? (
             <div className="empty-wrapper">
-              <p>No se encontraron tareas de escaneo registradas.</p>
+              <p>{t('No se encontraron tareas de escaneo registradas.')}</p>
             </div>
           ) : (
             <table className="scheduler-table">
               <thead>
                 <tr>
-                  <th>Módulo</th>
-                  <th>Próxima Ejecución</th>
-                  <th>Estado</th>
-                  <th style={{ textAlign: 'right' }}>Acción</th>
+                  <th>{t('Módulo')}</th>
+                  <th>{t('Próxima Ejecución')}</th>
+                  <th>{t('Estado')}</th>
+                  <th style={{ textAlign: 'right' }}>{t('Acción')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -508,7 +509,7 @@ export default function Scheduler() {
                           </div>
                         </td>
                         <td style={{ color: 'var(--color-ink-3)', fontSize: '0.9rem' }}>
-                          {task.nextRun || 'No programada'}
+                          {task.nextRun || t('No programada')}
                         </td>
                         <td>
                           <span
@@ -533,7 +534,7 @@ export default function Scheduler() {
                               onClick={() => isEditing ? closeScheduleEditor() : openScheduleEditor('module', task.name)}
                               disabled={isBusy(task.name)}
                             >
-                              {isEditing ? 'Cerrar' : 'Configurar horario'}
+                              {isEditing ? t('Cerrar') : t('Configurar horario')}
                             </button>
                             <label className="switch">
                               <input
@@ -552,27 +553,27 @@ export default function Scheduler() {
                           <td colSpan={4}>
                             <div className="schedule-editor">
                               <div className="schedule-editor-row">
-                                <label className="form-label" style={{ marginBottom: 0 }}>Frecuencia:</label>
+                                <label className="form-label" style={{ marginBottom: 0 }}>{t('Frecuencia:')}</label>
                                 <div className="schedule-freq-toggle">
                                   <button
                                     className={`btn ${frequency === 'weekly' ? 'btn-primary' : 'btn-secondary'}`}
                                     style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: '0.8rem' }}
                                     onClick={() => setFrequency('weekly')}
                                   >
-                                    Semanal
+                                    {t('Semanal')}
                                   </button>
                                   <button
                                     className={`btn ${frequency === 'daily' ? 'btn-primary' : 'btn-secondary'}`}
                                     style={{ width: 'auto', padding: '0.4rem 1rem', fontSize: '0.8rem' }}
                                     onClick={() => setFrequency('daily')}
                                   >
-                                    Diaria
+                                    {t('Diaria')}
                                   </button>
                                 </div>
                               </div>
 
                               <div className="schedule-editor-row">
-                                <label className="form-label" style={{ marginBottom: 0 }}>Hora:</label>
+                                <label className="form-label" style={{ marginBottom: 0 }}>{t('Hora:')}</label>
                                 <input
                                   type="time"
                                   value={time}
@@ -583,7 +584,7 @@ export default function Scheduler() {
 
                               {frequency === 'weekly' ? (
                                 <div className="schedule-editor-row">
-                                  <label className="form-label" style={{ marginBottom: 0 }}>Días:</label>
+                                  <label className="form-label" style={{ marginBottom: 0 }}>{t('Días:')}</label>
                                   <div className="schedule-days-picker">
                                     {WEEKDAYS.map((d) => (
                                       <button
@@ -598,7 +599,7 @@ export default function Scheduler() {
                                 </div>
                               ) : (
                                 <div className="schedule-editor-row">
-                                  <label className="form-label" style={{ marginBottom: 0 }}>Cada cuántos días:</label>
+                                  <label className="form-label" style={{ marginBottom: 0 }}>{t('Cada cuántos días:')}</label>
                                   <input
                                     type="number"
                                     min="1"
@@ -620,7 +621,7 @@ export default function Scheduler() {
                                   style={{ width: 'auto', padding: '0.5rem 1.2rem' }}
                                   onClick={saveSchedule}
                                 >
-                                  Guardar horario
+                                  {t('Guardar horario')}
                                 </button>
                               </div>
                             </div>
@@ -641,34 +642,34 @@ export default function Scheduler() {
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-3)', margin: 0 }}>
-              Registro de tareas desatendidas ejecutadas por el Programador de Tareas.
+              {t('Registro de tareas desatendidas ejecutadas por el Programador de Tareas.')}
             </p>
             <button className="btn btn-secondary" style={{ width: 'auto', fontSize: 'var(--text-xs)' }} onClick={() => fetchData()}>
-              Actualizar
+              {t('Actualizar')}
             </button>
           </div>
 
           {history.length === 0 ? (
             <div className="empty-wrapper" style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-ink-3)' }}>
-              No se han registrado ejecuciones programadas recientemente.
+              {t('No se han registrado ejecuciones programadas recientemente.')}
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="scheduler-table">
                 <thead>
                   <tr>
-                    <th>Fecha y Hora</th>
-                    <th>Perfil</th>
-                    <th>Resultado</th>
-                    <th>Resumen</th>
-                    <th>Duración</th>
+                    <th>{t('Fecha y Hora')}</th>
+                    <th>{t('Perfil')}</th>
+                    <th>{t('Resultado')}</th>
+                    <th>{t('Resumen')}</th>
+                    <th>{t('Duración')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {history.map((h, i) => (
                     <tr key={i}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>
-                        {new Date(h.timestamp).toLocaleString()}
+                        {new Date(h.timestamp).toLocaleString(language())}
                       </td>
                       <td>
                         <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{h.profileId}</span>
@@ -684,7 +685,7 @@ export default function Scheduler() {
                             borderRadius: '4px',
                           }}
                         >
-                          {h.success ? 'Éxito' : 'Falló'}
+                          {h.success ? t('Éxito') : t('Falló')}
                         </span>
                       </td>
                       <td style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-2)' }}>

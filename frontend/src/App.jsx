@@ -19,6 +19,7 @@ import { connectJobs, describeJob, isLive, onJobFinished, useConnected, usePick 
 import { useAppUpdate } from './hooks/useAppUpdate';
 import { resolveTheme, useLayout, visibleModules } from './lib/prefs';
 import { mergeStatus } from './lib/status';
+import { t } from './lib/i18n.js';
 
 // `key`: cada modulo es una pantalla nueva. Reusar la anterior dejaba su lista y su
 // seleccion a la vista hasta que cargaba la otra, y se podian enviar.
@@ -36,7 +37,7 @@ function NavItem({ to, icon, children, end }) {
     <NavLink to={to} end={end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
       <ModuleIcon path={icon} size={16} />
       {children}
-      {busy && <span className="job-mark" title="En curso" aria-hidden="true" />}
+      {busy && <span className="job-mark" title={t('En curso')} aria-hidden="true" />}
     </NavLink>
   );
 }
@@ -97,7 +98,7 @@ export default function App() {
     while (isMountedRef.current) {
       try {
         const res = await fetch(`${API_BASE}/status`);
-        if (!res.ok) throw new Error('Servidor remoto inalcanzable');
+        if (!res.ok) throw new Error(t('Servidor remoto inalcanzable'));
         const data = await res.json();
         if (!isMountedRef.current) return true;
         hasDataRef.current = true;
@@ -114,7 +115,7 @@ export default function App() {
         }
         if (!isMountedRef.current) return false;
         if (hasDataRef.current) setRefreshFailed(true);
-        else setError(err.message || 'Error de conexión con el backend');
+        else setError(err.message || t('Error de conexión con el backend'));
         setLoading(false);
         return false;
       }
@@ -158,7 +159,7 @@ export default function App() {
         />
 
         {/* Navigation Glass Bar */}
-        <nav className="navbar" aria-label="Principal">
+        <nav className="navbar" aria-label={t('Principal')}>
           <div className="nav-logo">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
             <span>OptiHelx</span>
@@ -168,7 +169,7 @@ export default function App() {
           <button
             className="btn btn-quiet"
             onClick={() => setPaletteOpen(true)}
-            aria-label="Abrir paleta de comandos"
+            aria-label={t('Abrir paleta de comandos')}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -185,21 +186,21 @@ export default function App() {
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              Buscar...
+              {t('Buscar...')}
             </span>
             <kbd style={{ fontSize: '0.65rem', padding: '1px 5px', border: '1px solid var(--color-border-subtle)', borderRadius: 3 }}>Ctrl+K</kbd>
           </button>
 
           {/* Rail con los modulos y vistas principales */}
           <div className="nav-links">
-            <span className="nav-section-title">Principal</span>
-            <NavItem to="/" icon="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" end>Dashboard</NavItem>
-            <NavItem to="/historial" icon="M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2">Historial</NavItem>
-            <NavItem to="/restauracion" icon="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z">Restauración</NavItem>
-            <NavItem to="/archivos-grandes" icon="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z">Archivos Grandes</NavItem>
-            <NavItem to="/scheduler" icon="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z">Programador</NavItem>
+            <span className="nav-section-title">{t('Principal')}</span>
+            <NavItem to="/" icon="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" end>{t('Dashboard')}</NavItem>
+            <NavItem to="/historial" icon="M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2">{t('Historial')}</NavItem>
+            <NavItem to="/restauracion" icon="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z">{t('Restauración')}</NavItem>
+            <NavItem to="/archivos-grandes" icon="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z">{t('Archivos Grandes')}</NavItem>
+            <NavItem to="/scheduler" icon="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z">{t('Programador')}</NavItem>
 
-            {visibleModules(layout).length > 0 && <span className="nav-section-title">Módulos de Optimización</span>}
+            {visibleModules(layout).length > 0 && <span className="nav-section-title">{t('Módulos de Optimización')}</span>}
             {visibleModules(layout).map((key) => (
               <NavItem key={key} to={`/report/${key}`} icon={MODULES[key].icon}>{MODULES[key].label}</NavItem>
             ))}
@@ -208,13 +209,13 @@ export default function App() {
           {/* Fuera del scroll de los modulos: Configuracion siempre esta a la vista. */}
           <div className="nav-foot">
           <UpdateShortcut info={update.info} />
-          <NavItem to="/configuracion" icon="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6">Configuración</NavItem>
+          <NavItem to="/configuracion" icon="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6">{t('Configuración')}</NavItem>
 
           {/* role=status para que un lector de pantalla anuncie el cambio de
               conexion, que antes solo se comunicaba por color. */}
           <div className="status-badge" role="status">
             <span className={`status-dot ${isOnline ? 'online' : connected === false ? 'offline' : ''}`} />
-            <span>{isOnline ? 'Conectado' : connected === false ? 'Sin conexión' : 'Conectando…'}</span>
+            <span>{isOnline ? t('Conectado') : connected === false ? t('Sin conexión') : t('Conectando…')}</span>
           </div>
           </div>
         </nav>

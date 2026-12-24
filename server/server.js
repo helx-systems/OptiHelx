@@ -715,7 +715,7 @@ const ID_FIELDS = {
   cleanCategories: {
     env: ['CLEAN_CATEGORIES'],
     module: 'cleanup',
-    valid: /^(temp|windowsUpdate|crashDumps|devCache|shaderCache|browserCache|cache|thumbnails|recycle|downloads)$/,
+    valid: /^(temp|windowsUpdate|crashDumps|devCache|shaderCache|browserCache|cache|thumbnails|recycle(:[A-Za-z]:)?|downloads)$/,
   },
   packages: { env: ['PACKAGES'], module: 'updates', valid: PATH_ID },
   items: { env: ['ITEMS'], module: 'updates', valid: PATH_ID },

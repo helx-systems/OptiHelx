@@ -3,7 +3,7 @@
     Ejecutor desatendido de perfiles de OptiHelx para Windows Task Scheduler.
 
 .DESCRIPTION
-    Corre de forma autonoma en segundo plano sin requerir que la ventana de Electron
+    Corre de forma autonoma en segundo plano sin requerir que la ventana de la app
     este abierta. Invoca directamente el CLI headless (node server/cli.js), verifica
     condiciones de seguridad de hardware (bateria y juegos en ejecucion) y emite una
     notificacion Toast nativa de Windows al finalizar.

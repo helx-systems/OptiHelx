@@ -64,7 +64,7 @@ try {
 # Antes se armaba la ruta del counts.json a mano desde $PSScriptRoot: en la app
 # instalada apuntaba dentro de resources (donde no hay reportes) y corriendo
 # desde el repo leia una copia que el escaneo recien lanzado no habia tocado,
-# porque el backend escribe en userData.
+# porque el backend escribe en %APPDATA%.
 try {
     $status = Invoke-WebRequest -Uri "$base/api/status" -TimeoutSec 30 -UseBasicParsing |
         Select-Object -ExpandProperty Content | ConvertFrom-Json

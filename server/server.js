@@ -893,7 +893,7 @@ app.post('/api/scheduler/:task/reschedule', safeHandler((req, res) => {
   const time = validateTime(req.body?.time);
 
   // PROJECT_ROOT sale de OPTIMIZADOR_DATA_DIR, que en el paquete apunta a
-  // userData (ruta con espacios). Sin las comillas, schtasks corta el -File
+  // %APPDATA% (ruta con espacios). Sin las comillas, schtasks corta el -File
   // en el primer espacio.
   //
   // `-Port` va explicito: el server puede escuchar en otro puerto via la
@@ -902,9 +902,9 @@ app.post('/api/scheduler/:task/reschedule', safeHandler((req, res) => {
   //
   // Alias cortos (-ep/-nop/-w) en vez de los nombres completos: el /TR de
   // schtasks tiene un limite duro de 261 caracteres y la ruta puede ser larga
-  // (userData de un usuario con nombre largo). Ahorran ~30.
-  // La carpeta de scripts no es la de datos: la setea Electron (fuera del asar
-  // cuando esta empaquetado). El fallback cubre correr el server suelto.
+  // (la de un usuario con nombre largo). Ahorran ~30.
+  // La carpeta de scripts no es la de datos: la indica la ventana de escritorio.
+  // El fallback cubre correr el server suelto.
   const scriptsDir = process.env.OPTIMIZADOR_SCRIPTS_DIR || join(PROJECT_ROOT, 'scripts');
   const notifyPath = join(scriptsDir, 'Notify.ps1');
   const trCommand = `powershell.exe -ep Bypass -nop -w Hidden -File "${notifyPath}" -Module ${moduleKey} -Port ${PORT}`;
@@ -1035,7 +1035,7 @@ app.delete('/api/logs/:module', safeHandler((req, res) => {
 }));
 
 // ═══════════════════════════════════════════════════════
-// Frontend estatico (build de produccion, ej. dentro del .exe de Electron)
+// Frontend estatico (build de produccion, si se abre en el navegador)
 // ponytail: solo se activa si frontend/dist existe; en dev se usa el proxy de Vite
 // ═══════════════════════════════════════════════════════
 app.get('/llms.txt', (_req, res) => {

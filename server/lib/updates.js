@@ -205,7 +205,7 @@ export async function checkPipUpdates() {
 }
 
 // npm.cmd solo corre a traves de un shell, asi que se ejecuta npm-cli.js con node.
-// No sirve process.execPath: en la app empaquetada con Electron no es node.
+// No sirve process.execPath: el node.exe de la app no trae npm.
 function runNpm(args, timeoutMs) {
   const dirs = (process.env.PATH || '').split(';').map((d) => d.replaceAll('"', '')).filter(Boolean);
   const cliOf = (dir) => join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js');

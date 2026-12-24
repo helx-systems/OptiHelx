@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::Manager;
 
@@ -329,27 +329,25 @@ fn confirm_close() -> bool {
     true
 }
 
+fn focus_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let server_state = match spawn_server() {
-        Ok(state) => Arc::new(state),
-        Err(err) => {
-            eprintln!("[error] {}", err);
-            Arc::new(ServerState::new())
-        }
-    };
-
-    let server_for_events = Arc::clone(&server_state);
-
     let app = tauri::Builder::default()
+        // Va primero: una segunda copia termina aqui, sin arrancar otro servidor en el mismo puerto.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_window(app)))
         .setup(|app| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            } else if let Some((_, window)) = app.webview_windows().into_iter().next() {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            app.manage(spawn_server().unwrap_or_else(|err| {
+                eprintln!("[error] {}", err);
+                ServerState::new()
+            }));
+            focus_window(app.handle());
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -366,14 +364,13 @@ pub fn run() {
                 }
             }
         })
-        .manage(server_state)
         .build(tauri::generate_context!())
         .expect("Error al inicializar la aplicación Tauri");
 
-    app.run(move |_app_handle, event| {
+    app.run(|app, event| {
         match event {
             tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
-                server_for_events.terminate();
+                app.state::<ServerState>().terminate();
             }
             _ => {}
         }

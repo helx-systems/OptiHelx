@@ -5,8 +5,7 @@ import { fileURLToPath } from 'url';
 import { AsyncLocalStorage } from 'async_hooks';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-// ponytail: override solo para el empaquetado Electron, donde __dirname cae dentro
-// de app.asar (solo lectura) y no hay carpetas de modulo reales para escribir reportes.
+// La app instalada escribe en %APPDATA%\optihelx: su carpeta de instalacion no es sitio para datos.
 export const PROJECT_ROOT = process.env.OPTIHELX_DATA_DIR || process.env.OPTIMIZADOR_DATA_DIR || resolve(__dirname, '..', '..');
 
 // ── Resolver PATH completo del usuario ──

@@ -4,6 +4,7 @@ import { ModuleIcon } from './ModuleIcon';
 import JobStatus, { BlockedBy } from './JobStatus';
 import { MODULES } from '../modules';
 import { isLive, start, useBlocker, useJob } from '../lib/jobs';
+import { readFlag, SIMULATE_FIRST } from '../lib/prefs';
 
 const PROFILE_ACCENTS = {
   gaming: {
@@ -31,7 +32,7 @@ const PROFILE_ACCENTS = {
 export default function ProfilesSelector() {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [dryRun, setDryRun] = useState(false);
+  const [dryRun, setDryRun] = useState(() => readFlag(SIMULATE_FIRST));
   const [error, setError] = useState(null);
 
   useEffect(() => {

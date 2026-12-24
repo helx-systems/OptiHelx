@@ -1,0 +1,60 @@
+import { useLocation } from 'react-router-dom';
+import { isLive, start, useBlocker, useJob } from '../lib/jobs';
+import { BlockedBy } from './JobStatus';
+
+/** Boton que baja y abre el instalador. No pinta nada si no hay version nueva. */
+export function InstallUpdate({ info, className = '' }) {
+  const job = useJob('app-update');
+  const blocker = useBlocker({ key: 'app-update', mutates: true });
+  if (!info?.installer) return null;
+  return (
+    <button
+      type="button"
+      className={`btn btn-primary ${className}`}
+      disabled={!!blocker}
+      onClick={() => start('app-update', '/update', {}, { meta: { version: info.latest } })}
+    >
+      {isLive(job) ? 'Actualizando…' : `Actualizar a ${info.latest}`}
+    </button>
+  );
+}
+
+/** El mismo boton en el menu, salvo en las pantallas que ya lo muestran. */
+export function UpdateShortcut({ info }) {
+  const { pathname } = useLocation();
+  return ['/configuracion', '/report/updates'].includes(pathname) ? null : <InstallUpdate info={info} className="btn-sm" />;
+}
+
+function describe({ info, error, checking, checkedAt }, installing) {
+  if (installing) return ['', 'El instalador se abrirá al terminar la descarga.'];
+  if (checking) return ['', 'Buscando una versión nueva…'];
+  if (error) return ['is-error', error];
+  if (!info) return ['', 'Todavía no se buscó una versión nueva.'];
+  if (info.installer) return ['is-new', `Hay una versión nueva: ${info.latest}.`];
+  const time = new Date(checkedAt).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+  return ['is-ok', `Tienes la última versión. Buscado a las ${time}.`];
+}
+
+/** Version instalada, que hay publicado y como actualizarse. */
+export default function AppUpdate({ update }) {
+  const { info, checking, check, connected } = update;
+  const job = useJob('app-update');
+  const blocker = useBlocker({ key: 'app-update', mutates: true });
+  const installing = isLive(job);
+  const [tone, text] = describe(update, installing);
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <strong className="app-version">OptiHelx <span>{import.meta.env.VITE_APP_VERSION}</span></strong>
+        <p className={`update-state ${tone}`} role="status">{text}</p>
+        {info?.installer && !installing && <BlockedBy job={blocker} />}
+      </div>
+      <div className="setting-control">
+        <button type="button" className="btn btn-secondary" disabled={checking || installing || !connected} onClick={check}>
+          {checking ? 'Buscando…' : 'Buscar actualizaciones'}
+        </button>
+        <InstallUpdate info={info} />
+      </div>
+    </div>
+  );
+}

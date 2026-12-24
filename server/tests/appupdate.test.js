@@ -104,7 +104,12 @@ describe('actualizar la app', () => {
   });
 
   it('sin conexion o con GitHub caido lo dice, y no afirma que estas al dia', async () => {
-    for (const [latest, message] of [[() => Promise.reject(new TypeError('fetch failed')), /conexión/], [() => new Response('', { status: 403 }), /403/]]) {
+    for (const [latest, message] of [
+      [() => Promise.reject(new TypeError('fetch failed')), /conexión/],
+      [() => new Response('', { status: 403 }), /403/],
+      [() => new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }), /límite de consultas/],
+      [() => new Response('', { status: 429 }), /límite de consultas/],
+    ]) {
       github.latest = latest;
       const res = await fetch(`${base}/update`);
       assert.equal(res.status, 502);

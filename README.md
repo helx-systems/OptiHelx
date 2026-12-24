@@ -4,7 +4,7 @@
 
 OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2 or Electron) or in the browser.
 
-> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in four cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, the app checks GitHub Releases for a newer version when it opens (it only downloads the installer when you press Update), and the Electron build runs its own check there.
+> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in four cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, the app checks GitHub Releases for a newer version when it opens (you can turn this off in Settings, and it only downloads the installer when you press Update), and the Electron build runs its own check there.
 
 ## Modules
 
@@ -39,6 +39,7 @@ Every module follows the same pattern:
 - A headless CLI (`server/cli.js`) runs diagnostics, cleanup, standby memory release, TRIM and profiles from PowerShell or CMD.
 - The Electron build minimizes to the system tray and offers quick actions from the tray icon menu.
 - Live hardware stats: CPU (usage, cores, clock speed, history chart), RAM (used, free, live sparkline), free space per drive, and active network adapters with local IP and hostname.
+- A Settings screen shows the installed version, checks for updates, sets the theme (dark, light or the Windows one), can start profiles and Quick Optimize in simulation mode, and restores the dashboard layout.
 - A command palette (`Ctrl+K` / `Cmd+K`) jumps to any module or view, toggles light and dark mode, and exports reports.
 - A Health Score from 0 to 100 rates the overall state of the system, and Quick Optimize runs the safest modules in one click.
 - Large Files Hunter finds big files (threshold selectable from 100 MB to 5 GB, 250 MB by default) and opens them in File Explorer.

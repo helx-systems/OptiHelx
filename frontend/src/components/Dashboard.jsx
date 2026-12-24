@@ -171,7 +171,7 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
           <p style={{ margin: 0, color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
             Todo corre localmente y los reportes quedan en esta máquina. La app
             solo sale a internet con los módulos Actualizaciones, Aplicaciones
-            y Red, y solo cuando los usas; al abrirse, consulta en GitHub si hay una versión nueva.
+            y Red, y solo cuando los usas; al abrirse, consulta en GitHub si hay una versión nueva (se apaga en Configuración).
           </p>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>

@@ -16,8 +16,7 @@ const { isNewer } = await import('../lib/appupdate.js');
 const NAME = 'OptiHelx_99.0.0_x64-setup.exe';
 const saved = join(dataDir, 'updates', NAME);
 const content = Buffer.from('instalador de prueba');
-const sha = (b) => `sha256:${createHash('sha256').update(b).digest('hex')}`;
-const release = (over = {}) => ({ tag_name: 'v99.0.0', assets: [{ name: NAME, digest: sha(content), size: content.length, ...over }] });
+const manifest = (over = {}) => ({ version: '99.0.0', sha256: createHash('sha256').update(content).digest('hex'), size: content.length, ...over });
 
 const realFetch = globalThis.fetch;
 let github;
@@ -26,7 +25,7 @@ let server;
 before(async () => {
   globalThis.fetch = async (url, options) => {
     if (String(url).startsWith('http://127.0.0.1')) return realFetch(url, options);
-    if (String(url) === 'https://api.github.com/repos/helx-systems/OptiHelx/releases/latest') return github.latest();
+    if (String(url) === 'https://github.com/helx-systems/OptiHelx/releases/latest/download/update.json') return github.latest();
     assert.equal(String(url), `https://github.com/helx-systems/OptiHelx/releases/download/v99.0.0/${NAME}`);
     return github.file(options);
   };
@@ -38,7 +37,7 @@ after(() => { globalThis.fetch = realFetch; server.closeAllConnections(); server
 beforeEach(() => {
   fakeWindows(() => ({ code: 1 })); // como el Explorador, que devuelve 1 aunque abra
   rmSync(join(dataDir, 'updates'), { recursive: true, force: true });
-  github = { latest: () => Response.json(release()), file: () => new Response(content) };
+  github = { latest: () => Response.json(manifest()), file: () => new Response(content) };
 });
 
 const post = () => fetch(`${base}/update`, { method: 'POST' });
@@ -91,14 +90,21 @@ describe('actualizar la app', () => {
     nothingOpened();
   });
 
-  it('sin version nueva, sin huella o sin el instalador, no hay nada que instalar', async () => {
+  it('con la misma version no hay nada que instalar', async () => {
     const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8'));
-    for (const body of [{ ...release(), tag_name: `v${version}` }, release({ digest: null }), release({ name: 'otra-cosa.exe' }), { tag_name: 'v99.0.0', assets: [] }]) {
-      github.latest = () => Response.json(body);
-      const info = await (await fetch(`${base}/update`)).json();
-      assert.equal(info.current, version);
-      assert.equal(info.installer, null);
-      assert.equal((await post()).status, 409);
+    github.latest = () => Response.json(manifest({ version }));
+    assert.deepEqual(await (await fetch(`${base}/update`)).json(), { current: version, latest: version, installer: null });
+    assert.equal((await post()).status, 409);
+    nothingOpened();
+  });
+
+  it('con datos incompletos o manipulados avisa y no descarga nada', async () => {
+    const broken = [{ sha256: undefined }, { sha256: 'x' }, { size: 0 }, { size: '5' }, { version: '../99.0.0' }, { version: undefined }].map((o) => () => Response.json(manifest(o)));
+    for (const latest of [...broken, () => new Response('<html>')]) {
+      github.latest = latest;
+      github.file = () => assert.fail('no debe descargar');
+      assert.match((await (await fetch(`${base}/update`)).json()).error, /incompletos/);
+      assert.equal((await post()).status, 502);
     }
     nothingOpened();
   });
@@ -106,9 +112,8 @@ describe('actualizar la app', () => {
   it('sin conexion o con GitHub caido lo dice, y no afirma que estas al dia', async () => {
     for (const [latest, message] of [
       [() => Promise.reject(new TypeError('fetch failed')), /conexión/],
-      [() => new Response('', { status: 403 }), /403/],
-      [() => new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }), /límite de consultas/],
-      [() => new Response('', { status: 429 }), /límite de consultas/],
+      [() => new Response('', { status: 404 }), /404/],
+      [() => new Response('', { status: 429 }), /limitó las consultas/],
     ]) {
       github.latest = latest;
       const res = await fetch(`${base}/update`);

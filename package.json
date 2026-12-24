@@ -1,54 +1,17 @@
 {
   "name": "optihelx",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "private": true,
   "type": "module",
-  "main": "electron/main.cjs",
   "scripts": {
-    "start": "electron .",
+    "start": "tauri dev",
     "test": "npm test --prefix server",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "npm run build:frontend && tauri build",
-    "build:frontend": "npm run build --prefix frontend",
-    "dist": "npm run build:frontend && electron-builder",
-    "pack": "npm run build:frontend && electron-builder --dir",
-    "release": "npm run build:frontend && electron-builder --publish always"
-  },
-  "build": {
-    "appId": "com.ticorax.optihelx",
-    "productName": "OptiHelx",
-    "files": [
-      "electron/**",
-      "server/lib/**",
-      "server/server.js",
-      "server/cli.js",
-      "server/package.json",
-      "frontend/dist/**"
-    ],
-    "extraResources": [
-      "scripts/Notify.ps1",
-      "scripts/Run-Scheduled.ps1"
-    ],
-    "win": {
-      "target": "nsis",
-      "requestedExecutionLevel": "asInvoker"
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "TicoraX",
-      "repo": "Optimizador"
-    }
+    "build:frontend": "npm run build --prefix frontend"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.11.4",
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
-  },
-  "dependencies": {
-    "electron-updater": "^6.3.0",
-    "express": "^4.21.0",
-    "express-rate-limit": "^8.6.2",
-    "helmet": "^8.3.0"
+    "@tauri-apps/cli": "^2.11.4"
   }
 }

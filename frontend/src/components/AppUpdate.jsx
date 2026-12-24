@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
 import { isLive, start, useBlocker, useJob } from '../lib/jobs';
 import { BlockedBy } from './JobStatus';
+import { language, t } from '../lib/i18n.js';
 
 /** Boton que baja y abre el instalador. No pinta nada si no hay version nueva. */
 export function InstallUpdate({ info, className = '' }) {
@@ -14,7 +15,7 @@ export function InstallUpdate({ info, className = '' }) {
       disabled={!!blocker}
       onClick={() => start('app-update', '/update', {}, { meta: { version: info.latest } })}
     >
-      {isLive(job) ? 'Actualizando…' : `Actualizar a ${info.latest}`}
+      {isLive(job) ? t('Actualizando…') : t('Actualizar a {latest}', { latest: info.latest })}
     </button>
   );
 }
@@ -26,13 +27,13 @@ export function UpdateShortcut({ info }) {
 }
 
 function describe({ info, error, checking, checkedAt }, installing) {
-  if (installing) return ['', 'Al terminar la descarga, OptiHelx se cierra, se actualiza y vuelve a abrirse sola.'];
-  if (checking) return ['', 'Buscando una versión nueva…'];
+  if (installing) return ['', t('Al terminar la descarga, OptiHelx se cierra, se actualiza y vuelve a abrirse sola.')];
+  if (checking) return ['', t('Buscando una versión nueva…')];
   if (error) return ['is-error', error];
-  if (!info) return ['', 'Todavía no se buscó una versión nueva.'];
-  if (info.installer) return ['is-new', `Hay una versión nueva: ${info.latest}.`];
-  const time = new Date(checkedAt).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-  return ['is-ok', `Tienes la última versión. Buscado a las ${time}.`];
+  if (!info) return ['', t('Todavía no se buscó una versión nueva.')];
+  if (info.installer) return ['is-new', t('Hay una versión nueva: {latest}.', { latest: info.latest })];
+  const time = new Date(checkedAt).toLocaleTimeString(language(), { hour: '2-digit', minute: '2-digit' });
+  return ['is-ok', t('Tienes la última versión. Buscado a las {time}.', { time })];
 }
 
 /** Version instalada, que hay publicado y como actualizarse. */
@@ -51,7 +52,7 @@ export default function AppUpdate({ update }) {
       </div>
       <div className="setting-control">
         <button type="button" className="btn btn-secondary" disabled={checking || installing || !connected} onClick={check}>
-          {checking ? 'Buscando…' : 'Buscar actualizaciones'}
+          {checking ? t('Buscando…') : t('Buscar actualizaciones')}
         </button>
         <InstallUpdate info={info} />
       </div>

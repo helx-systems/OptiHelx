@@ -9,6 +9,7 @@ import { API_BASE } from '../config';
 import JobStatus from './JobStatus';
 import { isLive, start, startScan, useBlocker, useJob, usePick } from '../lib/jobs';
 import { saveLayout, toggleModule, useLayout, visibleModules } from '../lib/prefs';
+import { t } from '../lib/i18n.js';
 
 // memo + useJob propio: el progreso de un escaneo re-renderiza solo su tarjeta.
 const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, revealIndex }) {
@@ -31,7 +32,7 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
         <div style={{ minWidth: 0 }}>
           <h2 className="card-title" id={`card-${moduleKey}`}>{mod.label}</h2>
           <div className="card-subtitle">
-            {stale ? 'Sin escanear' : `Último escaneo ${data.lastScan}`}
+            {stale ? t('Sin escanear') : t('Último escaneo {lastScan}', { lastScan: data.lastScan })}
           </div>
         </div>
       </header>
@@ -40,7 +41,7 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
         {stale ? (
           <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>{mod.blurb}</p>
         ) : data.error ? (
-          <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>Sin datos: el último escaneo no pudo leer todo de Windows.</p>
+          <p style={{ margin: 0, color: 'var(--color-ink-3)' }}>{t('Sin datos: el último escaneo no pudo leer todo de Windows.')}</p>
         ) : (
           metrics.map((m) => (
             <div className="metric-row" key={m.label}>
@@ -61,10 +62,10 @@ const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, re
           onClick={() => startScan(moduleKey)}
           disabled={!!blocker}
         >
-          {scanning ? 'Escaneando…' : blocker ? 'Ocupado' : job?.status === 'error' ? 'Reintentar' : 'Escanear'}
+          {scanning ? t('Escaneando…') : blocker ? t('Ocupado') : job?.status === 'error' ? t('Reintentar') : t('Escanear')}
         </button>
         <button className="btn btn-quiet" onClick={() => onOpen(moduleKey)}>
-          Abrir
+          {t('Abrir')}
         </button>
       </footer>
     </article>
@@ -112,15 +113,15 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
             <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
         </span>
-        <h2>No se pudo conectar con el backend</h2>
+        <h2>{t('No se pudo conectar con el backend')}</h2>
         {/* La direccion sale de donde el navegador realmente pide, no de un
             127.0.0.1:3001 hardcodeado: el puerto es configurable por PORT y en
             dev la app vive en el 5173 con proxy. `new URL` resuelve tanto el
             API_BASE relativo actual como uno absoluto si algun dia cambia. */}
         <p style={{ margin: 0 }}>
-          El servidor local en {new URL(API_BASE, window.location.origin).origin} no está respondiendo.
+          {t('El servidor local en {url} no está respondiendo.', { url: new URL(API_BASE, window.location.origin).origin })}
         </p>
-        <button className="btn btn-secondary" onClick={onRefreshStatus}>Reintentar</button>
+        <button className="btn btn-secondary" onClick={onRefreshStatus}>{t('Reintentar')}</button>
       </div>
     );
   }
@@ -129,32 +130,30 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
     <>
       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: 'var(--text-2xl)' }}>Estado del equipo</h1>
+          <h1 style={{ fontSize: 'var(--text-2xl)' }}>{t('Estado del equipo')}</h1>
           <p style={{ margin: 0, color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
-            Todo corre localmente y los reportes quedan en esta máquina. La app
-            solo sale a internet con los módulos Actualizaciones, Aplicaciones
-            y Red, y solo cuando los usas; al abrirse, consulta en GitHub si hay una versión nueva (se apaga en Configuración).
+            {t('Todo corre localmente y los reportes quedan en esta máquina. La app solo sale a internet con los módulos Actualizaciones, Aplicaciones y Red, y solo cuando los usas; al abrirse, consulta en GitHub si hay una versión nueva (se apaga en Configuración).')}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" onClick={handleScanAll} disabled={scanning || visible.length === 0} title="Escanear todos los módulos visibles">
+          <button className="btn btn-primary" onClick={handleScanAll} disabled={scanning || visible.length === 0} title={t('Escanear todos los módulos visibles')}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
               <path d="M21 3v5h-5" />
               <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
               <path d="M3 21v-5h5" />
             </svg>
-            {isLive(all) ? 'Escaneando…' : 'Escanear Todo'}
+            {isLive(all) ? t('Escaneando…') : t('Escanear Todo')}
           </button>
           <a
             className="btn btn-secondary"
             href={`${API_BASE}/system/export?format=markdown`}
             download
-            title="Exportar informe técnico del sistema en Markdown"
+            title={t('Exportar informe técnico del sistema en Markdown')}
             style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Exportar Informe (.md)
+            {t('Exportar Informe (.md)')}
           </a>
           <button
             className="btn btn-secondary"
@@ -162,7 +161,7 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
             aria-expanded={customizing}
             aria-controls="panel-personalizar"
           >
-            {customizing ? 'Listo' : 'Personalizar'}
+            {customizing ? t('Listo') : t('Personalizar')}
           </button>
         </div>
       </header>
@@ -175,8 +174,8 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
                 className="btn btn-sm"
                 disabled={i === 0}
                 onClick={() => moveModule(id, -1)}
-                aria-label={`Subir ${MODULES[id].label}`}
-                title="Mover arriba"
+                aria-label={t('Subir {label}', { label: MODULES[id].label })}
+                title={t('Mover arriba')}
                 style={{ padding: '4px 6px', display: 'inline-flex', alignItems: 'center' }}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
@@ -185,8 +184,8 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
                 className="btn btn-sm"
                 disabled={i === order.length - 1}
                 onClick={() => moveModule(id, 1)}
-                aria-label={`Bajar ${MODULES[id].label}`}
-                title="Mover abajo"
+                aria-label={t('Bajar {label}', { label: MODULES[id].label })}
+                title={t('Mover abajo')}
                 style={{ padding: '4px 6px', display: 'inline-flex', alignItems: 'center' }}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
@@ -214,8 +213,8 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
 
       {refreshFailed && (
         <div className="inline-error" role="status" style={{ marginBottom: 'var(--space-5)' }}>
-          <span>No se pudo actualizar el estado. Se muestran los últimos datos.</span>
-          <button type="button" className="btn btn-sm btn-secondary" onClick={onRefreshStatus}>Reintentar</button>
+          <span>{t('No se pudo actualizar el estado. Se muestran los últimos datos.')}</span>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={onRefreshStatus}>{t('Reintentar')}</button>
         </div>
       )}
 
@@ -227,9 +226,9 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
 
       {visible.length === 0 && (
         <div className="empty-wrapper glass-panel">
-          <h2>No hay módulos a la vista</h2>
-          <p style={{ margin: 0 }}>Los quitaste todos. Vuelve a poner los que quieras en Configuración.</p>
-          <button type="button" className="btn btn-secondary" onClick={() => navigate('/configuracion')}>Abrir Configuración</button>
+          <h2>{t('No hay módulos a la vista')}</h2>
+          <p style={{ margin: 0 }}>{t('Los quitaste todos. Vuelve a poner los que quieras en Configuración.')}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => navigate('/configuracion')}>{t('Abrir Configuración')}</button>
         </div>
       )}
 

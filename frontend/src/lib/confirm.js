@@ -2,6 +2,7 @@
 // que cambiaria y solo se aplica si se confirma.
 import { useSyncExternalStore } from 'react';
 import { cancel, getJobs, isLive, start } from './jobs.js';
+import { t } from './i18n.js';
 
 let ask = null; // { key, path, body, meta, id, error }: lo que espera confirmacion
 const listeners = new Set();
@@ -22,7 +23,7 @@ export async function launch(key, path, body, meta = {}) {
   const id = await start(key, path, { ...body, dryRun: true }, { meta });
   if (ask !== mine) return stop(find(id)); // se cerro antes de que respondiera
   const failure = getJobs().find((j) => j.key === key)?.error;
-  return set({ ...mine, id, error: id ? null : failure ?? 'Hay otra operación en curso aquí. Espera a que termine.' });
+  return set({ ...mine, id, error: id ? null : failure ?? t('Hay otra operación en curso aquí. Espera a que termine.') });
 }
 
 /** En que va la revision: `waiting`, `ready`, `empty` o `failed`. */
@@ -30,8 +31,8 @@ export function review(current, jobs) {
   if (current.error) return { status: 'failed', error: current.error };
   const job = jobs.find((j) => j.id === current.id);
   if (!current.id || isLive(job)) return { status: 'waiting', job };
-  if (!job) return { status: 'failed', error: 'Se lanzó otra operación en este módulo desde otra ventana.' };
-  if (job.status !== 'done') return { status: 'failed', job, error: job.error ?? 'La revisión se canceló.' };
+  if (!job) return { status: 'failed', error: t('Se lanzó otra operación en este módulo desde otra ventana.') };
+  if (job.status !== 'done') return { status: 'failed', job, error: job.error ?? t('La revisión se canceló.') };
   return { status: job.plan?.length ? 'ready' : 'empty', job };
 }
 

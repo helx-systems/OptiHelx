@@ -5,6 +5,7 @@ import {
   makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS, loadItems,
 } from './shared.js';
 import { parseWingetTable } from './winget.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Escaneo y Aplicación de Actualizaciones (updates.js)
@@ -149,7 +150,7 @@ export function buildWingetUpgradeArgs(item = {}, options = {}) {
 
 export async function checkWingetUpdates() {
   if (!(await commandExists('winget'))) {
-    return { count: 0, error: false, items: [], block: 'winget no está disponible en este sistema.' };
+    return { count: 0, error: false, items: [], block: t('winget no está disponible en este sistema.') };
   }
   const r = await spawnCapture('winget', [
     'upgrade', '--disable-interactivity', '--accept-source-agreements',
@@ -159,8 +160,8 @@ export async function checkWingetUpdates() {
     // Codigos con que winget dice "no hay ninguna"; Node los entrega sin signo.
     const none = [0, -1978335212, -1978335189].includes(r.code | 0);
     return none
-      ? { count: 0, error: false, items: [], block: 'Todo actualizado.' }
-      : { count: 0, error: true, items: [], block: `Error al ejecutar winget: ${errText(r) || 'código ' + r.code}` };
+      ? { count: 0, error: false, items: [], block: t('Todo actualizado.') }
+      : { count: 0, error: true, items: [], block: t('Error al ejecutar winget: {error}', { error: errText(r) || t('código {code}', { code: r.code }) }) };
   }
 
   const { header } = table;
@@ -174,20 +175,20 @@ export async function checkWingetUpdates() {
   }
 
   const count = items.length;
-  const block = count === 0 ? 'Todo actualizado.' : '```\n' + [header, ...dataRows].join('\n') + '\n```';
+  const block = count === 0 ? t('Todo actualizado.') : '```\n' + [header, ...dataRows].join('\n') + '\n```';
   return { count, error: false, items, block };
 }
 
 export async function checkPipUpdates() {
   if (!(await commandExists('pip'))) {
-    return { count: 0, error: false, items: [], block: 'pip no está disponible en este sistema.' };
+    return { count: 0, error: false, items: [], block: t('pip no está disponible en este sistema.') };
   }
   const r = await spawnCapture('pip', ['list', '--outdated', '--format=json']);
-  if (r.code !== 0) return { count: 0, error: true, items: [], block: `Error al ejecutar pip: ${errText(r) || 'código ' + r.code}` };
+  if (r.code !== 0) return { count: 0, error: true, items: [], block: t('Error al ejecutar pip: {error}', { error: errText(r) || t('código {code}', { code: r.code }) }) };
   try {
     const pkgs = JSON.parse(r.stdout || '[]');
     const count = pkgs.length;
-    if (count === 0) return { count, error: false, items: [], block: 'Todos los paquetes pip están actualizados.' };
+    if (count === 0) return { count, error: false, items: [], block: t('Todos los paquetes pip están actualizados.') };
     const items = pkgs.map((p) => ({
       id: `pip:${p.name}`,
       name: p.name,
@@ -200,7 +201,7 @@ export async function checkPipUpdates() {
     const rows = pkgs.map((p) => padRight(p.name, 40) + padRight(p.version, 12) + p.latest_version);
     return { count, error: false, items, block: '```\n' + header + '\n' + rows.join('\n') + '\n```' };
   } catch (err) {
-    return { count: 0, error: true, items: [], block: `Error al ejecutar pip: ${err.message}` };
+    return { count: 0, error: true, items: [], block: t('Error al ejecutar pip: {message}', { message: err.message }) };
   }
 }
 
@@ -212,7 +213,7 @@ function runNpm(args, timeoutMs) {
   const npmDir = dirs.find((d) => existsSync(join(d, 'npm.cmd')) && existsSync(cliOf(d)));
   const nodeDir = npmDir && [npmDir, ...dirs].find((d) => existsSync(join(d, 'node.exe')));
   if (!nodeDir) {
-    return { code: -1, stdout: '', stderr: 'No se encontró node.exe o npm-cli.js en el PATH.', notFound: true };
+    return { code: -1, stdout: '', stderr: t('No se encontró node.exe o npm-cli.js en el PATH.'), notFound: true };
   }
   return spawnCapture(join(nodeDir, 'node.exe'), [cliOf(npmDir), ...args], timeoutMs);
 }
@@ -230,20 +231,20 @@ const NAME_RULES = { npm: isValidNpmName, pip: isPlainName, choco: isPlainName }
 
 export async function checkNpmUpdates() {
   if (!(await commandExists('npm'))) {
-    return { count: 0, error: false, items: [], block: 'npm no está disponible en este sistema.' };
+    return { count: 0, error: false, items: [], block: t('npm no está disponible en este sistema.') };
   }
   const r = await runNpm(['outdated', '-g', '--json']);
-  if (r.notFound) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${r.stderr}` };
+  if (r.notFound) return { count: 0, error: true, items: [], block: t('Error al ejecutar npm: {stderr}', { stderr: r.stderr }) };
   const text = (r.stdout || '').trim();
   // Con pendientes sale con 1 y JSON; sin JSON, el 1 es un fallo.
-  if (r.code !== 0 && !text) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${errText(r) || 'código ' + r.code}` };
-  if (!text || text === '{}') return { count: 0, error: false, items: [], block: 'Todos los paquetes npm globales están actualizados.' };
+  if (r.code !== 0 && !text) return { count: 0, error: true, items: [], block: t('Error al ejecutar npm: {error}', { error: errText(r) || t('código {code}', { code: r.code }) }) };
+  if (!text || text === '{}') return { count: 0, error: false, items: [], block: t('Todos los paquetes npm globales están actualizados.') };
   try {
     const obj = JSON.parse(text);
-    if (obj.error) return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${obj.error.summary || JSON.stringify(obj.error)}` };
+    if (obj.error) return { count: 0, error: true, items: [], block: t('Error al ejecutar npm: {summary}', { summary: obj.error.summary || JSON.stringify(obj.error) }) };
     const names = Object.keys(obj);
     const count = names.length;
-    if (count === 0) return { count, error: false, items: [], block: 'Todos los paquetes npm globales están actualizados.' };
+    if (count === 0) return { count, error: false, items: [], block: t('Todos los paquetes npm globales están actualizados.') };
     const items = names.map((n) => ({
       id: `npm:${n}`,
       name: n,
@@ -256,20 +257,20 @@ export async function checkNpmUpdates() {
     const rows = names.map((n) => padRight(n, 30) + padRight(obj[n].current, 12) + obj[n].latest);
     return { count, error: false, items, block: '```\n' + header + '\n' + rows.join('\n') + '\n```' };
   } catch (err) {
-    return { count: 0, error: true, items: [], block: `Error al ejecutar npm: ${err.message}` };
+    return { count: 0, error: true, items: [], block: t('Error al ejecutar npm: {message}', { message: err.message }) };
   }
 }
 
 export async function checkChocoUpdates() {
   if (!(await commandExists('choco'))) {
-    return { count: 0, error: false, items: [], block: 'Chocolatey no está instalado en este sistema.' };
+    return { count: 0, error: false, items: [], block: t('Chocolatey no está instalado en este sistema.') };
   }
   const r = await spawnCapture('choco', ['outdated', '-r', '--no-color']);
   const lines = (r.stdout || '').split(/\r?\n/).filter((l) => l.includes('|'));
   // 2 es "hay pendientes" si el usuario activo los codigos extendidos.
-  if (![0, 2].includes(r.code)) return { count: 0, error: true, items: [], block: `Error al ejecutar choco: ${errText(r) || 'código ' + r.code}` };
+  if (![0, 2].includes(r.code)) return { count: 0, error: true, items: [], block: t('Error al ejecutar choco: {error}', { error: errText(r) || t('código {code}', { code: r.code }) }) };
   const count = lines.length;
-  if (count === 0) return { count, error: false, items: [], block: 'Todos los paquetes choco están actualizados.' };
+  if (count === 0) return { count, error: false, items: [], block: t('Todos los paquetes choco están actualizados.') };
   const items = lines.map((l) => {
     const parts = l.split('|');
     return {
@@ -300,11 +301,11 @@ export async function runUpdatesScanNative(onOutput, onProgress) {
     ['choco', checkChocoUpdates],
   ];
 
-  onOutput('Auditando actualizaciones en gestores de paquetes (winget, pip, npm, choco)...');
+  onOutput(t('Auditando actualizaciones en gestores de paquetes (winget, pip, npm, choco)...'));
   let completed = 0;
   const entries = await Promise.all(
     gestores.map(async ([nombre, check]) => {
-      onOutput(`Consultando ${nombre}...`);
+      onOutput(t('Consultando {nombre}...', { nombre }));
       const result = await check();
       completed++;
       onProgress?.({
@@ -318,17 +319,17 @@ export async function runUpdatesScanNative(onOutput, onProgress) {
 
   const resultados = Object.fromEntries(entries);
   const { winget, pip, npm, choco } = resultados;
-  for (const [nombre, r] of entries) if (r.error) reportFailure(`Consultar ${nombre}`);
+  for (const [nombre, r] of entries) if (r.error) reportFailure(t('Consultar {nombre}', { nombre }));
 
-  const fmt = (label, r) => (r.error ? `- ${label}: error (ver detalle abajo)` : `- ${label}: ${r.count} disponibles`);
+  const fmt = (label, r) => (r.error ? t('- {label}: error (ver detalle abajo)', { label }) : t('- {label}: {count} disponibles', { label, count: r.count }));
 
   const lines = [
-    `# Reporte de actualizaciones - ${today}`, '',
-    '## Resumen', '',
+    t('# Reporte de actualizaciones - {today}', { today }), '',
+    t('## Resumen'), '',
     fmt('Winget', winget), fmt('Pip', pip), fmt('npm', npm), fmt('Choco', choco), '',
-    '## Winget (apps y drivers)', '', winget.block, '',
-    '## Python (pip)', '', pip.block, '',
-    '## npm (paquetes globales)', '', npm.block, '',
+    t('## Winget (apps y drivers)'), '', winget.block, '',
+    t('## Python (pip)'), '', pip.block, '',
+    t('## npm (paquetes globales)'), '', npm.block, '',
     '## Chocolatey', '', choco.block, '',
   ];
 
@@ -373,7 +374,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
   const rawPackages = String(envVars.PACKAGES || envVars.ITEMS || '').split(',').map((s) => s.trim()).filter(Boolean);
   const selectedSet = rawPackages.length > 0 ? new Set(rawPackages) : null;
 
-  writeLog(`=== Aplicar actualizaciones - inicio (Modo: ${dryRun ? 'SIMULACIÓN (dryRun)' : 'REAL'}) ===`);
+  writeLog(t('=== Aplicar actualizaciones - inicio (Modo: {mode}) ===', { mode: dryRun ? t('SIMULACIÓN (dryRun)') : t('REAL') }));
 
   let targetItems = [];
   if (selectedSet) {
@@ -386,7 +387,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
       return { id, name: id, manager: 'winget', source: scanned.get(id) };
     });
   } else if (!hasExplicitSelection) {
-    onOutput('Consultando catálogo de actualizaciones pendientes...');
+    onOutput(t('Consultando catálogo de actualizaciones pendientes...'));
     const [w, p, n, c] = await Promise.all([
       checkWingetUpdates(), checkPipUpdates(), checkNpmUpdates(), checkChocoUpdates(),
     ]);
@@ -394,12 +395,12 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
   }
 
   if (targetItems.length === 0) {
-    writeLog('No hay actualizaciones seleccionadas o pendientes.');
-    if (onProgress) onProgress({ percent: 100, message: 'Todo actualizado' });
+    writeLog(t('No hay actualizaciones seleccionadas o pendientes.'));
+    if (onProgress) onProgress({ percent: 100, message: t('Todo actualizado') });
     return { ok: true, dryRun, results: [] };
   }
 
-  writeLog(`Se procesarán ${targetItems.length} actualizaciones secuencialmente:`);
+  writeLog(t('Se procesarán {length} actualizaciones secuencialmente:', { length: targetItems.length }));
   const activeProcesses = envVars._MOCK_ACTIVE_PROCESSES || (await getActiveProcessNames());
   const results = [];
 
@@ -409,16 +410,16 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
     if (onProgress) {
       onProgress({
         percent: progressPct,
-        message: `[${i + 1}/${targetItems.length}] Actualizando ${item.name}...`,
+        message: t('[{i}/{targetItems}] Actualizando {name}...', { i: i + 1, targetItems: targetItems.length, name: item.name }),
       });
     }
 
-    writeLog(`\n[${i + 1}/${targetItems.length}] Actualizando ${item.name} (${item.manager.toUpperCase()})...`);
+    writeLog(t('\n[{i}/{targetItems}] Actualizando {name} ({manager})...', { i: i + 1, targetItems: targetItems.length, name: item.name, manager: item.manager.toUpperCase() }));
 
     if (NAME_RULES[item.manager]?.(item.name) === false) {
-      const error = `Nombre de paquete ${item.manager} no válido`;
+      const error = t('Nombre de paquete {manager} no válido', { manager: item.manager });
       reportFailure(error);
-      writeLog(`  - [FALLO] ${error}; no se ejecuta.`);
+      writeLog(t('  - [FALLO] {error}; no se ejecuta.', { error }));
       results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error });
       continue;
     }
@@ -427,8 +428,8 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
     if (item.manager === 'winget') {
       const blockingProcess = getBlockingProcessForPackage(item.id, item.name, activeProcesses);
       if (blockingProcess) {
-        if (!dryRun) reportFailure(`${item.name}: está abierto (${blockingProcess})`);
-        writeLog(`  [Aviso] No se puede actualizar ${item.name} porque la aplicación está en ejecución (proceso: ${blockingProcess}). Ciérrala antes de reintentar.`);
+        if (!dryRun) reportFailure(t('{name}: está abierto ({blockingProcess})', { name: item.name, blockingProcess }));
+        writeLog(t('  [Aviso] No se puede actualizar {name} porque la aplicación está en ejecución (proceso: {blockingProcess}). Ciérrala antes de reintentar.', { name: item.name, blockingProcess }));
         results.push({
           item: item.id,
           name: item.name,
@@ -443,14 +444,14 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
     try {
       if (item.manager === 'winget') {
         const res = await guard(
-          `Actualizar paquete ${item.name} (${item.id}) via winget`,
+          t('Actualizar paquete {name} ({id}) via winget', { name: item.name, id: item.id }),
           async () => {
             const args = buildWingetUpgradeArgs(item, { silent: true });
             const rSilent = await spawnCapture('winget', args, LONG_COMMAND_MS);
             if (rSilent.code === 0) return rSilent;
 
             if (rSilent.stderr && rSilent.stderr.includes('silent')) {
-              writeLog(`  [Aviso] El instalador de ${item.name} no soporta --silent. Reintentando en modo estándar...`);
+              writeLog(t('  [Aviso] El instalador de {name} no soporta --silent. Reintentando en modo estándar...', { name: item.name }));
               const fallbackArgs = buildWingetUpgradeArgs(item, { silent: false });
               return spawnCapture('winget', fallbackArgs, LONG_COMMAND_MS);
             }
@@ -463,21 +464,21 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
         const errRaw = dryRun ? '' : (res.stderr || res.stdout || '').trim();
 
         if (res.ok || dryRun) {
-          writeLog(`  - ${item.name} actualizado con éxito.`);
+          writeLog(t('  - {name} actualizado con éxito.', { name: item.name }));
           results.push({ item: item.id, name: item.name, ok: true, status: 'updated' });
         } else if (code === -1978335189 || /elevation|administrator|permisos/i.test(errRaw)) {
-          writeLog(`  [Aviso] ${item.name} requiere permisos de Administrador para instalarse.`);
+          writeLog(t('  [Aviso] {name} requiere permisos de Administrador para instalarse.', { name: item.name }));
           results.push({ item: item.id, name: item.name, ok: false, status: 'requires_elevation', error: errRaw });
         } else if (/install technology is different/i.test(errRaw) || /uninstall the package/i.test(errRaw)) {
-          writeLog(`  [Aviso] ${item.name} cambió de tecnología de instalación. Requiere desinstalar la versión anterior manualmente.`);
+          writeLog(t('  [Aviso] {name} cambió de tecnología de instalación. Requiere desinstalar la versión anterior manualmente.', { name: item.name }));
           results.push({ item: item.id, name: item.name, ok: false, status: 'manual_reinstall_required', error: errRaw });
         } else {
-          writeLog(`  - Falló la actualización de ${item.name} (código ${code}): ${errRaw.slice(0, 200)}`);
+          writeLog(t('  - Falló la actualización de {name} (código {code}): {errRaw}', { name: item.name, code, errRaw: errRaw.slice(0, 200) }));
           results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: errRaw });
         }
       } else if (item.manager === 'pip') {
         const res = await guard(
-          `Actualizar paquete Python ${item.name} via pip`,
+          t('Actualizar paquete Python {name} via pip', { name: item.name }),
           () => spawnCapture('pip', ['install', '-U', item.name], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_PIP' },
         );
@@ -485,15 +486,15 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
         const errRaw = dryRun ? '' : (res.stderr || res.stdout || '').trim();
 
         if (code === 0 || res.ok || dryRun) {
-          writeLog(`  - [OK] Paquete pip ${item.name} actualizado.`);
+          writeLog(t('  - [OK] Paquete pip {name} actualizado.', { name: item.name }));
           results.push({ item: item.id, name: item.name, ok: true, status: 'updated' });
         } else {
-          writeLog(`  - [FALLO] Falló la actualización de pip ${item.name} (código ${code}): ${errRaw.slice(0, 200)}`);
+          writeLog(t('  - [FALLO] Falló la actualización de pip {name} (código {code}): {errRaw}', { name: item.name, code, errRaw: errRaw.slice(0, 200) }));
           results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: errRaw });
         }
       } else if (item.manager === 'npm') {
         const res = await guard(
-          `Actualizar paquete global npm ${item.name}`,
+          t('Actualizar paquete global npm {name}', { name: item.name }),
           () => runNpm(['update', '-g', item.name], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_NPM' },
         );
@@ -501,15 +502,15 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
         const errRaw = dryRun ? '' : (res.stderr || res.stdout || '').trim();
 
         if (code === 0 || res.ok || dryRun) {
-          writeLog(`  - [OK] Paquete npm ${item.name} actualizado.`);
+          writeLog(t('  - [OK] Paquete npm {name} actualizado.', { name: item.name }));
           results.push({ item: item.id, name: item.name, ok: true, status: 'updated' });
         } else {
-          writeLog(`  - [FALLO] Falló la actualización de npm ${item.name} (código ${code}): ${errRaw.slice(0, 200)}`);
+          writeLog(t('  - [FALLO] Falló la actualización de npm {name} (código {code}): {errRaw}', { name: item.name, code, errRaw: errRaw.slice(0, 200) }));
           results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: errRaw });
         }
       } else if (item.manager === 'choco') {
         const res = await guard(
-          `Actualizar paquete Chocolatey ${item.name}`,
+          t('Actualizar paquete Chocolatey {name}', { name: item.name }),
           () => spawnCapture('choco', ['upgrade', item.name, '-y', '--no-color'], LONG_COMMAND_MS),
           { target: item.name, action: 'UPGRADE_CHOCO' },
         );
@@ -517,20 +518,20 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
         const errRaw = dryRun ? '' : (res.stderr || res.stdout || '').trim();
 
         if (code === 0 || res.ok || dryRun) {
-          writeLog(`  - [OK] Paquete Chocolatey ${item.name} actualizado.`);
+          writeLog(t('  - [OK] Paquete Chocolatey {name} actualizado.', { name: item.name }));
           results.push({ item: item.id, name: item.name, ok: true, status: 'updated' });
         } else {
-          writeLog(`  - [FALLO] Falló la actualización de Chocolatey ${item.name} (código ${code}): ${errRaw.slice(0, 200)}`);
+          writeLog(t('  - [FALLO] Falló la actualización de Chocolatey {name} (código {code}): {errRaw}', { name: item.name, code, errRaw: errRaw.slice(0, 200) }));
           results.push({ item: item.id, name: item.name, ok: false, status: 'failed', error: errRaw });
         }
       }
     } catch (err) {
-      writeLog(`  - [ERROR] Error al procesar ${item.name}: ${err.message}`);
+      writeLog(t('  - [ERROR] Error al procesar {name}: {message}', { name: item.name, message: err.message }));
       results.push({ item: item.id, ok: false, error: err.message });
     }
   }
 
-  if (onProgress) onProgress({ percent: 100, message: 'Actualizaciones finalizadas' });
-  writeLog('\n=== Aplicar actualizaciones - fin ===');
+  if (onProgress) onProgress({ percent: 100, message: t('Actualizaciones finalizadas') });
+  writeLog(t('\n=== Aplicar actualizaciones - fin ==='));
   return { ok: results.every((r) => r.ok), dryRun, results };
 }

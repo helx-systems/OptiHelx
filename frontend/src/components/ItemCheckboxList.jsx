@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { selectVisible } from './panelConfig';
+import { t } from '../lib/i18n.js';
 
 const FILTER_FROM = 6; // con menos elementos se ven todos de un vistazo
 
 /** Un grupo de casillas de panelConfig.js. `selected` y `onSelect` van por id. */
 export default function ItemCheckboxList({ group, selected, onSelect, disabled }) {
-  const { label, hint, items, id, renderItem, bulk = true, bulkLabel = 'Todos' } = group;
+  const { label, hint, items, id, renderItem, bulk = true, bulkLabel = t('Todos') } = group;
   const [search, setSearch] = useState('');
 
   const q = search.trim().toLowerCase();
@@ -24,19 +25,19 @@ export default function ItemCheckboxList({ group, selected, onSelect, disabled }
           <input
             type="search"
             className="input"
-            placeholder="Filtrar"
-            aria-label={`Filtrar: ${label}`}
+            placeholder={t('Filtrar')}
+            aria-label={t('Filtrar: {label}', { label })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         )}
-        <span className="item-count">{selected.length} de {rows.length}</span>
+        <span className="item-count">{t('{n} de {total}', { n: selected.length, total: rows.length })}</span>
         {bulk && <button type="button" className="btn btn-sm" onClick={() => mark(true)}>{bulkLabel}</button>}
-        <button type="button" className="btn btn-sm" onClick={() => mark(false)}>Ninguno</button>
+        <button type="button" className="btn btn-sm" onClick={() => mark(false)}>{t('Ninguno')}</button>
       </div>
 
       <div className="checkbox-list">
-        {visible.length === 0 && <p className="field-hint">Nada coincide con "{search}".</p>}
+        {visible.length === 0 && <p className="field-hint">{t('Nada coincide con "{search}".', { search })}</p>}
         {visible.map((r) => (
           <label key={r.key} className="checkbox-item">
             <input type="checkbox" checked={selected.includes(r.key)} onChange={() => toggle(r.key)} />

@@ -6,6 +6,7 @@ import { MODULES } from '../modules';
 import { launch } from '../lib/confirm';
 import { isLive, useBlocker, useJob } from '../lib/jobs';
 import { readFlag, SIMULATE_FIRST } from '../lib/prefs';
+import { t } from '../lib/i18n.js';
 
 const PROFILE_ACCENTS = {
   gaming: {
@@ -42,7 +43,7 @@ export default function ProfilesSelector() {
       try {
         setLoading(true);
         const res = await fetch(`${API_BASE}/profiles`);
-        if (!res.ok) throw new Error('Error al cargar perfiles de optimización');
+        if (!res.ok) throw new Error(t('Error al cargar perfiles de optimización'));
         const json = await res.json();
         if (active) setProfiles(json.profiles || []);
       } catch (err) {
@@ -78,7 +79,7 @@ export default function ProfilesSelector() {
               animation: 'spin 0.8s linear infinite',
             }}
           />
-          <span>Cargando perfiles de optimización...</span>
+          <span>{t('Cargando perfiles de optimización...')}</span>
         </div>
       </div>
     );
@@ -88,7 +89,7 @@ export default function ProfilesSelector() {
     return (
       <div className="glass-panel" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-6)', borderLeft: '4px solid var(--color-danger)' }}>
         <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-danger)' }}>
-          No se pudieron cargar los perfiles: {error}
+          {t('No se pudieron cargar los perfiles: {error}', { error })}
         </div>
       </div>
     );
@@ -116,10 +117,10 @@ export default function ProfilesSelector() {
       >
         <div>
           <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 600, color: 'var(--color-ink)', marginBottom: 'var(--space-1)' }}>
-            Perfiles de Optimización en 1 Clic
+            {t('Perfiles de Optimización en 1 Clic')}
           </h2>
           <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-            Aplica ajustes integrales calibrados para flujos de trabajo específicos sin alterar manualmente cada módulo.
+            {t('Aplica ajustes integrales calibrados para flujos de trabajo específicos sin alterar manualmente cada módulo.')}
           </p>
         </div>
 
@@ -131,7 +132,7 @@ export default function ProfilesSelector() {
               onChange={(e) => setDryRun(e.target.checked)}
               style={{ accentColor: 'var(--color-accent)' }}
             />
-            <span>Simular cambios (dryRun)</span>
+            <span>{t('Simular cambios (dryRun)')}</span>
           </label>
         </div>
       </div>
@@ -200,7 +201,7 @@ export default function ProfilesSelector() {
                       {p.name}
                     </h3>
                     <span style={{ fontSize: '0.7rem', color: 'var(--color-ink-3)', fontFamily: 'var(--font-mono)' }}>
-                      {p.stepCount} módulos encadenados
+                      {t('{n} módulos encadenados', { n: p.stepCount })}
                     </span>
                   </div>
                 </div>
@@ -216,7 +217,7 @@ export default function ProfilesSelector() {
                 className={`btn ${dryRun ? 'btn-secondary' : 'btn-primary'}`}
                 style={{ width: '100%', fontSize: 'var(--text-xs)', padding: 'var(--space-2)' }}
               >
-                {isApplying ? job.dryRun ? 'Revisando…' : 'Aplicando…' : dryRun ? 'Simular Perfil' : 'Activar Perfil'}
+                {isApplying ? job.dryRun ? t('Revisando…') : t('Aplicando…') : dryRun ? t('Simular Perfil') : t('Activar Perfil')}
               </button>
             </div>
           );

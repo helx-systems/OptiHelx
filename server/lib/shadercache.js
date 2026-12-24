@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   makeLogger, makeGuard, prepareReport, finishReport, isCancelled, reportFailure,
 } from './shared.js';
+import { language, t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Limpiador y Optimizador de Caché de Shaders GPU (shadercache)
@@ -20,51 +21,51 @@ export function getShaderTargets() {
     {
       id: 'directx',
       vendor: 'DirectX',
-      name: 'Caché D3D de DirectX',
+      name: t('Caché D3D de DirectX'),
       path: path.join(localApp, 'D3DSCache'),
-      desc: 'Caché central de sombreadores compilados de la API Microsoft Direct3D.',
+      desc: t('Caché central de sombreadores compilados de la API Microsoft Direct3D.'),
     },
     {
       id: 'nvidia_dxcache',
       vendor: 'NVIDIA',
-      name: 'Caché DX de NVIDIA',
+      name: t('Caché DX de NVIDIA'),
       path: path.join(localApp, 'NVIDIA', 'DXCache'),
-      desc: 'Sombreadores DirectX precompilados por controladores GeForce/RTX.',
+      desc: t('Sombreadores DirectX precompilados por controladores GeForce/RTX.'),
     },
     {
       id: 'nvidia_glcache',
       vendor: 'NVIDIA',
-      name: 'Caché OpenGL de NVIDIA',
+      name: t('Caché OpenGL de NVIDIA'),
       path: path.join(localApp, 'NVIDIA', 'GLCache'),
-      desc: 'Caché de sombreadores OpenGL y Vulkan de NVIDIA.',
+      desc: t('Caché de sombreadores OpenGL y Vulkan de NVIDIA.'),
     },
     {
       id: 'nvidia_computecache',
       vendor: 'NVIDIA',
-      name: 'Caché Compute / CUDA de NVIDIA',
+      name: t('Caché Compute / CUDA de NVIDIA'),
       path: path.join(appData, 'NVIDIA', 'ComputeCache'),
-      desc: 'Caché de cómputo GPU y aprendizaje acelerado CUDA.',
+      desc: t('Caché de cómputo GPU y aprendizaje acelerado CUDA.'),
     },
     {
       id: 'amd_dxccache',
       vendor: 'AMD',
-      name: 'Caché Dxc de AMD Radeon',
+      name: t('Caché Dxc de AMD Radeon'),
       path: path.join(localApp, 'AMD', 'DxcCache'),
-      desc: 'Sombreadores compilados por el controlador gráfico AMD Adrenalin.',
+      desc: t('Sombreadores compilados por el controlador gráfico AMD Adrenalin.'),
     },
     {
       id: 'amd_dxcache',
       vendor: 'AMD',
-      name: 'Caché DX de AMD Radeon',
+      name: t('Caché DX de AMD Radeon'),
       path: path.join(localApp, 'AMD', 'DxCache'),
-      desc: 'Archivos temporales de DirectX generados por GPUs Radeon.',
+      desc: t('Archivos temporales de DirectX generados por GPUs Radeon.'),
     },
     {
       id: 'intel_shadercache',
       vendor: 'Intel',
-      name: 'Caché de Gráficos Intel Arc / Iris',
+      name: t('Caché de Gráficos Intel Arc / Iris'),
       path: path.join(localApp, 'Intel', 'ShaderCache'),
-      desc: 'Sombreadores compilados por GPUs integradas y dedicadas Intel.',
+      desc: t('Sombreadores compilados por GPUs integradas y dedicadas Intel.'),
     },
   ];
 }
@@ -135,7 +136,7 @@ export async function deleteDirectoryContents(dirPath, isDryRun, log) {
         deletedBytes += size;
       } catch (err) {
         errors++;
-        log(`  [Aviso] Archivo o directorio en uso o protegido: ${entry.name}`);
+        log(t('  [Aviso] Archivo o directorio en uso o protegido: {name}', { name: entry.name }));
       }
     }
     // Los archivos en uso se avisan arriba; si no se pudo borrar ninguno, no es un exito.
@@ -149,8 +150,8 @@ export async function runShaderCacheScanNative(onOutput, onProgress) {
   const paths = prepareReport('shadercache');
   const { reportPath, today } = paths;
   const log = makeLogger('shadercache', onOutput);
-  log('Iniciando exploración de carpetas de caché de sombreadores GPU...');
-  if (onProgress) onProgress({ percent: 15, message: 'Localizando directorios de sombreadores...' });
+  log(t('Iniciando exploración de carpetas de caché de sombreadores GPU...'));
+  if (onProgress) onProgress({ percent: 15, message: t('Localizando directorios de sombreadores...') });
 
   const targets = getShaderTargets();
   const results = [];
@@ -158,17 +159,17 @@ export async function runShaderCacheScanNative(onOutput, onProgress) {
   let totalFiles = 0;
 
   for (let i = 0; i < targets.length; i++) {
-    const t = targets[i];
+    const target = targets[i];
     const percent = 20 + Math.round((i / targets.length) * 70);
-    if (onProgress) onProgress({ percent, message: `Analizando ${t.name}...` });
+    if (onProgress) onProgress({ percent, message: t('Analizando {name}...', { name: target.name }) });
 
-    const info = await inspectDirectory(t.path);
+    const info = await inspectDirectory(target.path);
     const sizeMB = (info.bytes / (1024 * 1024)).toFixed(2);
     totalBytes += info.bytes;
     totalFiles += info.count;
 
     results.push({
-      ...t,
+      ...target,
       exists: info.exists,
       files: info.count,
       bytes: info.bytes,
@@ -176,29 +177,29 @@ export async function runShaderCacheScanNative(onOutput, onProgress) {
     });
 
     if (info.exists && info.count > 0) {
-      log(`  Encontrado: ${t.name} (${info.count} archivos, ${sizeMB} MB)`);
+      log(t('  Encontrado: {name} ({count} archivos, {sizeMB} MB)', { name: target.name, count: info.count, sizeMB }));
     }
   }
 
   const totalMB = (totalBytes / (1024 * 1024)).toFixed(2);
-  log(`Exploración completada. Espacio ocupado en shaders: ${totalMB} MB en ${totalFiles} archivos.`);
+  log(t('Exploración completada. Espacio ocupado en shaders: {totalMB} MB en {totalFiles} archivos.', { totalMB, totalFiles }));
 
   const lines = [
-    '# Diagnóstico de Caché de Shaders GPU',
+    t('# Diagnóstico de Caché de Shaders GPU'),
     '',
-    `**Fecha de análisis**: ${new Date().toLocaleString()}`,
-    `**Espacio total recuperable**: ${totalMB} MB (${totalFiles} archivos)`,
+    t('**Fecha de análisis**: {date}', { date: new Date().toLocaleString(language()) }),
+    t('**Espacio total recuperable**: {totalMB} MB ({totalFiles} archivos)', { totalMB, totalFiles }),
     '',
-    '## Detalle por Fabricante y API',
+    t('## Detalle por Fabricante y API'),
     '',
-    '| Fabricante | Caché | Archivos | Tamaño (MB) | Ruta |',
+    t('| Fabricante | Caché | Archivos | Tamaño (MB) | Ruta |'),
     '| :--- | :--- | :--- | :--- | :--- |',
     ...results.map((r) => `| ${r.vendor} | ${r.name} | ${r.files} | ${r.sizeMB} MB | \`${r.path}\` |`),
     '',
-    '## Información Técnica',
+    t('## Información Técnica'),
     '',
-    '- La caché de shaders se regenera automáticamente y de forma limpia la próxima vez que ejecutes cada juego.',
-    '- Purgar cachés viejas o corruptas ayuda a eliminar tirones (stuttering) tras actualizar drivers gráficos.',
+    t('- La caché de shaders se regenera automáticamente y de forma limpia la próxima vez que ejecutes cada juego.'),
+    t('- Purgar cachés viejas o corruptas ayuda a eliminar tirones (stuttering) tras actualizar drivers gráficos.'),
   ];
 
   const counts = {
@@ -210,7 +211,7 @@ export async function runShaderCacheScanNative(onOutput, onProgress) {
   };
 
   finishReport(paths, lines, counts, onOutput, results);
-  if (onProgress) onProgress({ percent: 100, message: 'Escaneo de shaders finalizado' });
+  if (onProgress) onProgress({ percent: 100, message: t('Escaneo de shaders finalizado') });
   return { ok: true, markdown: lines.join('\n') };
 }
 
@@ -221,39 +222,39 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
   const targets = getShaderTargets();
   const selectedKeys = (envVars.CACHES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-  writeLog(`Iniciando purga de caché de shaders GPU (Modo: ${dryRun ? 'SIMULACIÓN (dryRun)' : 'REAL'})...`);
-  if (onProgress) onProgress({ percent: 10, message: 'Iniciando purga de archivos de caché...' });
+  writeLog(t('Iniciando purga de caché de shaders GPU (Modo: {mode})...', { mode: dryRun ? t('SIMULACIÓN (dryRun)') : t('REAL') }));
+  if (onProgress) onProgress({ percent: 10, message: t('Iniciando purga de archivos de caché...') });
 
   let purgedCount = 0;
   let purgedBytes = 0;
   let errors = 0;
 
   for (let i = 0; i < targets.length; i++) {
-    const t = targets[i];
-    if (selectedKeys.length > 0 && !selectedKeys.includes(t.id.toLowerCase())) {
+    const target = targets[i];
+    if (selectedKeys.length > 0 && !selectedKeys.includes(target.id.toLowerCase())) {
       continue;
     }
 
     const percent = 20 + Math.round((i / targets.length) * 70);
-    if (onProgress) onProgress({ percent, message: `Procesando ${t.name}...` });
+    if (onProgress) onProgress({ percent, message: t('Procesando {name}...', { name: target.name }) });
 
-    const info = await inspectDirectory(t.path);
+    const info = await inspectDirectory(target.path);
     if (info.unreadable) {
       errors++;
-      writeLog(`  [Aviso] No se pudo leer ${t.path}`);
+      writeLog(t('  [Aviso] No se pudo leer {path}', { path: target.path }));
     }
     if (!info.exists || info.count === 0) continue;
 
-    writeLog(`Procesando: ${t.name} en ${t.path}`);
+    writeLog(t('Procesando: {name} en {path}', { name: target.name, path: target.path }));
     const result = await guard(
-      `Purgar ${t.name} (${t.path})`,
-      () => deleteDirectoryContents(t.path, dryRun, writeLog),
+      t('Purgar {name} ({path})', { name: target.name, path: target.path }),
+      () => deleteDirectoryContents(target.path, dryRun, writeLog),
       {
-        target: t.name,
-        path: t.path,
+        target: target.name,
+        path: target.path,
       },
       // El fallo se decide al final, sobre todo lo elegido.
-      { tolerate: () => true, preview: `Borrar ${t.name}: ${info.count} archivos, ${(info.bytes / 1048576).toFixed(1)} MB (${t.path})` },
+      { tolerate: () => true, preview: t('Borrar {name}: {count} archivos, {bytes} MB ({path})', { name: target.name, count: info.count, bytes: (info.bytes / 1048576).toFixed(1), path: target.path }) },
     );
 
     if (result) {
@@ -265,10 +266,10 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
   }
 
   const purgedMB = (purgedBytes / (1024 * 1024)).toFixed(2);
-  if (!dryRun && errors > 0 && purgedCount === 0) reportFailure(`Shaders: no se borró nada; ${errors} elemento(s) en uso o sin permiso`);
-  const left = errors > 0 ? ` ${errors} elemento(s) quedaron sin borrar porque están en uso o sin permiso.` : '';
-  writeLog(`Purga de shaders finalizada: ${dryRun ? 'Se liberarían' : 'Se liberaron'} ${purgedMB} MB (${purgedCount} archivos).${left}`);
+  if (!dryRun && errors > 0 && purgedCount === 0) reportFailure(t('Shaders: no se borró nada; {errors} elemento(s) en uso o sin permiso', { errors }));
+  const left = errors > 0 ? t(' {errors} elemento(s) quedaron sin borrar porque están en uso o sin permiso.', { errors }) : '';
+  writeLog(t('Purga de shaders finalizada: {dryRun} {purgedMB} MB ({purgedCount} archivos).{left}', { dryRun: dryRun ? t('Se liberarían') : t('Se liberaron'), purgedMB, purgedCount, left }));
 
-  if (onProgress) onProgress({ percent: 100, message: 'Purga completada' });
+  if (onProgress) onProgress({ percent: 100, message: t('Purga completada') });
   return { ok: true, purgedMB, purgedCount, dryRun };
 }

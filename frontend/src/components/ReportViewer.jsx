@@ -11,21 +11,22 @@ import { MODULES } from '../modules';
 import { launch } from '../lib/confirm';
 import { ack, isLive, latest, onJobFinished, startScan, useBlocker, usePick } from '../lib/jobs';
 import { useModuleItems } from '../hooks/useModuleItems';
+import { t } from '../lib/i18n.js';
 
 const CleanupBreakdownChart = lazy(() => import('./CleanupBreakdownChart'));
 
 const SCAN_HINTS = {
-  updates: 'Busca actualizaciones de winget, pip, npm y Chocolatey. No instala nada sin tu confirmación.',
-  cleanup: 'Mide espacio recuperable en temporales, caché de navegadores, descargas y papelera. Solo lectura.',
-  devspace: 'Mide las cachés y busca proyectos donde marques abajo. Solo lectura. Un disco entero puede tardar uno o dos minutos.',
-  integrity: 'Revisa el almacén de componentes (DISM) y los archivos protegidos (SFC). Puede tardar hasta 15 minutos; "Escanear Todo" omite SFC.',
-  startup: 'Analiza programas, servicios y tareas que se inician con tu sesión. Deshabilitar es reversible.',
-  ram: 'Escanea procesos por consumo de RAM, los clasifica por riesgo (seguro, riesgoso, crítico) y te permite liberar memoria de forma selectiva.',
-  network: 'Mide jitter, pérdida, latencia por salto, MTU y DNS. La acción solo limpia la caché DNS: no reduce la latencia.',
-  services: 'Lista servicios con inicio automático y separa los de terceros. Permite detener y deshabilitar los que no necesites.',
-  power: 'Muestra el plan de energía activo, estado de batería y consumo estimado. Permite cambiar de plan al instante.',
-  apps: 'Lista aplicaciones instaladas vía winget y permite desinstalar varias a la vez de forma silenciosa.',
-  privacy: 'Revisa 16 ajustes de privacidad (telemetría, Cortana, ubicación, etc.) y protege los que elijas.',
+  updates: t('Busca actualizaciones de winget, pip, npm y Chocolatey. No instala nada sin tu confirmación.'),
+  cleanup: t('Mide espacio recuperable en temporales, caché de navegadores, descargas y papelera. Solo lectura.'),
+  devspace: t('Mide las cachés y busca proyectos donde marques abajo. Solo lectura. Un disco entero puede tardar uno o dos minutos.'),
+  integrity: t('Revisa el almacén de componentes (DISM) y los archivos protegidos (SFC). Puede tardar hasta 15 minutos; "Escanear Todo" omite SFC.'),
+  startup: t('Analiza programas, servicios y tareas que se inician con tu sesión. Deshabilitar es reversible.'),
+  ram: t('Escanea procesos por consumo de RAM, los clasifica por riesgo (seguro, riesgoso, crítico) y te permite liberar memoria de forma selectiva.'),
+  network: t('Mide jitter, pérdida, latencia por salto, MTU y DNS. La acción solo limpia la caché DNS: no reduce la latencia.'),
+  services: t('Lista servicios con inicio automático y separa los de terceros. Permite detener y deshabilitar los que no necesites.'),
+  power: t('Muestra el plan de energía activo, estado de batería y consumo estimado. Permite cambiar de plan al instante.'),
+  apps: t('Lista aplicaciones instaladas vía winget y permite desinstalar varias a la vez de forma silenciosa.'),
+  privacy: t('Revisa 16 ajustes de privacidad (telemetría, Cortana, ubicación, etc.) y protege los que elijas.'),
 };
 
 /** Ultimo reporte del modulo. Al recargar conserva el que ya se ve. */
@@ -35,7 +36,7 @@ function useReport(module) {
     try {
       const res = await fetch(`${API_BASE}/reports/${module}/latest`, { signal });
       if (res.status === 404) return setState({ status: 'empty' });
-      if (!res.ok) throw new Error(`El servidor respondió ${res.status}`);
+      if (!res.ok) throw new Error(t('El servidor respondió {status}', { status: res.status }));
       const report = await res.json();
       return setState({ status: 'ready', report });
     } catch (err) {
@@ -46,16 +47,16 @@ function useReport(module) {
 }
 
 function CopyButton({ text }) {
-  const [label, setLabel] = useState('Copiar Markdown');
+  const [label, setLabel] = useState(t('Copiar Markdown'));
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setLabel('Copiado');
+      setLabel(t('Copiado'));
     } catch {
-      setLabel('No se pudo copiar');
+      setLabel(t('No se pudo copiar'));
     }
   };
-  return <button type="button" className="btn btn-secondary btn-sm" onClick={copy} title="Copiar el reporte en Markdown">{label}</button>;
+  return <button type="button" className="btn btn-secondary btn-sm" onClick={copy} title={t('Copiar el reporte en Markdown')}>{label}</button>;
 }
 
 export default function ReportViewer({ module, update }) {
@@ -88,8 +89,8 @@ export default function ReportViewer({ module, update }) {
   if (!mod) {
     return (
       <div className="empty-wrapper glass-panel">
-        <h1>Ese módulo no existe</h1>
-        <button type="button" className="btn btn-secondary" onClick={() => navigate('/')}>Volver al Dashboard</button>
+        <h1>{t('Ese módulo no existe')}</h1>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate('/')}>{t('Volver al Dashboard')}</button>
       </div>
     );
   }
@@ -107,28 +108,28 @@ export default function ReportViewer({ module, update }) {
   return (
     <div>
       <div className="page-head">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/')}>← Volver al Dashboard</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/')}>{t('← Volver al Dashboard')}</button>
         <h1>{mod.label}</h1>
         {report.report?.content && <CopyButton key={report.report.content} text={report.report.content} />}
       </div>
 
       <div className="report-container">
         <div className="report-main">
-          {module === 'updates' && <section className="glass-panel" aria-label="Actualización de OptiHelx"><AppUpdate update={update} /></section>}
+          {module === 'updates' && <section className="glass-panel" aria-label={t('Actualización de OptiHelx')}><AppUpdate update={update} /></section>}
           {job && <div className="glass-panel job-panel"><JobStatus job={job} log /></div>}
 
           <div className="glass-panel markdown-body">
             {report.status === 'loading' && <div className="skeleton" style={{ height: 240 }} />}
             {report.status === 'empty' && (
               <div className="empty-wrapper">
-                <h2>Este módulo todavía no se escaneó</h2>
+                <h2>{t('Este módulo todavía no se escaneó')}</h2>
                 <p style={{ margin: 0 }}>{mod.blurb ?? mod.description}</p>
               </div>
             )}
             {report.status === 'error' && (
               <div className="inline-error" role="alert">
-                <span>No se pudo leer el reporte: {report.error}</span>
-                <button type="button" className="btn btn-sm btn-secondary" onClick={() => loadReport()}>Reintentar</button>
+                <span>{t('No se pudo leer el reporte: {error}', { error: report.error })}</span>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={() => loadReport()}>{t('Reintentar')}</button>
               </div>
             )}
             {report.status === 'ready' && (
@@ -157,9 +158,9 @@ export default function ReportViewer({ module, update }) {
         </div>
 
         <div className="glass-panel options-panel">
-          <h2 className="panel-title">Acciones de Control</h2>
+          <h2 className="panel-title">{t('Acciones de Control')}</h2>
           <button type="button" className="btn btn-secondary btn-block" onClick={() => { replacing(); startScan(module, scanBody(module, options)); }} disabled={!!scanBlocker}>
-            Escanear módulo
+            {t('Escanear módulo')}
           </button>
           {SCAN_HINTS[module] && <p className="field-hint">{SCAN_HINTS[module]}</p>}
           <hr className="rule" />
@@ -169,10 +170,10 @@ export default function ReportViewer({ module, update }) {
           {module !== 'power' && (
             <div className="run-actions">
               <button type="button" className="btn btn-primary btn-block" onClick={() => run(body())} disabled={!!applyBlocker || !canRun}>
-                {module === 'network' ? 'Limpiar caché DNS' : 'Revisar y aplicar'}
+                {module === 'network' ? t('Limpiar caché DNS') : t('Revisar y aplicar')}
               </button>
-              <p className="field-hint">Antes de cambiar nada verás qué se va a cambiar y podrás cancelar.</p>
-              {listed && !canRun && !scanBlocker && <p className="field-hint">Selecciona al menos un elemento para habilitar la ejecución.</p>}
+              <p className="field-hint">{t('Antes de cambiar nada verás qué se va a cambiar y podrás cancelar.')}</p>
+              {listed && !canRun && !scanBlocker && <p className="field-hint">{t('Selecciona al menos un elemento para habilitar la ejecución.')}</p>}
             </div>
           )}
           <BlockedBy job={foreign} />

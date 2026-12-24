@@ -294,23 +294,36 @@ fn server_busy(port: u16) -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(500)) else {
         return false;
     };
-    let mut ask = || -> std::io::Result<String> {
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        stream.write_all(format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes())?;
-        let mut answer = String::new();
-        stream.read_to_string(&mut answer)?;
-        Ok(answer)
-    };
-    !ask().is_ok_and(|answer| answer.contains("\"busy\":false"))
+    !ask(&mut stream, port, "/api/health").is_ok_and(|answer| answer.contains("\"busy\":false"))
 }
 
+fn ask(stream: &mut TcpStream, port: u16, path: &str) -> std::io::Result<String> {
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes())?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer)?;
+    Ok(answer)
+}
+
+/// La pregunta en el idioma de la app, que solo conoce el servidor. Si no contesta, en español.
+fn close_question(port: u16) -> String {
+    TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(500))
+        .and_then(|mut stream| ask(&mut stream, port, "/api/close-question"))
+        .ok()
+        .filter(|answer| answer.starts_with("HTTP/1.1 200"))
+        .and_then(|answer| Some(answer.split_once("\r\n\r\n")?.1.to_owned()))
+        .unwrap_or_else(|| CLOSE_QUESTION.to_owned())
+}
+
+const CLOSE_QUESTION: &str = "OptiHelx puede estar cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?";
+
 #[cfg(windows)]
-fn confirm_close() -> bool {
+fn confirm_close(question: &str) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO,
     };
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let text = wide("OptiHelx puede estar cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?");
+    let text = wide(question);
     let title = wide("OptiHelx");
     // SAFETY: ambos textos terminan en cero y viven hasta que MessageBoxW retorna.
     let answer = unsafe {
@@ -325,7 +338,7 @@ fn confirm_close() -> bool {
 }
 
 #[cfg(not(windows))]
-fn confirm_close() -> bool {
+fn confirm_close(_question: &str) -> bool {
     true
 }
 
@@ -359,7 +372,7 @@ pub fn run() {
         })
         .on_window_event(|_window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if server_busy(SERVER_PORT) && !confirm_close() {
+                if server_busy(SERVER_PORT) && !confirm_close(&close_question(SERVER_PORT)) {
                     api.prevent_close();
                 }
             }
@@ -379,27 +392,38 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_dir, server_busy};
+    use super::{close_question, copy_dir, server_busy, CLOSE_QUESTION};
     use std::fs;
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
+    /// Un servidor falso que contesta una vez; devuelve lo que `client` entendió, y el puerto ya cerrado.
+    fn reply<T>(status: &'static str, body: &'static str, client: fn(u16) -> T) -> (T, u16) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 512];
+            let n = stream.read(&mut request).unwrap();
+            write!(stream, "HTTP/1.1 {status}\r\nConnection: close\r\n\r\n{body}").unwrap();
+            String::from_utf8_lossy(&request[..n]).into_owned()
+        });
+        let understood = client(port);
+        assert!(server.join().unwrap().contains(&format!("Host: 127.0.0.1:{port}")));
+        (understood, port)
+    }
+
+    #[test]
+    fn la_pregunta_al_cerrar_llega_en_el_idioma_de_la_app() {
+        let (question, closed_port) = reply("200 OK", "Close anyway?", close_question);
+        assert_eq!(question, "Close anyway?");
+        assert_eq!(reply("429 Too Many Requests", "{}", close_question).0, CLOSE_QUESTION);
+        assert_eq!(close_question(closed_port), CLOSE_QUESTION);
+    }
+
     #[test]
     fn solo_pregunta_al_cerrar_si_el_servidor_dice_que_esta_ocupado() {
-        let answer = |body: &'static str| {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let port = listener.local_addr().unwrap().port();
-            let server = std::thread::spawn(move || {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut request = [0u8; 512];
-                let n = stream.read(&mut request).unwrap();
-                write!(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{body}").unwrap();
-                String::from_utf8_lossy(&request[..n]).into_owned()
-            });
-            let busy = server_busy(port);
-            assert!(server.join().unwrap().contains(&format!("Host: 127.0.0.1:{port}")));
-            (busy, port)
-        };
+        let answer = |body: &'static str| reply("200 OK", body, server_busy);
         assert!(answer(r#"{"status":"ok","busy":true}"#).0);
         assert!(answer(r#"{"error":"otra cosa"}"#).0, "sin una respuesta clara, pregunta");
         let (busy, closed_port) = answer(r#"{"status":"ok","busy":false}"#);

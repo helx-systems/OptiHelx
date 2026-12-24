@@ -1,4 +1,5 @@
 import { loadItems } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 const by = (field) => (items) => items.map((i) => i[field]);
 
@@ -28,9 +29,9 @@ export function assertOffered(module, envVars) {
     if (!envVars[field]) continue;
     const items = loadItems(module);
     const reject = (message) => { throw Object.assign(new Error(message), { statusCode: 400 }); };
-    if (!items) reject('Escanea el módulo antes de aplicar cambios');
+    if (!items) reject(t('Escanea el módulo antes de aplicar cambios'));
     const valid = new Set(offered(items).map((id) => String(id).toLowerCase()));
     const foreign = (Array.isArray(envVars[field]) ? envVars[field] : envVars[field].split(',')).map((id) => id.trim()).filter((id) => !valid.has(id.toLowerCase()));
-    if (foreign.length) reject(`No está en el último escaneo: ${foreign.slice(0, 3).join(', ')}. Vuelve a escanear el módulo.`);
+    if (foreign.length) reject(t('No está en el último escaneo: {foreign}. Vuelve a escanear el módulo.', { foreign: foreign.slice(0, 3).join(', ') }));
   }
 }

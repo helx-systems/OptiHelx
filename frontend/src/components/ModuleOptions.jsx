@@ -1,5 +1,6 @@
 import ItemCheckboxList from './ItemCheckboxList';
 import PlacePicker from './PlacePicker';
+import { t } from '../lib/i18n.js';
 
 function Choice({ label, hint, value, options, onChange, disabled }) {
   return (
@@ -34,8 +35,8 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
   if (error) {
     return (
       <div className="inline-error" role="alert" style={{ marginBottom: 'var(--space-3)' }}>
-        <span>No se pudieron cargar los elementos: {error}</span>
-        <button type="button" className="btn btn-sm btn-secondary" onClick={() => load()}>Reintentar</button>
+        <span>{t('No se pudieron cargar los elementos: {error}', { error })}</span>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => load()}>{t('Reintentar')}</button>
       </div>
     );
   }
@@ -48,16 +49,16 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
       {module === 'ram' && (
         <>
           <Choice
-            label="Modo de limpieza:"
+            label={t('Modo de limpieza:')}
             hint={options.cleanMode === 'soft'
-              ? 'Solo procesos identificados como seguros, desde el umbral.'
-              : 'Incluye procesos no identificados sin ventana visible (10 MB o más).'}
+              ? t('Solo procesos identificados como seguros, desde el umbral.')
+              : t('Incluye procesos no identificados sin ventana visible (10 MB o más).')}
             value={options.cleanMode}
-            options={[['soft', 'Suave'], ['deep', 'Profundo']]}
+            options={[['soft', t('Suave')], ['deep', t('Profundo')]]}
             onChange={(cleanMode) => setOptions({ cleanMode, minRamMB: cleanMode === 'soft' ? 50 : 10 })}
             disabled={disabled}
           />
-          <Range label="Umbral mínimo de RAM:" unit="MB" min="10" max="500" step="10" value={options.minRamMB} onChange={(minRamMB) => setOptions({ minRamMB })} disabled={disabled} />
+          <Range label={t('Umbral mínimo de RAM:')} unit="MB" min="10" max="500" step="10" value={options.minRamMB} onChange={(minRamMB) => setOptions({ minRamMB })} disabled={disabled} />
         </>
       )}
 
@@ -65,16 +66,16 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
         <PlacePicker
           places={options.places ?? raw?.places ?? ['home']}
           onChange={(places) => setOptions({ places })}
-          homeHint="Tu carpeta de usuario"
+          homeHint={t('Tu carpeta de usuario')}
           disabled={disabled}
         />
       )}
 
       {module === 'oemdebloat' && filled.length > 0 && (
         <Choice
-          label="Inicio de los servicios elegidos:"
+          label={t('Inicio de los servicios elegidos:')}
           value={options.mode}
-          options={[['demand', 'Manual (recomendado)'], ['disable', 'Deshabilitado']]}
+          options={[['demand', t('Manual (recomendado)')], ['disable', t('Deshabilitado')]]}
           onChange={(mode) => setOptions({ mode })}
           disabled={disabled}
         />
@@ -85,25 +86,25 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
           <label className="checkbox-item">
             <input type="checkbox" checked={options.bufferbloat} onChange={(e) => setOptions({ bufferbloat: e.target.checked })} disabled={disabled} />
             <span className="checkbox-label">
-              Medir latencia bajo carga
+              {t('Medir latencia bajo carga')}
               <span className="item-subtitle" style={{ color: 'var(--color-warning)' }}>
-                Satura la conexión unos segundos a propósito. No lo corras mientras juegas o estás en una llamada.
+                {t('Satura la conexión unos segundos a propósito. No lo corras mientras juegas o estás en una llamada.')}
               </span>
             </span>
           </label>
           <p className="field-hint">
-            El diagnóstico tarda alrededor de un minuto: encadena ping sostenido, traceroute, MTU y comparación de servidores DNS.
+            {t('El diagnóstico tarda alrededor de un minuto: encadena ping sostenido, traceroute, MTU y comparación de servidores DNS.')}
           </p>
         </div>
       )}
 
       {module === 'power' && (raw ?? []).length > 0 && (
         <fieldset className="form-group item-group" disabled={disabled}>
-          <legend className="form-label">Cambiar plan de energía:</legend>
+          <legend className="form-label">{t('Cambiar plan de energía:')}</legend>
           <div className="choice is-column">
             {raw.map((plan) => (
               <button key={plan.guid} type="button" className={`btn btn-sm${plan.active ? ' btn-primary' : ''}`} onClick={() => onSwitchPlan(plan.guid)} disabled={plan.active}>
-                {plan.name}{plan.active ? ' (activo)' : ''}
+                {plan.name}{plan.active ? t(' (activo)') : ''}
               </button>
             ))}
           </div>
@@ -126,14 +127,14 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
       })}
 
       {module === 'cleanup' && selection.cleanCategories?.includes('downloads') && (
-        <Range label="Antigüedad de descargas a enviar a la Papelera:" unit="días" min="1" max="365" value={options.downloadsAgeDays} onChange={(downloadsAgeDays) => setOptions({ downloadsAgeDays })} disabled={disabled} />
+        <Range label={t('Antigüedad de descargas a enviar a la Papelera:')} unit={t('días')} min="1" max="365" value={options.downloadsAgeDays} onChange={(downloadsAgeDays) => setOptions({ downloadsAgeDays })} disabled={disabled} />
       )}
 
       {raw === null && module !== 'cleanup' && module !== 'network' && (
-        <p className="field-hint">Todavía no hay nada para elegir: escanea el módulo primero.</p>
+        <p className="field-hint">{t('Todavía no hay nada para elegir: escanea el módulo primero.')}</p>
       )}
       {raw !== null && groups.length > 0 && filled.length === 0 && (
-        <p className="field-hint">El último escaneo no encontró nada para cambiar.</p>
+        <p className="field-hint">{t('El último escaneo no encontró nada para cambiar.')}</p>
       )}
     </>
   );

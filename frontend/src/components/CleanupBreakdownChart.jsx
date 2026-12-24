@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
 } from 'recharts';
+import { t } from '../lib/i18n.js';
 
 const CATEGORY_COLORS = {
   temp: 'var(--color-accent, #3b82f6)',
@@ -89,30 +90,30 @@ export default function CleanupBreakdownChart({
       >
         <div>
           <h2 id="cleanup-chart-title" style={{ fontSize: 'var(--text-lg)', margin: 0, fontWeight: 600 }}>
-            Desglose de Espacio Recuperable
+            {t('Desglose de Espacio Recuperable')}
           </h2>
           <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-3)', marginTop: 'var(--space-1)' }}>
-            Total detectado: <strong style={{ color: 'var(--color-ink-1)' }}>{fmtSize(totalRecoverableMB)}</strong>
+            {t('Total detectado:')} <strong style={{ color: 'var(--color-ink-1)' }}>{fmtSize(totalRecoverableMB)}</strong>
             {' · '}
-            Seleccionado para liberar: <strong style={{ color: totalSelectedMB > 0 ? 'var(--color-accent)' : 'var(--color-ink-3)' }}>{fmtSize(totalSelectedMB)}</strong>
+            {t('Seleccionado para liberar:')} <strong style={{ color: totalSelectedMB > 0 ? 'var(--color-accent)' : 'var(--color-ink-3)' }}>{fmtSize(totalSelectedMB)}</strong>
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={onSelectAllSafe}
-            title="Selecciona todas las categorías marcadas como SAFE"
+            title={t('Selecciona todas las categorías marcadas como SAFE')}
           >
-            Seleccionar Seguros (SAFE)
+            {t('Seleccionar Seguros (SAFE)')}
           </button>
           <button
             type="button"
             className="btn btn-quiet btn-sm"
             onClick={onDeselectAll}
           >
-            Deseleccionar
+            {t('Deseleccionar')}
           </button>
         </div>
       </header>
@@ -159,7 +160,7 @@ export default function CleanupBreakdownChart({
                       <div style={{ fontWeight: 600 }}>{item.name}</div>
                       <div style={{ color: item.color, marginTop: 2 }}>{fmtSize(item.sizeMB)}</div>
                       <div style={{ color: 'var(--color-ink-3)', marginTop: 2 }}>
-                        Nivel: {item.safety === 'SAFE' ? 'Seguro' : 'Precaución'}
+                        {t('Nivel: {level}', { level: item.safety === 'SAFE' ? t('Seguro') : t('Precaución') })}
                       </div>
                     </div>
                   );
@@ -225,7 +226,7 @@ export default function CleanupBreakdownChart({
                     className={`badge badge-${isCaution ? 'warning' : 'neutral'}`}
                     style={{ fontSize: '10px', padding: '1px 6px' }}
                   >
-                    {c.safety === 'SAFE' ? 'Seguro' : 'Precaución'}
+                    {c.safety === 'SAFE' ? t('Seguro') : t('Precaución')}
                   </span>
                 </div>
 
@@ -235,7 +236,7 @@ export default function CleanupBreakdownChart({
 
                 {c.sizeMB !== undefined && (
                   <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-2)', marginTop: 4 }}>
-                    {fmtSize(c.sizeMB)} {c.count !== undefined ? `(${c.count} items)` : ''}
+                    {fmtSize(c.sizeMB)} {c.count !== undefined ? `(${t('{n} elementos', { n: c.count })})` : ''}
                   </div>
                 )}
               </div>

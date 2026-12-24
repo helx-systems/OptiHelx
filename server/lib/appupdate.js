@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { PROJECT_ROOT, spawnCapture, throwIfCancelled } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 const REPO = 'helx-systems/OptiHelx';
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -24,12 +25,12 @@ export async function checkUpdate() {
   const fail = (message, cause) => { throw Object.assign(new Error(message, { cause }), { statusCode: 502 }); };
   // No usa api.github.com: su limite de 60 consultas por hora se comparte con todo lo que sale por la misma IP.
   const res = await fetch(`https://github.com/${REPO}/releases/latest/download/update.json`, { headers: HEADERS, signal: AbortSignal.timeout(10000) })
-    .catch((err) => fail('No se pudo contactar a GitHub. Revisa tu conexión.', err));
-  if (res.status === 429) fail('GitHub limitó las consultas desde tu conexión. Inténtalo de nuevo más tarde.');
-  if (!res.ok) fail(`No se pudo buscar actualizaciones: GitHub respondió ${res.status}.`);
+    .catch((err) => fail(t('No se pudo contactar a GitHub. Revisa tu conexión.'), err));
+  if (res.status === 429) fail(t('GitHub limitó las consultas desde tu conexión. Inténtalo de nuevo más tarde.'));
+  if (!res.ok) fail(t('No se pudo buscar actualizaciones: GitHub respondió {status}.', { status: res.status }));
   const { version, sha256, size } = await res.json().catch(() => ({}));
   if (!parse(version) || !/^[0-9a-f]{64}$/.test(sha256) || !Number.isInteger(size) || size <= 0) {
-    fail('Los datos de la última versión están incompletos. Inténtalo de nuevo más tarde.');
+    fail(t('Los datos de la última versión están incompletos. Inténtalo de nuevo más tarde.'));
   }
   const latest = parse(version).join('.');
   const name = `OptiHelx_${latest}_x64-setup.exe`;
@@ -44,23 +45,23 @@ export async function checkUpdate() {
 
 async function download({ url, sha256, size }, { signal, onProgress }) {
   const res = await fetch(url, { headers: HEADERS, signal });
-  if (!res.ok) throw new Error(`No se pudo descargar la actualización: GitHub respondió ${res.status}`);
+  if (!res.ok) throw new Error(t('No se pudo descargar la actualización: GitHub respondió {status}', { status: res.status }));
   const chunks = [];
   let received = 0;
   let shown = null;
   for await (const chunk of res.body) {
     received += chunk.length;
-    if (received > Math.min(size, MAX_BYTES)) throw new Error('La descarga es más grande de lo que anuncia GitHub. No se instaló nada.');
+    if (received > Math.min(size, MAX_BYTES)) throw new Error(t('La descarga es más grande de lo que anuncia GitHub. No se instaló nada.'));
     chunks.push(chunk);
     const percentage = Math.floor((received / size) * 100);
     if (percentage !== shown) {
       shown = percentage;
-      onProgress({ percentage, message: `Descargando ${percentage}%` });
+      onProgress({ percentage, message: t('Descargando {percentage}%', { percentage }) });
     }
   }
   const file = Buffer.concat(chunks);
   if (createHash('sha256').update(file).digest('hex') !== sha256) {
-    throw new Error('La descarga no coincide con la publicada en GitHub. No se instaló nada; inténtalo de nuevo.');
+    throw new Error(t('La descarga no coincide con la publicada en GitHub. No se instaló nada; inténtalo de nuevo.'));
   }
   return file;
 }

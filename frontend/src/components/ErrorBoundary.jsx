@@ -1,4 +1,5 @@
 import React from 'react';
+import { t } from '../lib/i18n.js';
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -14,9 +15,9 @@ export default class ErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-ink, #ddd)' }}>
-          <h2>Algo sali&oacute; mal</h2>
+          <h2>{t('Algo salió mal')}</h2>
           <p style={{ fontSize: '0.85rem', opacity: 0.6, marginBottom: '1.5rem' }}>
-            {this.state.error?.message || 'Error inesperado en la interfaz'}
+            {this.state.error?.message || t('Error inesperado en la interfaz')}
           </p>
           <button
             onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload(); }}
@@ -26,7 +27,7 @@ export default class ErrorBoundary extends React.Component {
               cursor: 'pointer', fontSize: '0.9rem',
             }}
           >
-            Recargar
+            {t('Recargar')}
           </button>
         </div>
       );

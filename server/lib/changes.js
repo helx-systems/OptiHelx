@@ -4,6 +4,7 @@ import {
 } from './shared.js';
 import { NO_VALUE } from './contextmenu.js';
 import { setDisabledRegistryEntry } from './startup.js';
+import { t } from '../../locales/i18n.js';
 
 /**
  * Deshacer un cambio aplicado.
@@ -21,7 +22,7 @@ const REVERTERS = {
     // Las filas de "Detener servicio" guardan su estado, no un tipo de inicio.
     if (change.previousValue === 'Running') {
       const r = await spawnCapture('sc.exe', ['start', change.target]);
-      if (r.code === 1058) return { ok: false, detail: 'el servicio está deshabilitado; primero deshaz el cambio de su tipo de inicio' };
+      if (r.code === 1058) return { ok: false, detail: t('el servicio está deshabilitado; primero deshaz el cambio de su tipo de inicio') };
       return { ok: r.code === 0 || r.code === 1056, detail: errText(r) }; // 1056: ya estaba en marcha
     }
     // previousValue es 'auto' | 'demand' | 'disabled', tal como lo acepta sc.
@@ -94,7 +95,7 @@ const REVERTERS = {
   },
 
   async power(change) {
-    if (!change.previousValue) return { ok: false, detail: 'No hay esquema de energía anterior registrado' };
+    if (!change.previousValue) return { ok: false, detail: t('No hay esquema de energía anterior registrado') };
     const r = await spawnCapture('powercfg', ['/setactive', change.previousValue]);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
@@ -139,7 +140,7 @@ const REVERTERS = {
 };
 
 // El bloqueo de anuncios escribia el archivo hosts con un permiso y un script que ya no existen.
-const ADBLOCK_NOTE = 'El bloqueo de anuncios se retiró de la app. Para quitarlo, abre el archivo hosts como administrador y borra lo que hay entre las dos líneas "OPTIMIZADOR ADBLOCK".';
+const adblockNote = () => t('El bloqueo de anuncios se retiró de la app. Para quitarlo, abre el archivo hosts como administrador y borra lo que hay entre las dos líneas "OPTIMIZADOR ADBLOCK".');
 
 /** `HKLM\Ruta\Larga\NombreDelValor` → [clave, nombre]. */
 function splitRegTarget(target) {
@@ -160,7 +161,7 @@ export function listAllChanges() {
         ...c,
         ...(undoneInVain(c) && { undoneAt: undefined }),
         reversible: c.reversible && !!REVERTERS[key],
-        ...(key === 'adblock' && { detail: ADBLOCK_NOTE }),
+        ...(key === 'adblock' && { detail: adblockNote() }),
       })));
     } catch (err) {
       if (!err.damagedJournal) console.warn(`Diario de ${key}: ${err.message}`);
@@ -183,21 +184,21 @@ const undoneInVain = (c) => !!c.undoneAt && !c.undoVersion
 export function findUndoable(moduleKey, id) {
   const reject = (statusCode, message) => { throw Object.assign(new Error(message), { statusCode }); };
   const change = readChanges(moduleKey).find((c) => c.id === id);
-  if (!change) reject(404, 'Ese cambio no existe');
-  if (change.undoneAt && !undoneInVain(change)) reject(409, 'Ese cambio ya se deshizo');
-  if (!change.reversible) reject(400, 'Ese cambio no se puede deshacer: no se guardo un valor anterior');
+  if (!change) reject(404, t('Ese cambio no existe'));
+  if (change.undoneAt && !undoneInVain(change)) reject(409, t('Ese cambio ya se deshizo'));
+  if (!change.reversible) reject(400, t('Ese cambio no se puede deshacer: no se guardo un valor anterior'));
   // Filas anotadas por una version que leia mal los acentos: escribirlas romperia la ruta.
   if ([change.target, change.previousValue, change.newValue].some((v) => String(v ?? '').includes('\uFFFD'))) {
-    reject(400, 'Ese cambio no se puede deshacer: el valor anterior no se leyo con exactitud');
+    reject(400, t('Ese cambio no se puede deshacer: el valor anterior no se leyo con exactitud'));
   }
-  if (!REVERTERS[moduleKey]) reject(400, `El modulo ${moduleKey} no soporta deshacer`);
+  if (!REVERTERS[moduleKey]) reject(400, t('El modulo {moduleKey} no soporta deshacer', { moduleKey }));
   return change;
 }
 
 export async function undoChange(moduleKey, id) {
   const change = findUndoable(moduleKey, id);
   const result = await REVERTERS[moduleKey](change);
-  if (!result.ok) throw new Error(`No se pudo deshacer: ${result.detail || 'error desconocido'}`);
+  if (!result.ok) throw new Error(t('No se pudo deshacer: {detail}', { detail: result.detail || t('error desconocido') }));
 
   // Re-leer el diario fresco por si hubo escrituras concurrentes durante el revert
   const freshJournal = readChanges(moduleKey);

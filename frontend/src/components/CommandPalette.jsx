@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { MODULES, MODULE_KEYS } from '../modules';
 import { ModuleIcon } from './ModuleIcon';
 import { API_BASE } from '../config';
+import { t } from '../lib/i18n.js';
 
 export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }) {
   const [query, setQuery] = useState('');
@@ -15,12 +16,12 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
   // Elementos de la paleta
   const allItems = useMemo(() => {
     const mainViews = [
-      { id: 'view-dashboard', label: 'Dashboard Principal', section: 'Navegación', path: '/', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z', keywords: 'inicio home resumen estado' },
-      { id: 'view-history', label: 'Historial de Cambios & Rollback', section: 'Navegación', path: '/historial', icon: 'M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2', keywords: 'undo revertir cambios diario' },
-      { id: 'view-restore', label: 'Puntos de Restauración de Windows', section: 'Navegación', path: '/restauracion', icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', keywords: 'backup restorepoint snapshot recuperar' },
-      { id: 'view-largefiles', label: 'Cazador de Archivos Grandes', section: 'Navegación', path: '/archivos-grandes', icon: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z', keywords: 'disco espacio gigas limpiar pesados' },
-      { id: 'view-scheduler', label: 'Programador de Tareas', section: 'Navegación', path: '/scheduler', icon: 'M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', keywords: 'cron semanal automatizar tareas' },
-      { id: 'view-settings', label: 'Configuración', section: 'Navegación', path: '/configuracion', icon: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6', keywords: 'ajustes opciones preferencias buscar actualizaciones version tema settings' },
+      { id: 'view-dashboard', label: t('Dashboard Principal'), section: t('Navegación'), path: '/', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z', keywords: t('inicio home resumen estado') },
+      { id: 'view-history', label: t('Historial de Cambios & Rollback'), section: t('Navegación'), path: '/historial', icon: 'M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2', keywords: t('undo revertir cambios diario') },
+      { id: 'view-restore', label: t('Puntos de Restauración de Windows'), section: t('Navegación'), path: '/restauracion', icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', keywords: t('backup restorepoint snapshot recuperar') },
+      { id: 'view-largefiles', label: t('Cazador de Archivos Grandes'), section: t('Navegación'), path: '/archivos-grandes', icon: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z', keywords: t('disco espacio gigas limpiar pesados') },
+      { id: 'view-scheduler', label: t('Programador de Tareas'), section: t('Navegación'), path: '/scheduler', icon: 'M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', keywords: t('cron semanal automatizar tareas') },
+      { id: 'view-settings', label: t('Configuración'), section: t('Navegación'), path: '/configuracion', icon: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6', keywords: t('ajustes opciones preferencias buscar actualizaciones version tema settings') },
     ];
 
     const moduleViews = MODULE_KEYS.map((key) => {
@@ -28,7 +29,7 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
       return {
         id: `mod-${key}`,
         label: mod.label,
-        section: 'Módulos de Optimización',
+        section: t('Módulos de Optimización'),
         path: `/report/${key}`,
         icon: mod.icon,
         desc: mod.blurb,
@@ -39,35 +40,35 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
     const actions = [
       {
         id: 'act-export-md',
-        label: 'Exportar Informe Completo del Sistema (.md)',
-        section: 'Acciones Rápidas',
+        label: t('Exportar Informe Completo del Sistema (.md)'),
+        section: t('Acciones Rápidas'),
         icon: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
         action: () => {
           window.location.href = `${API_BASE}/system/export?format=markdown`;
         },
-        keywords: 'descargar exportar informe markdown reporte',
+        keywords: t('descargar exportar informe markdown reporte'),
       },
       {
         id: 'act-export-json',
-        label: 'Exportar Informe Completo del Sistema (.json)',
-        section: 'Acciones Rápidas',
+        label: t('Exportar Informe Completo del Sistema (.json)'),
+        section: t('Acciones Rápidas'),
         icon: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
         action: () => {
           window.location.href = `${API_BASE}/system/export?format=json`;
         },
-        keywords: 'descargar exportar json datos telemetria',
+        keywords: t('descargar exportar json datos telemetria'),
       },
       {
         id: 'act-theme',
-        label: `Cambiar a ${theme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}`,
-        section: 'Acciones Rápidas',
+        label: theme === 'dark' ? t('Cambiar a Modo Claro') : t('Cambiar a Modo Oscuro'),
+        section: t('Acciones Rápidas'),
         icon: theme === 'dark'
           ? 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z'
           : 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
         action: () => {
           onToggleTheme?.();
         },
-        keywords: 'tema color oscuro claro dark light theme',
+        keywords: t('tema color oscuro claro dark light theme'),
       },
     ];
 
@@ -160,7 +161,7 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Paleta de comandos"
+        aria-label={t('Paleta de comandos')}
         className="glass-panel command-palette-modal"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
@@ -196,8 +197,8 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
             className="command-palette-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar módulo, herramienta o acción… (ej. RAM, DNS, Tema, Backup)"
-            aria-label="Buscar comandos, módulos o acciones"
+            placeholder={t('Buscar módulo, herramienta o acción… (ej. RAM, DNS, Tema, Backup)')}
+            aria-label={t('Buscar comandos, módulos o acciones')}
             aria-autocomplete="list"
             style={{
               flex: 1,
@@ -221,8 +222,8 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
               background: 'transparent',
               cursor: 'pointer',
             }}
-            title="Cerrar paleta"
-            aria-label="Cerrar paleta de comandos"
+            title={t('Cerrar paleta')}
+            aria-label={t('Cerrar paleta de comandos')}
           >
             ESC
           </button>
@@ -231,7 +232,7 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
         {/* Lista de Resultados */}
         <div
           role="listbox"
-          aria-label="Resultados de búsqueda"
+          aria-label={t('Resultados de búsqueda')}
           className="command-palette-results"
           style={{
             overflowY: 'auto',
@@ -241,7 +242,7 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
         >
           {filteredItems.length === 0 ? (
             <div style={{ padding: 'var(--space-6)', textAlign: 'center', color: 'var(--color-ink-3)' }}>
-              No se encontraron coincidencias para "{query}"
+              {t('No se encontraron coincidencias para "{query}"', { query })}
             </div>
           ) : (
             filteredItems.map((item, idx) => {

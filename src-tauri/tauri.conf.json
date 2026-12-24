@@ -39,6 +39,7 @@
       "../server/lib/*",
       "../server/node_modules/**/*",
       "../scripts/*",
+      "../locales/*",
       "../resources/node/node.exe"
     ],
     "icon": [

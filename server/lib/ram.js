@@ -3,6 +3,7 @@ import {
   spawnCapture, isAdminWindows, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // RAM optimizer — ejecucion nativa en Node (sin powershell.exe)
@@ -127,68 +128,68 @@ const RISKY_PROCESSES = [
 // Los que no esten en critical/risky/known se clasifican 'unknown' (no
 // identificados, el usuario los libera bajo su criterio).
 const KNOWN_PROCESSES = {
-  'Memory Compression.exe': 'Compresor de memoria de Windows',
-  'Memory Compression': 'Compresor de memoria de Windows',
-  'Registry.exe': 'Registro del sistema',
-  'Registry': 'Registro del sistema',
-  'Secure System.exe': 'Proceso seguro del sistema',
-  'Secure System': 'Proceso seguro del sistema',
-  'audiodg.exe': 'Grafico de audio de Windows',
-  'backgroundTaskHost.exe': 'Host de tareas en segundo plano',
-  'CompPkgSrv.exe': 'Servicio de paquetes de componentes',
-  'dasHost.exe': 'Host de asociacion de dispositivos',
+  get 'Memory Compression.exe'() { return t('Compresor de memoria de Windows'); },
+  get 'Memory Compression'() { return t('Compresor de memoria de Windows'); },
+  get 'Registry.exe'() { return t('Registro del sistema'); },
+  get 'Registry'() { return t('Registro del sistema'); },
+  get 'Secure System.exe'() { return t('Proceso seguro del sistema'); },
+  get 'Secure System'() { return t('Proceso seguro del sistema'); },
+  get 'audiodg.exe'() { return t('Grafico de audio de Windows'); },
+  get 'backgroundTaskHost.exe'() { return t('Host de tareas en segundo plano'); },
+  get 'CompPkgSrv.exe'() { return t('Servicio de paquetes de componentes'); },
+  get 'dasHost.exe'() { return t('Host de asociacion de dispositivos'); },
   'mDNSResponder.exe': 'Bonjour (multicast DNS)',
-  'nsi.exe': 'Interfaz de servicios de red',
-  'smartscreen.exe': 'Filtro de SmartScreen',
-  'SpeechRuntime.exe': 'Tiempo de ejecucion de voz',
-  'tiledatamodelsvc.exe': 'Servicio de modelos de datos',
-  'TimeBrokerSrv.exe': 'Servicio de broker de tiempo',
-  'UsoSvc.exe': 'Servicio de sesion de actualizacion',
-  'VSSVC.exe': 'Servicio de copias de sombra',
-  'waasmedic.exe': 'Asistente de Windows Update',
-  'WpnService.exe': 'Servicio de notificaciones push',
-  'WpnUserService.exe': 'Servicio de notificaciones de usuario',
-  'TabSvc.exe': 'Servicio de texto a voz',
-  'wlms.exe': 'Administrador de licencias de Windows',
-  'UserOOBEBroker.exe': 'Configuracion posterior a instalacion',
-  'NisSrv.exe': 'Inspeccion de red de Defender',
-  'SgrmBroker.exe': 'Broker de seguridad del sistema',
-  'NVIDIA Overlay.exe': 'Superposicion NVIDIA',
-  'nvcontainer.exe': 'Contenedor NVIDIA',
-  'nvtray.exe': 'Bandeja NVIDIA',
+  get 'nsi.exe'() { return t('Interfaz de servicios de red'); },
+  get 'smartscreen.exe'() { return t('Filtro de SmartScreen'); },
+  get 'SpeechRuntime.exe'() { return t('Tiempo de ejecucion de voz'); },
+  get 'tiledatamodelsvc.exe'() { return t('Servicio de modelos de datos'); },
+  get 'TimeBrokerSrv.exe'() { return t('Servicio de broker de tiempo'); },
+  get 'UsoSvc.exe'() { return t('Servicio de sesion de actualizacion'); },
+  get 'VSSVC.exe'() { return t('Servicio de copias de sombra'); },
+  get 'waasmedic.exe'() { return t('Asistente de Windows Update'); },
+  get 'WpnService.exe'() { return t('Servicio de notificaciones push'); },
+  get 'WpnUserService.exe'() { return t('Servicio de notificaciones de usuario'); },
+  get 'TabSvc.exe'() { return t('Servicio de texto a voz'); },
+  get 'wlms.exe'() { return t('Administrador de licencias de Windows'); },
+  get 'UserOOBEBroker.exe'() { return t('Configuracion posterior a instalacion'); },
+  get 'NisSrv.exe'() { return t('Inspeccion de red de Defender'); },
+  get 'SgrmBroker.exe'() { return t('Broker de seguridad del sistema'); },
+  get 'NVIDIA Overlay.exe'() { return t('Superposicion NVIDIA'); },
+  get 'nvcontainer.exe'() { return t('Contenedor NVIDIA'); },
+  get 'nvtray.exe'() { return t('Bandeja NVIDIA'); },
   'radeonsoftware.exe': 'Software AMD Radeon',
-  'lghub_agent.exe': 'Agente Logitech G Hub',
-  'lghub_updater.exe': 'Actualizador Logitech',
-  'steamwebhelper.exe': 'Asistente web Steam',
-  'SteamService.exe': 'Servicio Steam',
+  get 'lghub_agent.exe'() { return t('Agente Logitech G Hub'); },
+  get 'lghub_updater.exe'() { return t('Actualizador Logitech'); },
+  get 'steamwebhelper.exe'() { return t('Asistente web Steam'); },
+  get 'SteamService.exe'() { return t('Servicio Steam'); },
   'RtkAudUService.exe': 'Audio Realtek',
-  'ShellExperienceHost.exe': 'Interfaz de inicio de Windows',
-  'SearchApp.exe': 'Busqueda de Windows',
-  'widgets.exe': 'Widgets de Windows',
-  'WidgetService.exe': 'Servicio de Widgets',
-  'GameBar.exe': 'Barra de juego de Windows',
-  'GameBarPresenceWriter.exe': 'Presencia de juego',
-  'PhoneExperienceHost.exe': 'Experiencia de telefono',
+  get 'ShellExperienceHost.exe'() { return t('Interfaz de inicio de Windows'); },
+  get 'SearchApp.exe'() { return t('Busqueda de Windows'); },
+  get 'widgets.exe'() { return t('Widgets de Windows'); },
+  get 'WidgetService.exe'() { return t('Servicio de Widgets'); },
+  get 'GameBar.exe'() { return t('Barra de juego de Windows'); },
+  get 'GameBarPresenceWriter.exe'() { return t('Presencia de juego'); },
+  get 'PhoneExperienceHost.exe'() { return t('Experiencia de telefono'); },
   'OfficeClickToRun.exe': 'Microsoft Office',
-  'AdobeIPCBroker.exe': 'Broker de IPC de Adobe',
-  'CCLibrary.exe': 'Biblioteca Creative Cloud',
+  get 'AdobeIPCBroker.exe'() { return t('Broker de IPC de Adobe'); },
+  get 'CCLibrary.exe'() { return t('Biblioteca Creative Cloud'); },
   'Creative Cloud.exe': 'Adobe Creative Cloud',
-  'CoreSync.exe': 'Sincronizacion de Adobe',
+  get 'CoreSync.exe'() { return t('Sincronizacion de Adobe'); },
   // 'node.exe' deliberadamente NO esta aqui: es un nombre generico que usa
   // cualquier programa basado en Node (servidores de desarrollo, extensiones,
   // CLIs), no solo este dashboard. Verlo en la lista no le dice al usuario
   // que proceso es realmente, asi que cae en 'unknown' (seleccion manual).
-  'ollama app.exe': 'Ollama (IA local)',
-  'OneDrive.Sync.Service.exe': 'Sincronizacion de OneDrive',
-  'SearchProtocolHost.exe': 'Host de busqueda',
-  'SearchFilterHost.exe': 'Filtro de busqueda',
+  get 'ollama app.exe'() { return t('Ollama (IA local)'); },
+  get 'OneDrive.Sync.Service.exe'() { return t('Sincronizacion de OneDrive'); },
+  get 'SearchProtocolHost.exe'() { return t('Host de busqueda'); },
+  get 'SearchFilterHost.exe'() { return t('Filtro de busqueda'); },
 };
 
 // Lookups insensibles a mayusculas (tasklist no garantiza el casing exacto
 // del .exe original) - construidos una sola vez a partir de las listas/dict de arriba.
 const CRITICAL_SET_LOWER = new Set(CRITICAL_PROCESSES.map((n) => n.toLowerCase()));
 const RISKY_SET_LOWER = new Set(RISKY_PROCESSES.map((n) => n.toLowerCase()));
-const KNOWN_LOWER = new Map(Object.entries(KNOWN_PROCESSES).map(([n, d]) => [n.toLowerCase(), d]));
+const KNOWN_LOWER = new Map(Object.keys(KNOWN_PROCESSES).map((n) => [n.toLowerCase(), n]));
 
 /** PIDs del propio servidor y sus procesos ancestros (terminal, shell, etc.) - nunca tocar. */
 async function getProtectedPids() {
@@ -254,7 +255,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   const paths = prepareReport('ram');
   const { today, reportPath } = paths;
 
-  onOutput('Obteniendo memoria del sistema...');
+  onOutput(t('Obteniendo memoria del sistema...'));
 
   // ── RAM total/libre via os native y wmic ──
   let totalRamMB = Math.round(totalmem() / (1024 * 1024));
@@ -281,7 +282,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
 
   // ── Procesos via tasklist (/V agrega la columna "Window Title", que es la
   // señal generica de "tiene ventana visible" - no depende del nombre de la app) ──
-  onOutput('Listando procesos...');
+  onOutput(t('Listando procesos...'));
   const procResult = await spawnCapture('tasklist', ['/V', '/FO', 'CSV', '/NH']);
   const processes = procResult.code === 0 ? parseTasklist(procResult.stdout) : [];
 
@@ -289,7 +290,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   const protectedPids = await getProtectedPids();
   for (const p of processes) {
     p.tier = protectedPids.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
-    p.knownDesc = KNOWN_LOWER.get(p.name.toLowerCase()) || null;
+    p.knownDesc = KNOWN_PROCESSES[KNOWN_LOWER.get(p.name.toLowerCase())] || null;
   }
 
   const knownProcs = processes.filter((p) => p.tier === 'safe_known');
@@ -317,59 +318,59 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   // ── Build report ──
   const fmt = (v) => `${v} MB (${(v / 1024).toFixed(1)} GB)`;
   const lines = [
-    `# Reporte de uso de RAM - ${today}`, '',
-    '## Resumen de memoria', '',
-    `- RAM total: ${fmt(totalRamMB)}`,
-    `- RAM en uso: ${fmt(usedRamMB)}`,
-    `- RAM libre: ${fmt(freeRamMB)}`,
-    `- Uso: ${usagePercent}%`, '',
-    `## Procesos identificados (mayor consumo)`, '',
+    t('# Reporte de uso de RAM - {today}', { today }), '',
+    t('## Resumen de memoria'), '',
+    t('- RAM total: {totalRamMB}', { totalRamMB: fmt(totalRamMB) }),
+    t('- RAM en uso: {usedRamMB}', { usedRamMB: fmt(usedRamMB) }),
+    t('- RAM libre: {freeRamMB}', { freeRamMB: fmt(freeRamMB) }),
+    t('- Uso: {usagePercent}%', { usagePercent }), '',
+    t('## Procesos identificados (mayor consumo)'), '',
   ];
 
   if (topCandidates.length > 0) {
     lines.push('```');
     for (const p of topCandidates) {
       const desc = p.knownDesc ? ` — ${p.knownDesc}` : '';
-      const label = p.tier === 'unknown' ? '(incluido por modo profundo)' : '(seguro de liberar)';
+      const label = p.tier === 'unknown' ? t('(incluido por modo profundo)') : t('(seguro de liberar)');
       lines.push(`[${p.pid}] ${p.name}  ${p.memMB} MB${desc}  ${label}`);
     }
     lines.push('```');
   } else {
-    lines.push(`No hay procesos candidatos con consumo >= ${threshold} MB.`);
+    lines.push(t('No hay procesos candidatos con consumo >= {threshold} MB.', { threshold }));
   }
   lines.push('');
 
-  lines.push(`## Procesos no recomendados (revisar antes de cerrar)`, '');
-  lines.push('Editores, navegadores, sincronizacion, chat y similares: cerrarlos sin guardar pierde tu trabajo o sesion. No se preseleccionan ni se incluyen en "Seleccionar todos".', '');
+  lines.push(t('## Procesos no recomendados (revisar antes de cerrar)'), '');
+  lines.push(t('Editores, navegadores, sincronizacion, chat y similares: cerrarlos sin guardar pierde tu trabajo o sesion. No se preseleccionan ni se incluyen en "Seleccionar todos".'), '');
   if (riskyCandidates.length > 0) {
     lines.push('```');
     for (const p of riskyCandidates) {
-      lines.push(`[${p.pid}] ${p.name}  ${p.memMB} MB  (no recomendado)`);
+      lines.push(t('[{pid}] {name}  {memMB} MB  (no recomendado)', { pid: p.pid, name: p.name, memMB: p.memMB }));
     }
     lines.push('```');
   } else {
-    lines.push('No hay procesos de esta categoria con consumo significativo.');
+    lines.push(t('No hay procesos de esta categoria con consumo significativo.'));
   }
   lines.push('');
 
-  lines.push(`## Procesos no identificados (revisar antes de liberar)`, '');
-  lines.push('Procesos en segundo plano sin descripcion conocida. No se incluyen en "Seleccionar todos". Puede liberarlos manualmente uno por uno.', '');
+  lines.push(t('## Procesos no identificados (revisar antes de liberar)'), '');
+  lines.push(t('Procesos en segundo plano sin descripcion conocida. No se incluyen en "Seleccionar todos". Puede liberarlos manualmente uno por uno.'), '');
   if (unknownCandidates.length > 0) {
     lines.push('```');
     for (const p of unknownCandidates) {
-      lines.push(`[${p.pid}] ${p.name}  ${p.memMB} MB  (no identificado)`);
+      lines.push(t('[{pid}] {name}  {memMB} MB  (no identificado)', { pid: p.pid, name: p.name, memMB: p.memMB }));
     }
     lines.push('```');
   } else {
-    lines.push('No hay procesos no identificados con consumo significativo.');
+    lines.push(t('No hay procesos no identificados con consumo significativo.'));
   }
   lines.push('');
 
-  lines.push(`## Todos los procesos (${processes.length})`, '');
-  lines.push(`- Identificados (seguros de liberar): ${knownProcs.length}`);
-  lines.push(`- No identificados (revisar antes): ${unknownProcs.length}`);
-  lines.push(`- No recomendados (editores/navegadores/sync/chat): ${riskyProcs.length}`);
-  lines.push(`- Procesos criticos (no tocar): ${criticalProcs.length}`);
+  lines.push(t('## Todos los procesos ({length})', { length: processes.length }), '');
+  lines.push(t('- Identificados (seguros de liberar): {length}', { length: knownProcs.length }));
+  lines.push(t('- No identificados (revisar antes): {length}', { length: unknownProcs.length }));
+  lines.push(t('- No recomendados (editores/navegadores/sync/chat): {length}', { length: riskyProcs.length }));
+  lines.push(t('- Procesos criticos (no tocar): {length}', { length: criticalProcs.length }));
   lines.push('');
 
   const top5 = topCandidates.slice(0, 5).map((p) => ({ name: p.name, pid: p.pid, mb: p.memMB, desc: p.knownDesc }));
@@ -406,8 +407,8 @@ export async function runRamActionNative(envVars, onOutput) {
   const freeBeforeMB = Math.round(freemem() / (1024 * 1024));
   const usedBeforeMB = totalMB - freeBeforeMB;
 
-  writeLog(`=== Liberacion de RAM - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
-  writeLog(`Estado inicial: ${usedBeforeMB} MB usados / ${freeBeforeMB} MB libres (${totalMB} MB total)`);
+  writeLog(t('=== Liberacion de RAM - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
+  writeLog(t('Estado inicial: {usedBeforeMB} MB usados / {freeBeforeMB} MB libres ({totalMB} MB total)', { usedBeforeMB, freeBeforeMB, totalMB }));
 
   // Seleccion por PID (no por posicion en una lista): el frontend manda los
   // PIDs reales mostrados en el reporte.
@@ -433,7 +434,7 @@ export async function runRamActionNative(envVars, onOutput) {
       p.tier = protectedPids.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
     }
   } else {
-    writeLog('No se especificaron procesos para finalizar. Procediendo a purga de memoria del sistema...');
+    writeLog(t('No se especificaron procesos para finalizar. Procediendo a purga de memoria del sistema...'));
   }
 
   const byPid = new Map(allProcesses.map((p) => [p.pid, p]));
@@ -451,16 +452,16 @@ export async function runRamActionNative(envVars, onOutput) {
   async function killIfStillEligible(pid, allowedTiers, label) {
     const p = byPid.get(pid);
     if (!p) {
-      writeLog(`OMITIDO (ya no existe): PID ${pid}`);
+      writeLog(t('OMITIDO (ya no existe): PID {pid}', { pid }));
       return;
     }
     if (!allowedTiers.includes(p.tier)) {
-      if (!dryRun) reportFailure(`${p.name}: ya no es seguro cerrarlo`);
-      writeLog(`OMITIDO (clasificacion cambio a '${p.tier}', ya no es seguro liberarlo automaticamente): ${p.name} (PID: ${pid})`);
+      if (!dryRun) reportFailure(t('{name}: ya no es seguro cerrarlo', { name: p.name }));
+      writeLog(t('OMITIDO (clasificacion cambio a \'{tier}\', ya no es seguro liberarlo automaticamente): {name} (PID: {pid})', { tier: p.tier, name: p.name, pid }));
       return;
     }
     const r = await guard(
-      `Terminar ${p.name} (PID ${pid}, ${p.memMB} MB)`,
+      t('Terminar {name} (PID {pid}, {memMB} MB)', { name: p.name, pid, memMB: p.memMB }),
       () => spawnCapture('taskkill', ['/PID', String(pid), '/F']),
       // Sin previousValue: un proceso terminado no se puede restaurar.
       { target: `${p.name} (PID ${pid})`, memMB: p.memMB, tier: p.tier },
@@ -471,10 +472,10 @@ export async function runRamActionNative(envVars, onOutput) {
     if (r.ok) {
       killed++;
       freedMB += p.memMB;
-      writeLog(`Liberado${label}: ${p.name} (PID: ${pid}) - ${p.memMB} MB`);
+      writeLog(t('Liberado{label}: {name} (PID: {pid}) - {memMB} MB', { label, name: p.name, pid, memMB: p.memMB }));
     } else {
       errors++;
-      writeLog(`ERROR liberando ${p.name} (PID: ${pid}): ${errText(r)}`);
+      writeLog(t('ERROR liberando {name} (PID: {pid}): {error}', { name: p.name, pid, error: errText(r) }));
     }
   }
 
@@ -482,16 +483,16 @@ export async function runRamActionNative(envVars, onOutput) {
     await killIfStillEligible(pid, ['safe_known', 'unknown'], '');
   }
   for (const pid of unknownPids) {
-    await killIfStillEligible(pid, ['unknown'], ' (no identificado)');
+    await killIfStillEligible(pid, ['unknown'], t(' (no identificado)'));
   }
   for (const pid of riskyPids) {
-    await killIfStillEligible(pid, ['risky'], ' (no recomendado, confirmado por el usuario)');
+    await killIfStillEligible(pid, ['risky'], t(' (no recomendado, confirmado por el usuario)'));
   }
 
   if (knownPids.length === 0 && unknownPids.length === 0 && riskyPids.length === 0) {
-    writeLog('No se seleccionaron procesos para liberar.');
+    writeLog(t('No se seleccionaron procesos para liberar.'));
   } else {
-    writeLog(`Procesos terminados: ${killed}, Errores: ${errors}, RAM liberada: ~${freedMB} MB`);
+    writeLog(t('Procesos terminados: {killed}, Errores: {errors}, RAM liberada: ~{freedMB} MB', { killed, errors, freedMB }));
   }
 
   // Liberar memoria standby via EmptyWorkingSet (mueve paginas de cada
@@ -502,62 +503,62 @@ export async function runRamActionNative(envVars, onOutput) {
   // de memoria de todos los procesos del sistema. Antes corria incluso en
   // simulacion, o sea que "Ver que va a pasar" en RAM vaciaba working sets de
   // verdad — justo lo que la simulacion promete no hacer.
-  writeLog('Liberando working sets...');
+  writeLog(t('Liberando working sets...'));
   const standbyResult = await guard(
-    'Vaciar el working set de los procesos (EmptyWorkingSet)',
+    t('Vaciar el working set de los procesos (EmptyWorkingSet)'),
     async () => {
       const r = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', EMPTY_WORKING_SETS_SCRIPT]);
       const [, done = 0, total = 0] = r.stdout.match(/TRIMMED:(\d+)\/(\d+)/) ?? [];
       return { ...r, done: Number(done), total: Number(total), ok: r.code === 0 && Number(done) > 0 };
     },
     // Sin previousValue: el estado de memoria previo no se puede restaurar.
-    { target: 'working sets del sistema' },
+    { target: t('working sets del sistema') },
     { transient: true },
   );
   if (!standbyResult.simulated) {
     writeLog(standbyResult.ok
-      ? `Working sets liberados en ${standbyResult.done} de ${standbyResult.total} procesos.`
-      : `Error al liberar working sets: no funcionó en ningún proceso. ${errText({ stderr: standbyResult.stderr })}`);
+      ? t('Working sets liberados en {done} de {total} procesos.', { done: standbyResult.done, total: standbyResult.total })
+      : t('Error al liberar working sets: no funcionó en ningún proceso. {error}', { error: errText({ stderr: standbyResult.stderr }) }));
   }
 
   // Vaciado real de la standby list (requiere administrador). Esto SI baja
   // el % de uso de RAM reportado, a diferencia de EmptyWorkingSet.
   const isAdmin = await isAdminWindows();
   if (!isAdmin) {
-    writeLog('Vaciar lista en espera: OMITIDO (requiere ejecutar el servidor como administrador).');
+    writeLog(t('Vaciar lista en espera: OMITIDO (requiere ejecutar el servidor como administrador).'));
   } else {
-    writeLog('Vaciando lista en espera (standby list)...');
+    writeLog(t('Vaciando lista en espera (standby list)...'));
     const purgeResult = await guard(
-      'Vaciar la lista en espera de memoria (standby list)',
+      t('Vaciar la lista en espera de memoria (standby list)'),
       () => spawnCapture('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-Command', PURGE_STANDBY_LIST_SCRIPT,
       ]),
-      { target: 'standby list del sistema' },
+      { target: t('standby list del sistema') },
       { transient: true },
     );
     if (!purgeResult.simulated) {
       const m = (purgeResult.stdout || '').match(/NTSTATUS:(-?\d+)\|(True|False)\|(True|False)/);
       const status = m ? parseInt(m[1], 10) : null;
       if (purgeResult.code === 0 && status === 0) {
-        writeLog('Lista en espera vaciada correctamente.');
+        writeLog(t('Lista en espera vaciada correctamente.'));
       } else if (m && (m[2] === 'False' || m[3] === 'False')) {
-        if (purgeResult.ok) reportFailure('Vaciar la lista en espera de memoria');
-        writeLog(`ERROR vaciando lista en espera: el token de administrador no tiene el privilegio necesario (SeProfileSingleProcessPrivilege=${m[2]}, SeIncreaseQuotaPrivilege=${m[3]}). Revisa la directiva de seguridad local "Asignacion de derechos de usuario".`);
+        if (purgeResult.ok) reportFailure(t('Vaciar la lista en espera de memoria'));
+        writeLog(t('ERROR vaciando lista en espera: el token de administrador no tiene el privilegio necesario (SeProfileSingleProcessPrivilege={profile}, SeIncreaseQuotaPrivilege={quota}). Revisa la directiva de seguridad local "Asignacion de derechos de usuario".', { profile: m[2], quota: m[3] }));
       } else {
-        if (purgeResult.ok) reportFailure('Vaciar la lista en espera de memoria');
-        writeLog(`ERROR vaciando lista en espera (NTSTATUS=${status ?? 'desconocido'}): ${(purgeResult.stderr || '').trim().slice(0, 200)}`);
+        if (purgeResult.ok) reportFailure(t('Vaciar la lista en espera de memoria'));
+        writeLog(t('ERROR vaciando lista en espera (NTSTATUS={status}): {stderr}', { status: status ?? t('desconocido'), stderr: (purgeResult.stderr || '').trim().slice(0, 200) }));
       }
     }
   }
 
-  writeLog('=== Liberacion de RAM - fin ===');
+  writeLog(t('=== Liberacion de RAM - fin ==='));
 
   const freeAfterMB = Math.round(freemem() / (1024 * 1024));
   const usedAfterMB = totalMB - freeAfterMB;
   const netFreedMB = Math.max(0, freeAfterMB - freeBeforeMB);
   const totalReportedFreed = dryRun ? 0 : (netFreedMB > 0 ? netFreedMB : freedMB);
 
-  writeLog(`Resultado final: ${usedAfterMB} MB usados / ${freeAfterMB} MB libres | Recuperado: ~${totalReportedFreed} MB`);
+  writeLog(t('Resultado final: {usedAfterMB} MB usados / {freeAfterMB} MB libres | Recuperado: ~{totalReportedFreed} MB', { usedAfterMB, freeAfterMB, totalReportedFreed }));
 
   return {
     ok: true,

@@ -2,6 +2,7 @@ import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
 import { parseScQc, START_TYPE_BY_CODE } from './services.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Auditor y Optimizador de Servicios OEM (Fabricantes)
@@ -13,19 +14,19 @@ import { parseScQc, START_TYPE_BY_CODE } from './services.js';
 
 const OEM_SIGNATURES = [
   // Dell
-  { id: 'dell_supportassist', oem: 'Dell', name: 'Dell SupportAssist', serviceNames: ['supportassistagent', 'dellsupportassist', 'ddvdatacollector'], desc: 'Telemetría y soporte en segundo plano de Dell.' },
-  { id: 'dell_optimizer', oem: 'Dell', name: 'Dell Optimizer Core', serviceNames: ['delloptimizerservice', 'dellclientmanagement'], desc: 'Servicio de telemetría y perfiles de Dell.' },
+  { id: 'dell_supportassist', oem: 'Dell', name: 'Dell SupportAssist', serviceNames: ['supportassistagent', 'dellsupportassist', 'ddvdatacollector'], get desc() { return t('Telemetría y soporte en segundo plano de Dell.'); } },
+  { id: 'dell_optimizer', oem: 'Dell', name: 'Dell Optimizer Core', serviceNames: ['delloptimizerservice', 'dellclientmanagement'], get desc() { return t('Servicio de telemetría y perfiles de Dell.'); } },
   // HP
-  { id: 'hp_analytics', oem: 'HP', name: 'HP Analytics & Touchpoint', serviceNames: ['hptouchpointanalytics', 'hpanalyticsservice', 'hpapphelpercap'], desc: 'Recolección de telemetría y diagnósticos de HP.' },
-  { id: 'hp_network', oem: 'HP', name: 'HP Network Optimizer Cap', serviceNames: ['hpnetworkcap', 'hpcommrecovery'], desc: 'Gestor de conectividad en segundo plano de HP.' },
+  { id: 'hp_analytics', oem: 'HP', name: 'HP Analytics & Touchpoint', serviceNames: ['hptouchpointanalytics', 'hpanalyticsservice', 'hpapphelpercap'], get desc() { return t('Recolección de telemetría y diagnósticos de HP.'); } },
+  { id: 'hp_network', oem: 'HP', name: 'HP Network Optimizer Cap', serviceNames: ['hpnetworkcap', 'hpcommrecovery'], get desc() { return t('Gestor de conectividad en segundo plano de HP.'); } },
   // Lenovo
-  { id: 'lenovo_vantage', oem: 'Lenovo', name: 'Lenovo Vantage / System Interface', serviceNames: ['imcontrollerservice', 'lenovovantageservice'], desc: 'Interfaz de telemetría y servicios de Lenovo.' },
+  { id: 'lenovo_vantage', oem: 'Lenovo', name: 'Lenovo Vantage / System Interface', serviceNames: ['imcontrollerservice', 'lenovovantageservice'], get desc() { return t('Interfaz de telemetría y servicios de Lenovo.'); } },
   // ASUS
-  { id: 'asus_armoury', oem: 'ASUS', name: 'ASUS Armoury Crate Services', serviceNames: ['armourycratecontrolinterface', 'asusroglslservice', 'asussoftwaremanager', 'asuslinknear'], desc: 'Servicios de iluminación y telemetría de ASUS.' },
+  { id: 'asus_armoury', oem: 'ASUS', name: 'ASUS Armoury Crate Services', serviceNames: ['armourycratecontrolinterface', 'asusroglslservice', 'asussoftwaremanager', 'asuslinknear'], get desc() { return t('Servicios de iluminación y telemetría de ASUS.'); } },
   // Razer
-  { id: 'razer_synapse', oem: 'Razer', name: 'Razer Synapse Background Services', serviceNames: ['razersynapseservice', 'razercentralservice', 'razerchromastreaming'], desc: 'Servicios de sincronización y telemetría de periféricos Razer.' },
+  { id: 'razer_synapse', oem: 'Razer', name: 'Razer Synapse Background Services', serviceNames: ['razersynapseservice', 'razercentralservice', 'razerchromastreaming'], get desc() { return t('Servicios de sincronización y telemetría de periféricos Razer.'); } },
   // Corsair
-  { id: 'corsair_icue', oem: 'Corsair', name: 'Corsair iCUE Services', serviceNames: ['corsairservice', 'corsairgamingaudioconfigservice'], desc: 'Controlador de iluminación y métricas de Corsair.' },
+  { id: 'corsair_icue', oem: 'Corsair', name: 'Corsair iCUE Services', serviceNames: ['corsairservice', 'corsairgamingaudioconfigservice'], get desc() { return t('Controlador de iluminación y métricas de Corsair.'); } },
 ];
 
 export function matchOemService(serviceName, displayName = '') {
@@ -67,7 +68,7 @@ export async function runOemDebloatScanNative(onOutput) {
   const paths = prepareReport('oemdebloat');
   const { today, reportPath } = paths;
 
-  onOutput('Auditando servicios de fabricantes y suites OEM...');
+  onOutput(t('Auditando servicios de fabricantes y suites OEM...'));
   let allServices = [];
 
   const r = await spawnCapture('wmic', [
@@ -117,19 +118,19 @@ export async function runOemDebloatScanNative(onOutput) {
   }
 
   const lines = [
-    `# Reporte de Servicios y Bloatware OEM - ${today}`, '',
-    `## Resumen de Diagnóstico`, '',
-    `- **Servicios OEM Detectados**: ${unread ? 'sin datos' : detectedOemServices.length}`,
-    `- **Con inicio automático en arranque**: ${unread ? 'sin datos' : detectedOemServices.filter((s) => s.isAuto).length}`,
+    t('# Reporte de Servicios y Bloatware OEM - {today}', { today }), '',
+    t('## Resumen de Diagnóstico'), '',
+    t('- **Servicios OEM Detectados**: {unread}', { unread: unread ? t('sin datos') : detectedOemServices.length }),
+    t('- **Con inicio automático en arranque**: {unread}', { unread: unread ? t('sin datos') : detectedOemServices.filter((s) => s.isAuto).length }),
     '',
-    `## Lista de Servicios de Fabricantes`, '',
+    t('## Lista de Servicios de Fabricantes'), '',
   ];
 
   lines.push('```');
   if (unread) {
-    lines.push('Sin datos: no se pudieron consultar los servicios de Windows.');
+    lines.push(t('Sin datos: no se pudieron consultar los servicios de Windows.'));
   } else if (detectedOemServices.length === 0) {
-    lines.push('[LIMPIO] No se detectaron servicios pesados de fabricantes OEM.');
+    lines.push(t('[LIMPIO] No se detectaron servicios pesados de fabricantes OEM.'));
   } else {
     detectedOemServices.forEach((s, idx) => {
       lines.push(`[${idx + 1}] [${s.oem}] ${s.name} (${s.serviceName}) -> ${s.startMode} [${s.state}]`);
@@ -156,12 +157,12 @@ export async function runOemDebloatActionNative(envVars, onOutput, onProgress) {
   const rawServices = String(envVars.SERVICES || envVars.ITEMS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   if (rawServices.length === 0) {
-    const err = new Error('No se seleccionó ningún servicio OEM para optimizar.');
+    const err = new Error(t('No se seleccionó ningún servicio OEM para optimizar.'));
     err.statusCode = 400;
     throw err;
   }
 
-  writeLog(`Iniciando optimización de servicios OEM a modo [${targetMode.toUpperCase()}] (Modo: ${dryRun ? 'SIMULACIÓN' : 'APLICAR'})...`);
+  writeLog(t('Iniciando optimización de servicios OEM a modo [{targetMode}] (Modo: {mode})...', { targetMode: targetMode.toUpperCase(), mode: dryRun ? t('SIMULACIÓN') : t('APLICAR') }));
 
   for (let i = 0; i < rawServices.length; i++) {
     const svc = rawServices[i];
@@ -171,23 +172,23 @@ export async function runOemDebloatActionNative(envVars, onOutput, onProgress) {
     const qc = await spawnCapture('sc.exe', ['qc', svc]);
     const info = qc.code === 0 ? parseScQc(qc.stdout) : null;
     if (!info) {
-      if (!dryRun) reportFailure(`Leer el servicio ${svc}`);
-      writeLog(`- ${svc}: no se pudo leer su configuración actual; no se toca.`);
+      if (!dryRun) reportFailure(t('Leer el servicio {svc}', { svc }));
+      writeLog(t('- {svc}: no se pudo leer su configuración actual; no se toca.', { svc }));
       continue;
     }
     if (!matchOemService(svc, info.displayName)) {
-      writeLog(`- ${svc}: No es un servicio de fabricante conocido; no se toca.`);
+      writeLog(t('- {svc}: No es un servicio de fabricante conocido; no se toca.', { svc }));
       continue;
     }
     const prevStart = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
 
     if (prevStart === targetMode) {
-      writeLog(`- ${svc}: Ya está configurado en inicio ${targetMode}.`);
+      writeLog(t('- {svc}: Ya está configurado en inicio {targetMode}.', { svc, targetMode }));
       continue;
     }
 
     const result = await guard(
-      `Configurar servicio OEM ${svc} a inicio ${targetMode}`,
+      t('Configurar servicio OEM {svc} a inicio {targetMode}', { svc, targetMode }),
       () => spawnCapture('sc.exe', ['config', svc, 'start=', targetMode]),
       {
         target: `Service\\${svc}`,
@@ -198,11 +199,11 @@ export async function runOemDebloatActionNative(envVars, onOutput, onProgress) {
 
     if (result.simulated) continue;
     if (result.ok) {
-      writeLog(`- ${svc}: Configurado correctamente a inicio ${targetMode}.`);
+      writeLog(t('- {svc}: Configurado correctamente a inicio {targetMode}.', { svc, targetMode }));
     } else {
-      writeLog(`- Error configurando ${svc}: ${errText(result)}`);
+      writeLog(t('- Error configurando {svc}: {error}', { svc, error: errText(result) }));
     }
   }
 
-  writeLog('Optimización de servicios OEM finalizada.');
+  writeLog(t('Optimización de servicios OEM finalizada.'));
 }

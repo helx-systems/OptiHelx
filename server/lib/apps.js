@@ -1,27 +1,12 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, LONG_COMMAND_MS,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, LONG_COMMAND_MS, loadItems,
 } from './shared.js';
+import { parseWingetTable } from './winget.js';
 
-function parseWingetList(stdout) {
-  const apps = [];
-  let started = false;
-  for (const line of stdout.split(/\r?\n/)) {
-    if (!started) {
-      if (line.startsWith('---')) { started = true; }
-      continue;
-    }
-    if (!line.trim()) continue;
-    const parts = line.split(/\s{2,}/).map((s) => s.trim());
-    if (parts.length < 3) continue;
-    apps.push({
-      name: parts[0],
-      id: parts[1],
-      version: parts[2] || '',
-      source: parts.length >= 4 ? parts[parts.length - 1] : '',
-    });
-  }
-  return apps;
-}
+/** Un id recortado por winget ("...") no sirve para desinstalar. */
+const parseWingetList = (stdout) => (parseWingetTable(stdout)?.rows ?? [])
+  .map(({ cells: [name, id, version, ...rest] }) => ({ name, id, version, source: rest.at(-1) ?? '' }))
+  .filter((a) => a.name && a.id && a.version && !a.id.includes('…'));
 
 export async function runAppsScanNative(onOutput) {
   const paths = prepareReport('apps');
@@ -105,6 +90,7 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
     return;
   }
 
+  const names = new Map((loadItems('apps') ?? []).map((a) => [a.id, a.name]));
   let uninstalled = 0, errors = 0, skipped = 0;
 
   for (const [i, id] of ids.entries()) {
@@ -125,8 +111,8 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
 
     writeLog(`Desinstalando: ${id}...`);
     const r = await guard(
-      `Desinstalar ${id}`,
-      () => spawnCapture('winget', ['uninstall', '--id', id, '--silent', '--accept-source-agreements'], LONG_COMMAND_MS),
+      `Desinstalar ${names.has(id) ? `${names.get(id)} (${id})` : id}`,
+      () => spawnCapture('winget', ['uninstall', '--id', id, '--exact', '--silent', '--accept-source-agreements'], LONG_COMMAND_MS),
       // Sin previousValue: desinstalar no se puede deshacer desde la app.
       { target: id },
     );

@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isCancelled, LONG_COMMAND_MS,
+  spawnCapture, makeLogger, makeGuard, planChange, prepareReport, finishReport, errText, reportFailure, isCancelled, LONG_COMMAND_MS,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -267,13 +267,14 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
   }
 
   // 3. Manejo de Micro-Benchmark de Velocidad
+  const requestedDrive = rawDisks.find((disk) => /^[A-Za-z]:?$/.test(disk));
   if (rawActions.includes('benchmark') && dryRun) {
     writeLog('[SIMULACION] Medir la velocidad escribiendo y leyendo un archivo temporal de 64 MB.');
+    planChange('smartdisk', `Medir la velocidad${requestedDrive ? ` de ${requestedDrive[0].toUpperCase()}:` : ''} con un archivo temporal de 64 MB, que se borra al terminar`, null);
     results.push({ action: 'DISK_BENCHMARK', ok: true, simulated: true });
   } else if (rawActions.includes('benchmark') && !isCancelled()) {
     if (onProgress) onProgress({ percent: 80, message: 'Ejecutando micro-benchmark de velocidad...' });
     writeLog('Iniciando micro-benchmark secuencial de velocidad (64 MB)...');
-    const requestedDrive = rawDisks.find((disk) => /^[A-Za-z]:?$/.test(disk));
     try {
       const bench = await runDiskSpeedBenchmark(requestedDrive || null);
       results.push({

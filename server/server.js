@@ -464,7 +464,7 @@ app.get('/api/health-score', safeHandler(async (_req, res) => {
 }));
 
 app.post('/api/quick-optimize', rateLimit({
-  windowMs: 15 * 60 * 1000, max: 10, message: limiterMsg(15), handler: onLimit,
+  windowMs: 15 * 60 * 1000, max: 20, message: limiterMsg(15), handler: onLimit,
 }), safeHandler((req, res) => {
   const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
   const rawActions = req.body?.actions;

@@ -57,7 +57,7 @@ export const PROFILES = [
   {
     id: 'dev',
     name: 'Perfil Desarrollador & Compilación',
-    desc: 'Purga cachés de compiladores (npm, pip, cargo, uv), renueva la pila DNS y libera memoria standby retenida.',
+    desc: 'Purga cachés de compiladores (npm, pip, cargo, uv) y temporales de más de 24 horas, renueva la pila DNS y libera memoria standby retenida.',
     icon: 'dev',
     accent: 'var(--color-info, #47bfff)',
     steps: [

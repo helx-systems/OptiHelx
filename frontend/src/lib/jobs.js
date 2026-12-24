@@ -91,9 +91,10 @@ async function request(path, options) {
 /**
  * Pide un trabajo. No lanza: si no se pudo iniciar, el motivo queda como error en
  * la misma clave, que es donde la pantalla ya lo esta mirando.
+ * Devuelve el id solo si el servidor acepto este pedido.
  */
 export async function start(key, path, body = {}, { method = 'POST', meta = {} } = {}) {
-  if (isLive(jobs.get(key))) return;
+  if (isLive(jobs.get(key))) return undefined;
   const local = {
     id: null, key, meta, modules: [], dryRun: body.dryRun === true, startedAt: Date.now(), finishedAt: null,
     progress: null, error: null, result: null, changes: 0, log: [],
@@ -109,7 +110,7 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
       // Los eventos pueden haber llegado antes que esta respuesta: no retroceder.
       if (!jobs.get(key).id) put({ ...data.job, log: [] });
       notify();
-      return;
+      return res.status === 202 ? data.job.id : undefined;
     }
     if (res.status === 409 && data?.job) failure = `Espera a que termine: ${describeJob(data.job).title}.`;
     else if (res.status === 429) failure = RATE_LIMIT_MSG;
@@ -119,9 +120,10 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
   }
   // Si el stream ya mostro el trabajo, se inicio aunque la respuesta se perdiera.
   const now = jobs.get(key);
-  if (now.id && (isLive(now) || now.startedAt >= local.startedAt)) return;
+  if (now.id && (isLive(now) || now.startedAt >= local.startedAt)) return undefined;
   put({ ...local, status: 'error', error: failure, finishedAt: Date.now() });
   notify();
+  return undefined;
 }
 
 export const startScan = (module, body) => start(`scan:${module}`, `/scan/${module}`, body);

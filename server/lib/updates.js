@@ -4,6 +4,7 @@ import {
   spawnCapture, commandExists, padRight,
   makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS, loadItems,
 } from './shared.js';
+import { parseWingetTable } from './winget.js';
 
 // ═══════════════════════════════════════════════════════
 // Escaneo y Aplicación de Actualizaciones (updates.js)
@@ -153,11 +154,8 @@ export async function checkWingetUpdates() {
   const r = await spawnCapture('winget', [
     'upgrade', '--disable-interactivity', '--accept-source-agreements',
   ]);
-  // Los titulos salen en el idioma de Windows; la linea de guiones y el orden no cambian.
-  const lines = r.stdout.split(/\r?\n/).map((l) => l.split('\r').pop());
-  const isRule = (l) => /^-{5,}\s*$/.test(l);
-  const rule = lines.findIndex(isRule);
-  if (rule < 1) {
+  const table = parseWingetTable(r.stdout);
+  if (!table) {
     // Codigos con que winget dice "no hay ninguna"; Node los entrega sin signo.
     const none = [0, -1978335212, -1978335189].includes(r.code | 0);
     return none
@@ -165,20 +163,13 @@ export async function checkWingetUpdates() {
       : { count: 0, error: true, items: [], block: `Error al ejecutar winget: ${errText(r) || 'código ' + r.code}` };
   }
 
-  const header = lines[rule - 1];
-  const [, idCol, verCol, availCol, sourceCol] = [...header.matchAll(/\S+/g)].map((m) => m.index);
-  // Puede venir una segunda tabla (paquetes que hay que pedir por nombre): no entra.
-  const next = lines.findIndex((l, n) => n > rule && isRule(l));
-  const rows = lines.slice(rule + 1, next < 0 ? undefined : next - 1);
-
+  const { header } = table;
   const items = [];
   const dataRows = [];
-  for (const row of rows) {
-    const [name, id, currentVersion, availableVersion, source] = [[0, idCol], [idCol, verCol], [verCol, availCol], [availCol, sourceCol], [sourceCol]]
-      .map(([from, to]) => (from === undefined ? '' : row.slice(from, to).trim()));
+  for (const { line, cells: [name, id, currentVersion, availableVersion, source] } of table.rows) {
     // El pie ("2 actualizaciones disponibles.") no llega a la columna de version nueva.
     if (!name || !id || !availableVersion) continue;
-    dataRows.push(row);
+    dataRows.push(line);
     items.push({ id, name, manager: 'winget', currentVersion, availableVersion, source: source || 'winget' });
   }
 

@@ -1,8 +1,8 @@
-import { rm, readdir, stat, unlink, realpath } from 'fs/promises';
+import { lstat, rm, readdir, stat, unlink, realpath } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
-  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure, isCancelled, spawnCapture,
+  WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure, isCancelled, spawnCapture, planChange,
 } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
@@ -17,34 +17,45 @@ import {
 // 5. Diario de cambios persistido en changes.json.
 // ═══════════════════════════════════════════════════════
 
+// La mas reciente: lo recien copiado o descomprimido conserva una modificacion vieja.
+const lastTouched = (info) => Math.max(info.mtimeMs, info.birthtimeMs);
+
 /**
- * Calcula el tamaño en bytes de un directorio de forma recursiva.
- * Tolera archivos bloqueados o sin permisos.
+ * Tamaño de un directorio y fecha mas reciente de lo que contiene, de forma recursiva.
+ * Tolera archivos bloqueados o sin permisos; si algo no se pudo ver, `newest` es Infinity.
  */
-async function getDirSizeBytes(dirPath) {
-  if (!dirPath || !existsSync(dirPath)) return 0;
-  let total = 0;
+async function dirStats(dirPath) {
+  const total = { bytes: 0, newest: 0 };
+  if (!dirPath || !existsSync(dirPath)) return total;
+  const see = (time) => { total.newest = Math.max(total.newest, time); };
+  const unseen = (err) => { if (unreadable(err)) see(Infinity); };
   try {
+    see(lastTouched(await stat(dirPath)));
     const entries = await readdir(dirPath, { withFileTypes: true });
     for (const entry of entries) {
       if (isCancelled()) break;
       const full = join(dirPath, entry.name);
       try {
         if (entry.isDirectory()) {
-          total += await getDirSizeBytes(full);
+          const sub = await dirStats(full);
+          total.bytes += sub.bytes;
+          see(sub.newest);
         } else if (entry.isFile()) {
           const info = await stat(full);
-          total += info.size;
+          total.bytes += info.size;
+          see(lastTouched(info));
         }
-      } catch {
-        // archivo bloqueado o sin permisos — ignorar
+      } catch (err) {
+        unseen(err);
       }
     }
-  } catch {
-    // directorio no accesible
+  } catch (err) {
+    unseen(err);
   }
   return total;
 }
+
+const getDirSizeBytes = async (dirPath) => (await dirStats(dirPath)).bytes;
 
 /** Calcula tamaño en Megabytes redondeado a un decimal. */
 export async function getDirSizeMB(dirPath) {
@@ -59,8 +70,11 @@ const unreadable = (err) => (err.code === 'ENOENT' ? 0 : 1);
  * Borra el contenido (archivos y subcarpetas) de dirPath sin borrar dirPath en sí.
  * Antes de tocar nada, resuelve symlinks/junctions reales y rechaza si el resultado
  * es una raíz de disco o está a profundidad <= 1 (ej. "C:\", "C:\Windows", "C:\Program Files").
+ *
+ * Con `dryRun` cuenta lo que borraria, sin tocarlo. Con `minAgeMs` deja lo mas reciente que
+ * eso, y entera la carpeta que tenga algo reciente dentro.
  */
-export async function removeDirContents(dirPath) {
+export async function removeDirContents(dirPath, { dryRun = false, minAgeMs = 0 } = {}) {
   let deleted = 0;
   let errors = 0;
   let freedBytes = 0;
@@ -85,20 +99,27 @@ export async function removeDirContents(dirPath) {
     return { deleted, errors: unreadable(err), freedBytes };
   }
 
+  const recent = (time) => minAgeMs > 0 && time > Date.now() - minAgeMs;
   for (const entry of entries) {
     if (isCancelled()) break;
     const full = join(realDirPath, entry.name);
     let size = 0;
     try {
       if (entry.isDirectory()) {
-        size = await getDirSizeBytes(full);
+        const { bytes, newest } = await dirStats(full);
         if (isCancelled()) break;
-        await rm(full, { recursive: true, force: true });
+        if (recent(newest)) {
+          if (newest === Infinity) errors++;
+          continue;
+        }
+        size = bytes;
+        if (!dryRun) await rm(full, { recursive: true, force: true });
         deleted++;
         freedBytes += size;
       } else {
-        const info = await stat(full);
-        await unlink(full);
+        const info = await lstat(full); // de un enlace, el enlace
+        if (recent(lastTouched(info))) continue;
+        if (!dryRun) await unlink(full);
         deleted++;
         freedBytes += info.size;
       }
@@ -116,9 +137,9 @@ export async function removeDirContents(dirPath) {
 }
 
 /**
- * Borra archivos específicos dentro de dirPath que coincidan con regexPattern.
+ * Borra (o cuenta, con dryRun) los archivos de dirPath que coincidan con regexPattern.
  */
-async function removeMatchingFiles(dirPath, regexPattern) {
+async function removeMatchingFiles(dirPath, regexPattern, dryRun) {
   let deleted = 0;
   let errors = 0;
   let freedBytes = 0;
@@ -147,7 +168,7 @@ async function removeMatchingFiles(dirPath, regexPattern) {
       const full = join(realDirPath, entry.name);
       try {
         const info = await stat(full);
-        await unlink(full);
+        if (!dryRun) await unlink(full);
         deleted++;
         freedBytes += info.size;
       } catch {
@@ -235,7 +256,7 @@ export async function deleteOldDownloads(ageDays, { dryRun = false } = {}) {
     const filePath = join(downloadsPath, name);
     try {
       const info = await stat(filePath);
-      if (info.isFile() && Math.max(info.mtimeMs, info.birthtimeMs) < cutoff) {
+      if (info.isFile() && lastTouched(info) < cutoff) {
         files.push({ name, mb: Math.round((info.size / (1024 * 1024)) * 10) / 10, bytes: info.size });
         old.push({ path: filePath, size: info.size });
       }
@@ -320,6 +341,9 @@ async function emptyRecycleBinNative() {
 // Whitelist de Categorías de Limpieza Seguras
 // ═══════════════════════════════════════════════════════
 
+// Un instalador o un programa abierto usa lo que dejo en TEMP hace un rato.
+const TEMP_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+
 export function getSafeTargets() {
   const localAppData = process.env.LOCALAPPDATA || '';
   const appData = process.env.APPDATA || '';
@@ -328,8 +352,9 @@ export function getSafeTargets() {
 
   return {
     temp: {
-      name: 'Archivos temporales del sistema',
+      name: 'Archivos temporales de más de 24 horas',
       safety: 'SAFE',
+      minAgeMs: TEMP_MIN_AGE_MS,
       paths: [
         process.env.TEMP,
         join(WINDIR, 'Temp'),
@@ -396,19 +421,6 @@ export function getSafeTargets() {
         join(localAppData, 'Vivaldi', 'User Data', 'Default', 'Cache'),
         join(localAppData, 'Opera Software', 'Opera Stable', 'Cache'),
       ],
-      customScan: async () => {
-        let mb = 0;
-        try {
-          const ffRoot = join(appData, 'Mozilla', 'Firefox', 'Profiles');
-          const profiles = await readdir(ffRoot);
-          for (const profile of profiles) {
-            for (const sub of ['cache2', 'startupCache']) {
-              mb += await getDirSizeMB(join(ffRoot, profile, sub));
-            }
-          }
-        } catch {}
-        return mb;
-      },
       customClean: async (dryRun) => {
         let deleted = 0;
         let errors = 0;
@@ -418,15 +430,10 @@ export function getSafeTargets() {
           const profiles = await readdir(ffRoot);
           for (const profile of profiles) {
             for (const sub of ['cache2', 'startupCache']) {
-              const target = join(ffRoot, profile, sub);
-              if (dryRun) {
-                freedBytes += await getDirSizeBytes(target);
-              } else {
-                const r = await removeDirContents(target);
-                deleted += r.deleted;
-                errors += r.errors;
-                freedBytes += r.freedBytes;
-              }
+              const r = await removeDirContents(join(ffRoot, profile, sub), { dryRun });
+              deleted += r.deleted;
+              errors += r.errors;
+              freedBytes += r.freedBytes;
             }
           }
         } catch (err) {
@@ -439,30 +446,9 @@ export function getSafeTargets() {
       name: 'Caché de miniaturas de Windows Explorer',
       safety: 'SAFE',
       paths: [],
-      customScan: async () => {
-        const explorerDir = join(localAppData, 'Microsoft', 'Windows', 'Explorer');
-        let total = 0;
-        try {
-          const entries = await readdir(explorerDir, { withFileTypes: true });
-          for (const e of entries) {
-            if (e.isFile() && /^(thumbcache|iconcache)_.*\.db$/i.test(e.name)) {
-              try {
-                const info = await stat(join(explorerDir, e.name));
-                total += info.size;
-              } catch {}
-            }
-          }
-        } catch {}
-        return Math.round((total / (1024 * 1024)) * 10) / 10;
-      },
-      customClean: async (dryRun) => {
-        const explorerDir = join(localAppData, 'Microsoft', 'Windows', 'Explorer');
-        if (dryRun) {
-          const bytes = (await getDirSizeMB(explorerDir)) * 1024 * 1024;
-          return { deleted: 0, errors: 0, freedBytes: bytes };
-        }
-        return removeMatchingFiles(explorerDir, /^(thumbcache|iconcache)_.*\.db$/i);
-      },
+      customClean: (dryRun) => removeMatchingFiles(
+        join(localAppData, 'Microsoft', 'Windows', 'Explorer'), /^(thumbcache|iconcache)_.*\.db$/i, dryRun,
+      ),
     },
     recycle: {
       name: 'Papelera de reciclaje',
@@ -474,6 +460,18 @@ export function getSafeTargets() {
     },
   };
 }
+
+/** Limpia una categoría o, con dryRun, cuenta lo que se borraría: el recorrido es el mismo. */
+async function cleanTarget({ paths, minAgeMs, customClean }, dryRun) {
+  const total = { deleted: 0, errors: 0, freedBytes: 0 };
+  const add = (r) => { for (const key of Object.keys(total)) total[key] += r[key]; };
+  for (const p of paths) add(await removeDirContents(p, { dryRun, minAgeMs }));
+  if (customClean) add(await customClean(dryRun));
+  return total;
+}
+
+const toMB = (bytes) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
+const countOf = (n) => `${n} elemento${n === 1 ? '' : 's'}`;
 
 // ═══════════════════════════════════════════════════════
 // Escaneo de Almacenamiento
@@ -493,14 +491,16 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   let grandTotalMB = 0;
 
   // 1. Temporales
-  let tempMB = 0;
-  for (const p of targets.temp.paths) tempMB += await getDirSizeMB(p);
-  tempMB = Math.round(tempMB * 10) / 10;
+  const measure = async (target) => toMB((await cleanTarget(target, true)).freedBytes);
+  const tempOf = (path) => measure({ ...targets.temp, paths: [path] });
+  const userTempMB = await tempOf(process.env.TEMP);
+  const winTempMB = await tempOf(join(WINDIR, 'Temp'));
+  const tempMB = Math.round((userTempMB + winTempMB) * 10) / 10;
   summary.temp = { total_mb: tempMB, error: false };
   grandTotalMB += tempMB;
-  lines.push(line(`## Archivos Temporales (${tempMB} MB)`));
-  lines.push(line(`- Temporales de usuario (%TEMP%): ${await getDirSizeMB(process.env.TEMP)} MB`));
-  lines.push(line(`- Temporales de Windows (%WINDIR%\\Temp): ${await getDirSizeMB(join(WINDIR, 'Temp'))} MB`));
+  lines.push(line(`## Archivos Temporales de más de 24 horas (${tempMB} MB)`));
+  lines.push(line(`- Temporales de usuario (%TEMP%): ${userTempMB} MB`));
+  lines.push(line(`- Temporales de Windows (%WINDIR%\\Temp): ${winTempMB} MB`));
   lines.push(line(''));
 
   // 2. Windows Update
@@ -548,10 +548,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   lines.push(line(''));
 
   // 6. Navegadores
-  let browserMB = 0;
-  for (const p of targets.browserCache.paths) browserMB += await getDirSizeMB(p);
-  browserMB += await targets.browserCache.customScan();
-  browserMB = Math.round(browserMB * 10) / 10;
+  const browserMB = await measure(targets.browserCache);
   summary.browser_cache = { total_mb: browserMB, error: false };
   grandTotalMB += browserMB;
   lines.push(line(`## Caché de Navegadores Web (${browserMB} MB)`));
@@ -559,7 +556,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   lines.push(line(''));
 
   // 7. Miniaturas
-  const thumbMB = await targets.thumbnails.customScan();
+  const thumbMB = await measure(targets.thumbnails);
   summary.thumbnails = { total_mb: thumbMB, error: false };
   grandTotalMB += thumbMB;
   lines.push(line(`## Miniaturas de Explorador (${thumbMB} MB)`));
@@ -596,7 +593,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   lines.push(line(`**Espacio Total Recuperable Estimado: ${grandTotalMB >= 1024 ? (grandTotalMB / 1024).toFixed(2) + ' GB' : grandTotalMB + ' MB'}**`));
 
   const cleanupItems = [
-    { key: 'temp', label: targets.temp.name, sizeMB: tempMB, safety: targets.temp.safety, hint: '%TEMP% y Windows\\Temp' },
+    { key: 'temp', label: targets.temp.name, sizeMB: tempMB, safety: targets.temp.safety, hint: '%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca' },
     { key: 'windowsUpdate', label: targets.windowsUpdate.name, sizeMB: winUpdateMB, safety: targets.windowsUpdate.safety, hint: 'Instaladores descargados ya aplicados' },
     { key: 'crashDumps', label: targets.crashDumps.name, sizeMB: crashMB, safety: targets.crashDumps.safety, hint: 'Crash dumps y reportes pasados' },
     { key: 'devCache', label: targets.devCache.name, sizeMB: devMB, safety: targets.devCache.safety, hint: 'npm, pip, yarn, nuget, vscode' },
@@ -638,6 +635,17 @@ export function reportDownloads({ error, deleted, failed = 0, recycledBytes = 0 
   return failed ? `${sent}. ${failed} no se pudieron enviar y siguen en Descargas.` : sent;
 }
 
+const LOG_LABELS = {
+  temp: 'Temporales',
+  windowsUpdate: 'Windows Update Cache',
+  crashDumps: 'Crash Dumps & WER',
+  devCache: 'Cachés de Desarrollo',
+  shaderCache: 'Cachés de Shaders GPU',
+  browserCache: 'Caché de Navegadores',
+  thumbnails: 'Miniaturas Explorer',
+};
+const MAX_PLAN_NAMES = 100;
+
 export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('cleanup', onOutput);
   const dryRun = envVars.DRY_RUN === 'true';
@@ -669,141 +677,18 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       onProgress({ current: i + 1, total: categoryList.length, percentage: Math.round(((i + 1) / categoryList.length) * 100) });
     }
 
-    if (cat === 'temp') {
+    if (LOG_LABELS[cat]) {
+      const r = await cleanTarget(targets[cat], dryRun);
+      const size = `${toMB(r.freedBytes).toFixed(1)} MB (${countOf(r.deleted)})`;
       if (dryRun) {
-        let mb = 0;
-        for (const p of targets.temp.paths) mb += await getDirSizeMB(p);
-        writeLog(`[SIMULACION] Temporales: se liberarian ~${mb} MB`);
+        writeLog(`[SIMULACION] ${LOG_LABELS[cat]}: se liberarian ~${size}`);
+        if (r.errors) writeLog(`  ${countOf(r.errors)} sin permiso de lectura: se quedan como están.`);
+        if (r.deleted) planChange('cleanup', `${targets[cat].name}: borrar ${size}`, false);
       } else {
-        let freed = 0;
-        let del = 0;
-        for (const p of targets.temp.paths) {
-          const r = await removeDirContents(p);
-          freed += r.freedBytes;
-          totalErrors += r.errors;
-          del += r.deleted;
-        }
-        totalFreedBytes += freed;
-        totalDeletedFiles += del;
-        writeLog(`Temporales: liberados ${(freed / (1024 * 1024)).toFixed(1)} MB (${del} elementos)`);
-      }
-    }
-
-    if (cat === 'windowsUpdate') {
-      if (dryRun) {
-        let mb = 0;
-        for (const p of targets.windowsUpdate.paths) mb += await getDirSizeMB(p);
-        writeLog(`[SIMULACION] Windows Update Cache: se liberarian ~${mb} MB`);
-      } else {
-        let freed = 0;
-        let del = 0;
-        for (const p of targets.windowsUpdate.paths) {
-          const r = await removeDirContents(p);
-          freed += r.freedBytes;
-          totalErrors += r.errors;
-          del += r.deleted;
-        }
-        totalFreedBytes += freed;
-        totalDeletedFiles += del;
-        writeLog(`Windows Update Cache: liberados ${(freed / (1024 * 1024)).toFixed(1)} MB`);
-      }
-    }
-
-    if (cat === 'crashDumps') {
-      if (dryRun) {
-        let mb = 0;
-        for (const p of targets.crashDumps.paths) mb += await getDirSizeMB(p);
-        writeLog(`[SIMULACION] Crash Dumps & WER: se liberarian ~${mb} MB`);
-      } else {
-        let freed = 0;
-        let del = 0;
-        for (const p of targets.crashDumps.paths) {
-          const r = await removeDirContents(p);
-          freed += r.freedBytes;
-          totalErrors += r.errors;
-          del += r.deleted;
-        }
-        totalFreedBytes += freed;
-        totalDeletedFiles += del;
-        writeLog(`Crash Dumps & WER: liberados ${(freed / (1024 * 1024)).toFixed(1)} MB`);
-      }
-    }
-
-    if (cat === 'devCache') {
-      if (dryRun) {
-        let mb = 0;
-        for (const p of targets.devCache.paths) mb += await getDirSizeMB(p);
-        writeLog(`[SIMULACION] Cachés de Desarrollo (npm/pip/yarn/nuget/vscode): se liberarian ~${mb} MB`);
-      } else {
-        let freed = 0;
-        let del = 0;
-        for (const p of targets.devCache.paths) {
-          const r = await removeDirContents(p);
-          freed += r.freedBytes;
-          totalErrors += r.errors;
-          del += r.deleted;
-        }
-        totalFreedBytes += freed;
-        totalDeletedFiles += del;
-        writeLog(`Cachés de Desarrollo: liberados ${(freed / (1024 * 1024)).toFixed(1)} MB`);
-      }
-    }
-
-    if (cat === 'shaderCache') {
-      if (dryRun) {
-        let mb = 0;
-        for (const p of targets.shaderCache.paths) mb += await getDirSizeMB(p);
-        writeLog(`[SIMULACION] Cachés de Shaders GPU: se liberarian ~${mb} MB`);
-      } else {
-        let freed = 0;
-        let del = 0;
-        for (const p of targets.shaderCache.paths) {
-          const r = await removeDirContents(p);
-          freed += r.freedBytes;
-          totalErrors += r.errors;
-          del += r.deleted;
-        }
-        totalFreedBytes += freed;
-        totalDeletedFiles += del;
-        writeLog(`Cachés de Shaders GPU: liberados ${(freed / (1024 * 1024)).toFixed(1)} MB`);
-      }
-    }
-
-    if (cat === 'browserCache') {
-      if (dryRun) {
-        let mb = 0;
-        for (const p of targets.browserCache.paths) mb += await getDirSizeMB(p);
-        mb += await targets.browserCache.customScan();
-        writeLog(`[SIMULACION] Caché de Navegadores: se liberarian ~${mb.toFixed(1)} MB`);
-      } else {
-        let freed = 0;
-        let del = 0;
-        for (const p of targets.browserCache.paths) {
-          const r = await removeDirContents(p);
-          freed += r.freedBytes;
-          totalErrors += r.errors;
-          del += r.deleted;
-        }
-        const ff = await targets.browserCache.customClean(false);
-        freed += ff.freedBytes;
-        totalErrors += ff.errors;
-        del += ff.deleted;
-        totalFreedBytes += freed;
-        totalDeletedFiles += del;
-        writeLog(`Caché de Navegadores: liberados ${(freed / (1024 * 1024)).toFixed(1)} MB`);
-      }
-    }
-
-    if (cat === 'thumbnails') {
-      if (dryRun) {
-        const r = await targets.thumbnails.customClean(true);
-        writeLog(`[SIMULACION] Miniaturas Explorer: se liberarian ${(r.freedBytes / (1024 * 1024)).toFixed(1)} MB (${r.deleted} archivos)`);
-      } else {
-        const r = await targets.thumbnails.customClean(false);
         totalFreedBytes += r.freedBytes;
         totalErrors += r.errors;
         totalDeletedFiles += r.deleted;
-        writeLog(`Miniaturas Explorer: liberados ${(r.freedBytes / (1024 * 1024)).toFixed(1)} MB (${r.deleted} archivos)`);
+        writeLog(`${LOG_LABELS[cat]}: liberados ${size}`);
       }
     }
 
@@ -812,6 +697,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         const rb = await measureRecycleBin();
         if (!rb.ok) writeLog(reportRecycle(rb));
         else writeLog(`[SIMULACION] Papelera: se vaciarian ${rb.count} elementos (~${rb.mb} MB). ESTO NO SE PUEDE DESHACER.`);
+        if (rb.count) planChange('cleanup', `Vaciar la Papelera: borrar ${rb.mb.toFixed(1)} MB (${countOf(rb.count)})`, false);
       } else {
         const r = await emptyRecycleBinNative();
         totalFreedBytes += r.freedBytes;
@@ -825,8 +711,15 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       const ageDays = envVars.DOWNLOADS_AGE_DAYS ? Number(envVars.DOWNLOADS_AGE_DAYS) : 30;
       if (dryRun) {
         const r = await deleteOldDownloads(ageDays, { dryRun: true });
-        writeLog(`[SIMULACION] Descargas antiguas (> ${ageDays} dias): ${r.files.length} archivos detectados`);
+        if (r.error) writeLog(reportDownloads(r));
+        else writeLog(`[SIMULACION] Descargas antiguas (> ${ageDays} dias): ${r.files.length} archivos detectados`);
         for (const f of r.files.slice(0, 20)) writeLog(`  - ${f.name} (${f.mb} MB)`);
+        if (r.files.length) {
+          const names = r.files.slice(0, MAX_PLAN_NAMES).map((f) => f.name);
+          if (r.files.length > names.length) names.push(`y ${r.files.length - names.length} más`);
+          const mb = toMB(r.files.reduce((sum, f) => sum + f.bytes, 0)).toFixed(1);
+          planChange('cleanup', `Descargas de más de ${ageDays} días: enviar a la Papelera ${mb} MB (${countOf(r.files.length)})`, true, { names });
+        }
       } else {
         const r = await deleteOldDownloads(ageDays, { dryRun: false });
         totalDeletedFiles += r.deleted;

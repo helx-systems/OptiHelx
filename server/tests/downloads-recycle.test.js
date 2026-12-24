@@ -82,7 +82,7 @@ describe('historial de limpieza', () => {
     writeFileSync(join(temp, 'chico.tmp'), 'x');
     fakeWindows();
     const before = readChanges('cleanup').length;
-    await runCleanupActionNative({ CLEAN_CATEGORIES: 'temp' }, () => {});
+    await later(() => runCleanupActionNative({ CLEAN_CATEGORIES: 'temp' }, () => {}));
     assert.equal(readChanges('cleanup').length, before + 1);
     assert.equal(readChanges('cleanup').at(-1).deletedFiles, 1);
   });

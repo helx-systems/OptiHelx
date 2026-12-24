@@ -11,7 +11,7 @@ OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 module
 | Module | What it does |
 |---|---|
 | Update Checker | Checks winget (apps and drivers), pip, global npm and Chocolatey for updates in parallel. |
-| Disk Cleanup | Scans and cleans temp files, the current user's recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
+| Disk Cleanup | Scans and cleans temp files older than 24 hours, the current user's recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
 | Startup Optimizer | Audits and disables startup programs, auto-start services and logon tasks. Keeps a manifest to re-enable them and supports `dryRun`. |
 | RAM Optimizer | Shows memory use per process and sorts processes by risk: safe, risky, or critical to the system. |
 | Network Optimizer | Checks connectivity, latency, DNS cache size and network adapters. Can flush and re-register. |
@@ -30,7 +30,7 @@ OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 module
 Every module follows the same pattern:
 
 - Scan reads the system and writes a Markdown report, a JSON file of counts and a JSON file of selectable items. It changes nothing.
-- Action only touches what you selected. You can preview it with `dryRun` first. Changes to settings go into a change log (`changes.json`) with their previous value, so they can be undone.
+- Action only touches what you selected. Before anything changes, a dialog lists what will change, split into those that can and cannot be undone. Cancel and nothing runs. Changes to settings go into a change log (`changes.json`) with their previous value, so they can be undone.
 
 ## Features
 
@@ -162,6 +162,6 @@ npm run dev
 2. Commands run through `spawn()` with argument arrays and no shell, npm updates included. npm package names are validated before use.
 3. Only the 16 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
 4. Every file deletion resolves the path with `realpath` and checks that it sits inside an allowed folder (`%TEMP%`, caches and similar).
-5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
+5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. The app always runs it first and asks you to confirm the result; the command line applies directly unless you pass `--dry-run`. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
 6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes. Changes logged by older versions can still be undone, including those of modules that 1.6.0 removed (except the ad blocker: History explains how to clear the hosts file).
 7. Endpoints use `express-rate-limit` and `helmet` security headers.

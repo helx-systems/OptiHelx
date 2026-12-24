@@ -253,7 +253,7 @@ export async function runShaderCacheActionNative(envVars = {}, onOutput, onProgr
         path: t.path,
       },
       // El fallo se decide al final, sobre todo lo elegido.
-      { tolerate: () => true },
+      { tolerate: () => true, preview: `Borrar ${t.name}: ${info.count} archivos, ${(info.bytes / 1048576).toFixed(1)} MB (${t.path})` },
     );
 
     if (result) {

@@ -5,44 +5,45 @@ import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
 import JobStatus, { BlockedBy } from './JobStatus';
 import { isLive, latest, onJobFinished, start, useBlocker, usePick } from '../lib/jobs';
+import { language, t } from '../lib/i18n.js';
 
 /**
  * Formatea métricas resumidas de un snapshot según su módulo.
  */
 function renderTimelineSummary(moduleKey, counts = {}) {
-  if (!counts) return 'Escaneo completado';
+  if (!counts) return t('Escaneo completado');
 
   switch (moduleKey) {
     case 'cleanup':
       return counts.total_recoverable_mb != null
-        ? `${counts.total_recoverable_mb >= 1024 ? (counts.total_recoverable_mb / 1024).toFixed(2) + ' GB' : counts.total_recoverable_mb + ' MB'} detectados`
-        : 'Escaneo de disco finalizado';
+        ? t('{size} detectados', { size: counts.total_recoverable_mb >= 1024 ? (counts.total_recoverable_mb / 1024).toFixed(2) + ' GB' : counts.total_recoverable_mb + ' MB' })
+        : t('Escaneo de disco finalizado');
     case 'updates':
       return counts.total != null
-        ? `${counts.total} ${counts.total === 1 ? 'actualización pendiente' : 'actualizaciones pendientes'}`
-        : 'Revisión de paquetes finalizada';
+        ? counts.total === 1 ? t('1 actualización pendiente') : t('{n} actualizaciones pendientes', { n: counts.total })
+        : t('Revisión de paquetes finalizada');
     case 'startup':
       return counts.startup_programs != null
-        ? `${counts.startup_programs.count + (counts.logon_tasks?.enabled ?? 0)} elementos de inicio`
-        : 'Inicio de Windows revisado';
+        ? t('{n} elementos de inicio', { n: counts.startup_programs.count + (counts.logon_tasks?.enabled ?? 0) })
+        : t('Inicio de Windows revisado');
     case 'ram':
       return counts.total_processes
-        ? `${counts.total_processes} procesos analizados`
-        : 'Diagnóstico de memoria finalizado';
+        ? t('{n} procesos analizados', { n: counts.total_processes })
+        : t('Diagnóstico de memoria finalizado');
     case 'apps':
       return counts.apps_count != null
-        ? `${counts.apps_count} aplicaciones instaladas`
-        : 'Catálogo de winget actualizado';
+        ? t('{n} aplicaciones instaladas', { n: counts.apps_count })
+        : t('Catálogo de winget actualizado');
     case 'privacy':
       return counts.total_settings != null
-        ? `${counts.total_settings - counts.hardened_count} ajustes expuestos`
-        : 'Auditoría de privacidad finalizada';
+        ? t('{n} ajustes expuestos', { n: counts.total_settings - counts.hardened_count })
+        : t('Auditoría de privacidad finalizada');
     case 'services':
       return counts.third_party_total != null
-        ? `${counts.third_party_total} servicios de terceros detectados`
-        : 'Servicios analizados';
+        ? t('{n} servicios de terceros detectados', { n: counts.third_party_total })
+        : t('Servicios analizados');
     default:
-      return 'Reporte generado con éxito';
+      return t('Reporte generado con éxito');
   }
 }
 
@@ -60,7 +61,7 @@ export default function History() {
 
   const fetchChanges = useCallback(async () => {
     const res = await fetch(`${API_BASE}/changes`);
-    if (!res.ok) throw new Error('No se pudo leer el historial de cambios');
+    if (!res.ok) throw new Error(t('No se pudo leer el historial de cambios'));
     const data = await res.json();
     setUnreadable(data.unreadable);
     return data.changes;
@@ -68,7 +69,7 @@ export default function History() {
 
   const fetchTimeline = useCallback(async () => {
     const res = await fetch(`${API_BASE}/timeline`);
-    if (!res.ok) throw new Error('No se pudo leer la línea de tiempo de escaneos');
+    if (!res.ok) throw new Error(t('No se pudo leer la línea de tiempo de escaneos'));
     const data = await res.json();
     return Array.isArray(data) ? data : [];
   }, []);
@@ -103,9 +104,9 @@ export default function History() {
       <header style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
           <div>
-            <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>Historial y Auditoría</h1>
+            <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>{t('Historial y Auditoría')}</h1>
             <p style={{ margin: 'var(--space-1) 0 0 0', color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
-              Cambios aplicados al sistema y cronología de escaneos.
+              {t('Cambios aplicados al sistema y cronología de escaneos.')}
             </p>
           </div>
 
@@ -114,13 +115,13 @@ export default function History() {
               className={`btn btn-sm ${tab === 'changes' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setTab('changes')}
             >
-              Diario de Cambios ({changes.length})
+              {t('Diario de Cambios')} ({changes.length})
             </button>
             <button
               className={`btn btn-sm ${tab === 'timeline' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setTab('timeline')}
             >
-              Línea de Tiempo de Escaneos ({timeline.length})
+              {t('Línea de Tiempo de Escaneos')} ({timeline.length})
             </button>
           </div>
         </div>
@@ -128,12 +129,12 @@ export default function History() {
 
       {error && (
         <div className="glass-panel" role="alert" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)', color: 'var(--color-danger)' }}>
-          {error} <button type="button" className="btn btn-sm btn-secondary" onClick={loadData}>Reintentar</button>
+          {error} <button type="button" className="btn btn-sm btn-secondary" onClick={loadData}>{t('Reintentar')}</button>
         </div>
       )}
       {unreadable.length > 0 && (
         <p className="inline-error" role="alert">
-          El diario de {unreadable.map(moduleLabel).join(', ')} está dañado y faltan sus cambios anteriores. El archivo se conserva en la carpeta de reportes del módulo.
+          {t('El diario de {modules} está dañado y faltan sus cambios anteriores. El archivo se conserva en la carpeta de reportes del módulo.', { modules: unreadable.map(moduleLabel).join(', ') })}
         </p>
       )}
 
@@ -150,19 +151,19 @@ export default function History() {
         /* PESTAÑA: DIARIO DE CAMBIOS */
         changes.length === 0 ? error ? null : (
           <div className="empty-wrapper glass-panel">
-            <h2>Todavía no hay cambios registrados</h2>
-            <p style={{ margin: 0 }}>Cuando ejecutes una acción, cada cambio quedará registrado acá con su estado de reversibilidad.</p>
+            <h2>{t('Todavía no hay cambios registrados')}</h2>
+            <p style={{ margin: 0 }}>{t('Cuando ejecutes una acción, cada cambio quedará registrado acá con su estado de reversibilidad.')}</p>
           </div>
         ) : (
           <div className="glass-panel" style={{ overflowX: 'auto' }}>
             <table className="scheduler-table">
               <thead>
                 <tr>
-                  <th scope="col">Cuándo</th>
-                  <th scope="col">Módulo</th>
-                  <th scope="col">Qué se hizo</th>
-                  <th scope="col">Antes</th>
-                  <th scope="col">Estado</th>
+                  <th scope="col">{t('Cuándo')}</th>
+                  <th scope="col">{t('Módulo')}</th>
+                  <th scope="col">{t('Qué se hizo')}</th>
+                  <th scope="col">{t('Antes')}</th>
+                  <th scope="col">{t('Estado')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -173,7 +174,7 @@ export default function History() {
                   return (
                     <tr key={key}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--color-ink-2)' }}>
-                        {new Date(c.at).toLocaleString()}
+                        {new Date(c.at).toLocaleString(language())}
                       </td>
                       <td>
                         <span className="badge badge-neutral">{modLabel}</span>
@@ -187,18 +188,18 @@ export default function History() {
                       </td>
                       <td>
                         {c.undoneAt ? (
-                          <span className="badge badge-neutral">Deshecho</span>
+                          <span className="badge badge-neutral">{t('Deshecho')}</span>
                         ) : c.reversible ? (
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => undo(c)}
                             disabled={!!blocker}
                           >
-                            {isUndoing ? 'Deshaciendo…' : 'Deshacer'}
+                            {isUndoing ? t('Deshaciendo…') : t('Deshacer')}
                           </button>
                         ) : (
-                          <span className="badge badge-warning" title="Esta acción no se puede revertir automáticamente">
-                            Irreversible
+                          <span className="badge badge-warning" title={t('Esta acción no se puede revertir automáticamente')}>
+                            {t('Irreversible')}
                           </span>
                         )}
                       </td>
@@ -214,12 +215,12 @@ export default function History() {
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
             <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-3)' }}>
-              Mostrando {filteredTimeline.length} de {timeline.length} escaneos
+              {t('Mostrando {n} de {total} escaneos', { n: filteredTimeline.length, total: timeline.length })}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <label htmlFor="filter-module" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-                Filtrar por módulo:
+                {t('Filtrar por módulo:')}
               </label>
               <select
                 id="filter-module"
@@ -235,7 +236,7 @@ export default function History() {
                   color: 'var(--color-ink-1)',
                 }}
               >
-                <option value="all">Todos los módulos</option>
+                <option value="all">{t('Todos los módulos')}</option>
                 {Object.entries(MODULES).map(([key, mod]) => (
                   <option key={key} value={key}>{mod.label}</option>
                 ))}
@@ -245,18 +246,18 @@ export default function History() {
 
           {filteredTimeline.length === 0 ? (
             <div className="empty-wrapper glass-panel">
-              <h2>No hay escaneos en la línea de tiempo</h2>
-              <p style={{ margin: 0 }}>Ejecuta un escaneo en cualquier módulo desde el Dashboard para ver su evolución acá.</p>
+              <h2>{t('No hay escaneos en la línea de tiempo')}</h2>
+              <p style={{ margin: 0 }}>{t('Ejecuta un escaneo en cualquier módulo desde el Dashboard para ver su evolución acá.')}</p>
             </div>
           ) : (
             <div className="glass-panel" style={{ overflowX: 'auto' }}>
               <table className="scheduler-table">
                 <thead>
                   <tr>
-                    <th scope="col">Fecha y Hora</th>
-                    <th scope="col">Módulo</th>
-                    <th scope="col">Diagnóstico y Métricas</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Acción</th>
+                    <th scope="col">{t('Fecha y Hora')}</th>
+                    <th scope="col">{t('Módulo')}</th>
+                    <th scope="col">{t('Diagnóstico y Métricas')}</th>
+                    <th scope="col" style={{ textAlign: 'right' }}>{t('Acción')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -286,9 +287,9 @@ export default function History() {
                             type="button"
                             className="btn btn-quiet btn-sm"
                             onClick={() => navigate(`/report/${item.module}`)}
-                            title={`Abrir reporte de ${label}`}
+                            title={t('Abrir reporte de {label}', { label })}
                           >
-                            Ver Reporte →
+                            {t('Ver Reporte →')}
                           </button>
                         </td>
                       </tr>

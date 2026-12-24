@@ -5,6 +5,7 @@ import JobStatus, { BlockedBy } from './JobStatus';
 import { launch } from '../lib/confirm';
 import { isLive, onJobFinished, useBlocker, useJob } from '../lib/jobs';
 import { readFlag, SIMULATE_FIRST } from '../lib/prefs';
+import { t } from '../lib/i18n.js';
 
 export default function HealthScoreCard() {
   const [data, setData] = useState(null);
@@ -17,7 +18,7 @@ export default function HealthScoreCard() {
     try {
       setLoading(true);
       const res = await fetch(`${API_BASE}/health-score`);
-      if (!res.ok) throw new Error('Error al obtener el diagnóstico global');
+      if (!res.ok) throw new Error(t('Error al obtener el diagnóstico global'));
       const json = await res.json();
       setData(json);
       setError(null);
@@ -53,8 +54,8 @@ export default function HealthScoreCard() {
   if (!data || typeof data.score !== 'number') {
     return (
       <div className="inline-error" role="alert" style={{ marginBottom: 'var(--space-6)' }}>
-        <span>{error || 'El diagnóstico de salud no devolvió una puntuación.'}</span>
-        <button type="button" className="btn btn-sm btn-secondary" onClick={fetchHealthScore}>Reintentar</button>
+        <span>{error || t('El diagnóstico de salud no devolvió una puntuación.')}</span>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={fetchHealthScore}>{t('Reintentar')}</button>
       </div>
     );
   }
@@ -113,17 +114,17 @@ export default function HealthScoreCard() {
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-              <h2 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 700 }}>Salud del Sistema</h2>
+              <h2 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 700 }}>{t('Salud del Sistema')}</h2>
               <span className={`badge ${badgeTone}`} style={{ fontSize: '11px' }}>
                 {grade}
               </span>
             </div>
             <p style={{ margin: 'var(--space-1) 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
               {unscanned > 0
-                ? `${unscanned === 1 ? 'Falta 1 escaneo' : `Faltan ${unscanned} escaneos`} para calcular la nota.`
+                ? unscanned === 1 ? t('Falta 1 escaneo para calcular la nota.') : t('Faltan {n} escaneos para calcular la nota.', { n: unscanned })
                 : data?.quickFixes?.length
-                ? `${data.quickFixes.length} optimizaciones recomendadas para máxima eficiencia.`
-                : 'Tu sistema se encuentra en estado óptimo.'}
+                ? data.quickFixes.length === 1 ? t('1 optimización recomendada para máxima eficiencia.') : t('{n} optimizaciones recomendadas para máxima eficiencia.', { n: data.quickFixes.length })
+                : t('Tu sistema se encuentra en estado óptimo.')}
             </p>
           </div>
         </div>
@@ -147,7 +148,7 @@ export default function HealthScoreCard() {
               <div key={b.category} style={{ minWidth: 100 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)', fontSize: '11px', marginBottom: 2 }}>
                   <span style={{ color: 'var(--color-ink-2)' }}>{b.category}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? 'Falta' : `${pct}%`}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{b.measured === false ? t('Falta') : `${pct}%`}</span>
                 </div>
                 <div style={{ height: 4, background: 'var(--color-border-subtle)', borderRadius: 2, overflow: 'hidden' }}>
                   <div
@@ -184,7 +185,7 @@ export default function HealthScoreCard() {
                 onChange={(e) => setDryRun(e.target.checked)}
                 disabled={executing}
               />
-              Simular
+              {t('Simular')}
             </label>
 
             <button
@@ -199,10 +200,10 @@ export default function HealthScoreCard() {
               }}
             >
               {executing
-                ? job.dryRun ? 'Revisando…' : 'Optimizando…'
+                ? job.dryRun ? t('Revisando…') : t('Optimizando…')
                 : (data?.quickFixes?.length ?? 0) > 0
-                  ? `Optimizar Todo (${data.quickFixes.length})`
-                  : unscanned > 0 ? 'Escanea primero' : 'Sistema Óptimo'}
+                  ? `${t('Optimizar Todo')} (${data.quickFixes.length})`
+                  : unscanned > 0 ? t('Escanea primero') : t('Sistema Óptimo')}
             </button>
           </div>
 
@@ -220,7 +221,7 @@ export default function HealthScoreCard() {
                 padding: 0,
               }}
             >
-              {showDetails ? 'Ocultar sugerencias ▲' : 'Ver qué se optimizará ▼'}
+              {showDetails ? t('Ocultar sugerencias ▲') : t('Ver qué se optimizará ▼')}
             </button>
           )}
         </div>
@@ -256,7 +257,7 @@ export default function HealthScoreCard() {
               </div>
             </div>
           ))}
-          {data.breakdown?.some((b) => b.category === 'Actualizaciones' && b.score < b.max) && (
+          {data.breakdown?.some((b) => b.module === 'updates' && b.score < b.max) && (
             <div
               style={{
                 background: 'var(--color-surface-panel)',
@@ -266,10 +267,10 @@ export default function HealthScoreCard() {
               }}
             >
               <div style={{ fontWeight: 600, fontSize: 'var(--text-xs)', color: 'var(--color-ink-1)' }}>
-                Actualizaciones pendientes
+                {t('Actualizaciones pendientes')}
               </div>
               <div style={{ fontSize: '11px', color: 'var(--color-ink-3)', marginTop: 2 }}>
-                Las actualizaciones de paquetes se seleccionan e instalan desde el módulo Actualizaciones para proteger apps en uso.
+                {t('Las actualizaciones de paquetes se seleccionan e instalan desde el módulo Actualizaciones para proteger apps en uso.')}
               </div>
             </div>
           )}
@@ -288,7 +289,7 @@ export default function HealthScoreCard() {
           {job.result?.results.length > 0 && (
             <ul className="job-results">
               {job.result.results.map((r) => (
-                <li key={r.id}><strong>{MODULES[r.module]?.label ?? r.module}</strong>: {r.success ? 'completado' : `falló. ${r.error}`}</li>
+                <li key={r.id}><strong>{MODULES[r.module]?.label ?? r.module}</strong>: {r.success ? t('completado') : t('falló. {error}', { error: r.error })}</li>
               ))}
             </ul>
           )}

@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { API_BASE } from '../config';
 import JobStatus, { BlockedBy } from './JobStatus';
 import { isLive, onJobFinished, start, useBlocker, useJob } from '../lib/jobs';
+import { t } from '../lib/i18n.js';
 
 export default function RestoreManager() {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [description, setDescription] = useState('OptiHelx - Punto de Seguridad');
+  const [description, setDescription] = useState(t('OptiHelx - Punto de Seguridad'));
   const [error, setError] = useState(null);
   const job = useJob('restore');
   const creating = isLive(job);
@@ -18,7 +19,7 @@ export default function RestoreManager() {
       setError(null);
       const res = await fetch(`${API_BASE}/restore/points`);
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || 'No se pudieron consultar los puntos de restauración');
+      if (!res.ok) throw new Error(data?.error || t('No se pudieron consultar los puntos de restauración'));
       setPoints(data.points);
     } catch (err) {
       setError(err.message);
@@ -42,9 +43,9 @@ export default function RestoreManager() {
       <header style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
           <div>
-            <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>Puntos de Restauración de Windows</h1>
+            <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>{t('Puntos de Restauración de Windows')}</h1>
             <p style={{ margin: 'var(--space-1) 0 0 0', color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
-              Crea salvaguardas a nivel de sistema operativo antes de realizar cambios profundos en servicios o registro.
+              {t('Crea salvaguardas a nivel de sistema operativo antes de realizar cambios profundos en servicios o registro.')}
             </p>
           </div>
 
@@ -54,7 +55,7 @@ export default function RestoreManager() {
             onClick={fetchPoints}
             disabled={loading || creating}
           >
-            {loading ? 'Consultando…' : 'Refrescar'}
+            {loading ? t('Consultando…') : t('Refrescar')}
           </button>
         </div>
       </header>
@@ -69,17 +70,17 @@ export default function RestoreManager() {
         }}
       >
         <h2 style={{ fontSize: 'var(--text-base)', margin: '0 0 var(--space-3) 0', fontWeight: 600 }}>
-          Crear Nuevo Punto de Restauración
+          {t('Crear Nuevo Punto de Restauración')}
         </h2>
 
         <form onSubmit={handleCreate} style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
           <input
             type="text"
             className="input-field"
-            aria-label="Descripción del punto de restauración"
+            aria-label={t('Descripción del punto de restauración')}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Descripción (ej. OptiHelx Pre-Clean)"
+            placeholder={t('Descripción (ej. OptiHelx Pre-Clean)')}
             disabled={creating}
             style={{
               flex: '1 1 300px',
@@ -97,12 +98,12 @@ export default function RestoreManager() {
             disabled={!!blocker || !description.trim()}
             style={{ minWidth: 160 }}
           >
-            {creating ? 'Creando punto…' : 'Crear Punto de Seguridad'}
+            {creating ? t('Creando punto…') : t('Crear Punto de Seguridad')}
           </button>
         </form>
 
         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', marginTop: 'var(--space-2)' }}>
-          Nota: Requiere que el servidor esté ejecutándose con privilegios de Administrador en Windows.
+          {t('Nota: Requiere que el servidor esté ejecutándose con privilegios de Administrador en Windows.')}
         </div>
 
         {!creating && <BlockedBy job={blocker} />}
@@ -128,7 +129,7 @@ export default function RestoreManager() {
       {/* Lista de Puntos de Restauración Existentes */}
       <section aria-labelledby="points-list-title">
         <h2 id="points-list-title" style={{ fontSize: 'var(--text-lg)', marginBottom: 'var(--space-3)', fontWeight: 600 }}>
-          Puntos Existentes{error || loading ? '' : ` (${points.length})`}
+          {t('Puntos Existentes')}{error || loading ? '' : ` (${points.length})`}
         </h2>
 
         {loading ? (
@@ -139,9 +140,9 @@ export default function RestoreManager() {
           </div>
         ) : points.length === 0 ? error ? null : (
           <div className="empty-wrapper glass-panel">
-            <h2>No se encontraron puntos de restauración</h2>
+            <h2>{t('No se encontraron puntos de restauración')}</h2>
             <p style={{ margin: 0 }}>
-              Puedes crear el primer punto de restauración con el botón superior para proteger tu sistema.
+              {t('Puedes crear el primer punto de restauración con el botón superior para proteger tu sistema.')}
             </p>
           </div>
         ) : (
@@ -149,10 +150,10 @@ export default function RestoreManager() {
             <table className="scheduler-table">
               <thead>
                 <tr>
-                  <th scope="col"># Secuencia</th>
-                  <th scope="col">Descripción</th>
-                  <th scope="col">Fecha de Creación</th>
-                  <th scope="col">Tipo</th>
+                  <th scope="col">{t('# Secuencia')}</th>
+                  <th scope="col">{t('Descripción')}</th>
+                  <th scope="col">{t('Fecha de Creación')}</th>
+                  <th scope="col">{t('Tipo')}</th>
                 </tr>
               </thead>
               <tbody>

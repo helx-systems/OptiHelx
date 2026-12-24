@@ -4,13 +4,14 @@ import {
   MODULES, spawnCapture, loadJsonSafe, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 export async function runServicesScanNative(onOutput) {
   const paths = prepareReport('services');
   const { today, reportPath } = paths;
 
   let scanError = false;
-  onOutput('Obteniendo servicios...');
+  onOutput(t('Obteniendo servicios...'));
   const psResult = await spawnCapture('powershell', [
     '-NoProfile', '-NonInteractive',
     '-Command',
@@ -30,14 +31,14 @@ export async function runServicesScanNative(onOutput) {
         else thirdParty.push(entry);
       }
     } catch (e) {
-      onOutput(`Error parseando servicios: ${e.message}`);
+      onOutput(t('Error parseando servicios: {message}', { message: e.message }));
       scanError = true;
     }
   } else {
     scanError = true;
   }
 
-  onOutput('Obteniendo consumo de memoria...');
+  onOutput(t('Obteniendo consumo de memoria...'));
   // Antes esto usaba `wmic`, que Windows 11 24H2+ ya no instala: en esas
   // maquinas fallaba en silencio y todos los servicios quedaban con 0 MB.
   // `tasklist /FO CSV` es nativo, sigue presente y cuesta lo mismo.
@@ -69,38 +70,38 @@ export async function runServicesScanNative(onOutput) {
   const total3rdMem = running3rd.reduce((acc, s) => acc + s.memMB, 0);
 
   const lines = [
-    `# Reporte de Servicios - ${today}`, '',
-    `## Servicios de Terceros (Auto) — ${thirdParty.length}`, '',
+    t('# Reporte de Servicios - {today}', { today }), '',
+    t('## Servicios de Terceros (Auto) — {length}', { length: thirdParty.length }), '',
   ];
 
   if (thirdParty.length > 0) {
     lines.push('```');
     thirdParty.forEach((s, i) => {
-      const state = s.state === 'Running' ? `${s.memMB} MB` : 'Detenido';
+      const state = s.state === 'Running' ? `${s.memMB} MB` : t('Detenido');
       lines.push(`[${i + 1}] ${s.name} — ${s.displayName} — ${state}`);
     });
     lines.push('```');
   } else {
-    lines.push('No hay servicios de terceros con inicio automatico.');
+    lines.push(t('No hay servicios de terceros con inicio automatico.'));
   }
   lines.push('');
 
-  lines.push(`## Servicios del Sistema (Auto) — ${system.length}`, '');
+  lines.push(t('## Servicios del Sistema (Auto) — {length}', { length: system.length }), '');
   if (system.length > 0) {
     lines.push('```');
     system.forEach((s) => {
-      const state = s.state === 'Running' ? `${s.memMB} MB` : 'Detenido';
+      const state = s.state === 'Running' ? `${s.memMB} MB` : t('Detenido');
       lines.push(`${s.name} — ${s.displayName} — ${state}`);
     });
     lines.push('```');
   } else {
-    lines.push('No hay servicios del sistema con inicio automatico.');
+    lines.push(t('No hay servicios del sistema con inicio automatico.'));
   }
   lines.push('');
 
-  lines.push(`## Resumen`, '');
-  lines.push(`- Servicios de terceros (Auto): ${thirdParty.length} (${running3rd.length} ejecutandose, ~${total3rdMem} MB)`);
-  lines.push(`- Servicios del sistema (Auto): ${system.length} (${runningSys.length} ejecutandose)`);
+  lines.push(t('## Resumen'), '');
+  lines.push(t('- Servicios de terceros (Auto): {thirdParty} ({running3rd} ejecutandose, ~{total3rdMem} MB)', { thirdParty: thirdParty.length, running3rd: running3rd.length, total3rdMem }));
+  lines.push(t('- Servicios del sistema (Auto): {system} ({runningSys} ejecutandose)', { system: system.length, runningSys: runningSys.length }));
   lines.push('');
 
   finishReport(paths, lines, {
@@ -179,7 +180,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const dryRun = envVars.DRY_RUN === 'true';
   const guard = makeGuard('services', { dryRun, writeLog });
 
-  writeLog(`=== Optimizacion de Servicios - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Optimizacion de Servicios - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
 
   // Antes la seleccion venia por indice sobre la lista del reporte. El scan la
   // ordena por estado y memoria (arriba), la accion re-escaneaba SIN ordenar, y
@@ -190,8 +191,8 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     .split(',').map((s) => s.trim()).filter(Boolean);
 
   if (names.length === 0) {
-    writeLog('No se seleccionaron servicios para optimizar.');
-    writeLog('=== Optimizacion de Servicios - fin ===');
+    writeLog(t('No se seleccionaron servicios para optimizar.'));
+    writeLog(t('=== Optimizacion de Servicios - fin ==='));
     return;
   }
 
@@ -216,8 +217,8 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
 
     if (!info) {
       skipped++;
-      if (!dryRun) reportFailure(`Leer el servicio ${name}`);
-      writeLog(`No se pudo leer el servicio; no se toca: ${name}`);
+      if (!dryRun) reportFailure(t('Leer el servicio {name}', { name }));
+      writeLog(t('No se pudo leer el servicio; no se toca: {name}', { name }));
       continue;
     }
 
@@ -226,19 +227,19 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     // payload manipulado no deberia ser posible.
     if (isSystemServicePath(info.binaryPath, info.name)) {
       skipped++;
-      if (!dryRun) reportFailure(`${info.name}: es un servicio del sistema`);
-      writeLog(`Omitido (servicio del sistema): ${info.name} — ${info.binaryPath}`);
+      if (!dryRun) reportFailure(t('{name}: es un servicio del sistema', { name: info.name }));
+      writeLog(t('Omitido (servicio del sistema): {name} — {binaryPath}', { name: info.name, binaryPath: info.binaryPath }));
       continue;
     }
 
-    writeLog(`Procesando: ${info.name} (${info.displayName})`);
+    writeLog(t('Procesando: {name} ({displayName})', { name: info.name, displayName: info.displayName }));
 
     const queryResult = await spawnCapture('sc.exe', ['query', info.name]);
     const isRunning = queryResult.code === 0 && /:\s*4\s+RUNNING/.test(queryResult.stdout);
 
     if (isRunning) {
       const stopResult = await guard(
-        `Detener servicio ${info.name}`,
+        t('Detener servicio {name}', { name: info.name }),
         () => spawnCapture('sc.exe', ['stop', info.name]),
         { target: info.name, previousValue: 'Running', newValue: 'Stopped' },
         // Se detuvo entre la consulta y el stop: no es un fallo.
@@ -247,35 +248,35 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
       if (!stopResult.simulated) {
         if (stopResult.ok) {
           stopped++;
-          writeLog(`  Detenido: ${info.name}`);
+          writeLog(t('  Detenido: {name}', { name: info.name }));
         } else if (/1062|no se ha iniciado|not been started/i.test(errText(stopResult))) {
-          writeLog(`  Ya estaba detenido: ${info.name}`);
+          writeLog(t('  Ya estaba detenido: {name}', { name: info.name }));
         } else {
           errors++;
-          writeLog(`  ERROR deteniendo ${info.name}: ${errText(stopResult)}`);
+          writeLog(t('  ERROR deteniendo {name}: {error}', { name: info.name, error: errText(stopResult) }));
           continue;
         }
       }
     } else {
-      writeLog(`  Ya estaba detenido: ${info.name}`);
+      writeLog(t('  Ya estaba detenido: {name}', { name: info.name }));
     }
 
     // Volver a anotarlo guardaria "disabled" como valor anterior y taparia el original.
     if (info.startTypeCode === 4) {
-      writeLog(`  Ya estaba deshabilitado: ${info.name}`);
+      writeLog(t('  Ya estaba deshabilitado: {name}', { name: info.name }));
       continue;
     }
 
     const previousStartType = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
     const configResult = await guard(
-      `Deshabilitar servicio ${info.name} (era ${previousStartType})`,
+      t('Deshabilitar servicio {name} (era {previousStartType})', { name: info.name, previousStartType }),
       () => spawnCapture('sc.exe', ['config', info.name, 'start=', 'disabled']),
       { target: info.name, previousValue: previousStartType, newValue: 'disabled' },
     );
     if (configResult.simulated) continue;
     if (configResult.ok) {
       disabled++;
-      writeLog(`  Deshabilitado: ${info.name}`);
+      writeLog(t('  Deshabilitado: {name}', { name: info.name }));
       // El valor previo se copia a la fila, no se referencia: si el servicio
       // cambia despues, el manifiesto sigue diciendo como estaba al momento.
       manifest.push({
@@ -288,7 +289,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
       });
     } else {
       errors++;
-      writeLog(`  ERROR deshabilitando ${info.name}: ${errText(configResult)}`);
+      writeLog(t('  ERROR deshabilitando {name}: {error}', { name: info.name, error: errText(configResult) }));
     }
   }
 
@@ -296,6 +297,6 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
   }
 
-  writeLog(`Resumen: ${stopped} detenidos, ${disabled} deshabilitados, ${skipped} omitidos, ${errors} errores`);
-  writeLog('=== Optimizacion de Servicios - fin ===');
+  writeLog(t('Resumen: {stopped} detenidos, {disabled} deshabilitados, {skipped} omitidos, {errors} errores', { stopped, disabled, skipped, errors }));
+  writeLog(t('=== Optimizacion de Servicios - fin ==='));
 }

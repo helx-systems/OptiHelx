@@ -1,6 +1,7 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isInexact, INEXACT_REASON,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isInexact, inexactReason,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Gestor de Extensiones de Menú Contextual (Clic Derecho)
@@ -11,10 +12,10 @@ import {
 // ═══════════════════════════════════════════════════════
 
 const CONTEXT_LOCATIONS = [
-  { key: 'HKCR\\*\\shellex\\ContextMenuHandlers', target: 'Archivos generales' },
-  { key: 'HKCR\\Directory\\shellex\\ContextMenuHandlers', target: 'Carpetas' },
-  { key: 'HKCR\\Directory\\Background\\shellex\\ContextMenuHandlers', target: 'Fondo del Explorador/Escritorio' },
-  { key: 'HKCR\\Drive\\shellex\\ContextMenuHandlers', target: 'Unidades de disco' },
+  { key: 'HKCR\\*\\shellex\\ContextMenuHandlers', get target() { return t('Archivos generales'); } },
+  { key: 'HKCR\\Directory\\shellex\\ContextMenuHandlers', get target() { return t('Carpetas'); } },
+  { key: 'HKCR\\Directory\\Background\\shellex\\ContextMenuHandlers', get target() { return t('Fondo del Explorador/Escritorio'); } },
+  { key: 'HKCR\\Drive\\shellex\\ContextMenuHandlers', get target() { return t('Unidades de disco'); } },
 ];
 
 const MICROSOFT_BUILTINS = new Set([
@@ -49,7 +50,7 @@ export async function runContextMenuScanNative(onOutput) {
   const paths = prepareReport('contextmenu');
   const { today, reportPath } = paths;
 
-  onOutput('Escaneando handlers del menú contextual del Explorador de Windows...');
+  onOutput(t('Escaneando handlers del menú contextual del Explorador de Windows...'));
   const items = [];
   let read = 0;
   let failed = false;
@@ -97,21 +98,21 @@ export async function runContextMenuScanNative(onOutput) {
   const activeThirdParty = items.filter((i) => !i.isSystem && !i.isBlocked).length;
 
   const lines = [
-    `# Reporte de Menú Contextual (Clic Derecho) - ${today}`, '',
-    `## Handlers Detectados (${none ? 'sin datos' : `${items.length} totales`})`, '',
-    ...(unread ? ['- **Sin datos**: no se pudo leer todo el registro; esta lista no está completa.'] : []),
-    `- **Extensiones de Terceros**: ${none ? 'sin datos' : `${thirdPartyCount} (${activeThirdParty} activas)`}`,
-    `- **Extensiones del Sistema**: ${none ? 'sin datos' : items.length - thirdPartyCount}`,
+    t('# Reporte de Menú Contextual (Clic Derecho) - {today}', { today }), '',
+    t('## Handlers Detectados ({none})', { none: none ? t('sin datos') : t('{items} totales', { items: items.length }) }), '',
+    ...(unread ? [t('- **Sin datos**: no se pudo leer todo el registro; esta lista no está completa.')] : []),
+    t('- **Extensiones de Terceros**: {none}', { none: none ? t('sin datos') : t('{thirdPartyCount} ({activeThirdParty} activas)', { thirdPartyCount, activeThirdParty }) }),
+    t('- **Extensiones del Sistema**: {none}', { none: none ? t('sin datos') : items.length - thirdPartyCount }),
     '',
-    `## Lista de Extensiones de Terceros`, '',
+    t('## Lista de Extensiones de Terceros'), '',
   ];
 
   lines.push('```');
   items
     .filter((i) => !i.isSystem)
     .forEach((item, idx) => {
-      const status = item.isBlocked ? '[DESACTIVADO]' : '[ACTIVO]';
-      lines.push(`[${idx + 1}] ${status} ${item.name} (${item.location}) -> ${item.clsid || 'Sin CLSID'}`);
+      const status = item.isBlocked ? t('[DESACTIVADO]') : t('[ACTIVO]');
+      lines.push(`[${idx + 1}] ${status} ${item.name} (${item.location}) -> ${item.clsid || t('Sin CLSID')}`);
     });
   lines.push('```');
   lines.push('');
@@ -144,19 +145,19 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
   const rawTargets = (Array.isArray(asked) ? asked : String(asked).split(',')).map((s) => String(s).trim()).filter(Boolean);
 
   if (rawTargets.length === 0) {
-    const err = new Error('No se seleccionó ningún handler para deshabilitar.');
+    const err = new Error(t('No se seleccionó ningún handler para deshabilitar.'));
     err.statusCode = 400;
     throw err;
   }
 
-  writeLog(`Iniciando optimización del menú contextual (Modo: ${dryRun ? 'SIMULACIÓN' : 'APLICAR'})...`);
+  writeLog(t('Iniciando optimización del menú contextual (Modo: {mode})...', { mode: dryRun ? t('SIMULACIÓN') : t('APLICAR') }));
 
   for (let i = 0; i < rawTargets.length; i++) {
     const targetKey = rawTargets[i];
     if (onProgress) onProgress(Math.round(((i + 1) / rawTargets.length) * 100));
 
     if (!isAllowedContextLocation(targetKey)) {
-      writeLog(`- ${targetKey}: Ubicación no permitida. Solo se pueden modificar extensiones de menú contextual.`);
+      writeLog(t('- {targetKey}: Ubicación no permitida. Solo se pueden modificar extensiones de menú contextual.', { targetKey }));
       continue;
     }
 
@@ -164,8 +165,8 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     const check = await spawnCapture('reg', ['query', targetKey, '/ve']);
     if (check.code !== 0) {
       // Escribir sin conocer el valor actual lo perdia: no habia con que deshacer.
-      if (!dryRun) reportFailure(`Leer ${targetKey}`);
-      writeLog(`- ${targetKey}: no se pudo leer su valor actual; no se toca.`);
+      if (!dryRun) reportFailure(t('Leer {name}', { name: targetKey }));
+      writeLog(t('- {targetKey}: no se pudo leer su valor actual; no se toca.', { targetKey }));
       continue;
     }
     let currentClsid = '';
@@ -176,24 +177,24 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     }
 
     if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {
-      writeLog(`- ${targetKey}: Es parte de Windows; no se toca.`);
+      writeLog(t('- {targetKey}: Es parte de Windows; no se toca.', { targetKey }));
       continue;
     }
 
     if (currentClsid && (currentClsid.startsWith('-') || currentClsid === '-')) {
-      writeLog(`- ${targetKey}: Ya está deshabilitado.`);
+      writeLog(t('- {targetKey}: Ya está deshabilitado.', { targetKey }));
       continue;
     }
 
     if (isInexact(currentClsid)) {
-      if (!dryRun) reportFailure(`${targetKey}: ${INEXACT_REASON}`);
-      writeLog(`- ${targetKey}: ${INEXACT_REASON}; no se toca.`);
+      if (!dryRun) reportFailure(`${targetKey}: ${inexactReason()}`);
+      writeLog(t('- {targetKey}: {reason}; no se toca.', { targetKey, reason: inexactReason() }));
       continue;
     }
 
     const disabledClsid = currentClsid ? `-${currentClsid}` : '-disabled';
     const result = await guard(
-      `Deshabilitar handler de menú: ${targetKey}`,
+      t('Deshabilitar handler de menú: {targetKey}', { targetKey }),
       () => spawnCapture('reg', ['add', targetKey, '/ve', '/t', 'REG_SZ', '/d', disabledClsid, '/f']),
       {
         target: `${targetKey}\\(Default)`,
@@ -205,11 +206,11 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
 
     if (result.simulated) continue;
     if (result.ok) {
-      writeLog(`- ${targetKey}: Deshabilitado correctamente.`);
+      writeLog(t('- {targetKey}: Deshabilitado correctamente.', { targetKey }));
     } else {
-      writeLog(`- Error deshabilitando ${targetKey}: ${errText(result)}`);
+      writeLog(t('- Error deshabilitando {targetKey}: {error}', { targetKey, error: errText(result) }));
     }
   }
 
-  writeLog('Optimización del menú contextual finalizada.');
+  writeLog(t('Optimización del menú contextual finalizada.'));
 }

@@ -9,6 +9,7 @@
 //   identity   lo que ademas del id dice que es el mismo elemento (Windows reutiliza los PID)
 //   ack        opcion que hay que aceptar para poder elegir en el grupo
 import { fmtSize } from '../modules.js';
+import { t } from '../lib/i18n.js';
 
 const programName = (it) => it.name;
 const process = (it) => ({ title: it.name, subtitle: `PID: ${it.pid} — ${it.memMB} MB` });
@@ -16,21 +17,21 @@ const startupItem = (it) => ({ title: it.name, subtitle: it.source });
 
 // Antes del primer escaneo se puede limpiar igual: las categorias son fijas.
 export const CLEAN_CATEGORIES = [
-  { key: 'temp', label: 'Archivos temporales', hint: '%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca', safety: 'SAFE' },
-  { key: 'windowsUpdate', label: 'Windows Update Cache', hint: 'Instaladores descargados ya aplicados', safety: 'SAFE' },
-  { key: 'crashDumps', label: 'Volcados de error y WER', hint: 'Crash dumps y reportes pasados', safety: 'SAFE' },
-  { key: 'devCache', label: 'Cachés de desarrollo', hint: 'npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una', safety: 'SAFE' },
-  { key: 'shaderCache', label: 'Caché de Shaders GPU', hint: 'DirectX, Vulkan, NVIDIA, AMD', safety: 'SAFE' },
-  { key: 'browserCache', label: 'Caché de navegadores', hint: 'Chrome, Edge, Brave y Firefox (sin cookies)', safety: 'SAFE' },
-  { key: 'thumbnails', label: 'Miniaturas de Explorer', hint: 'Caché de vistas previas de archivos', safety: 'SAFE' },
-  { key: 'recycle', label: 'Papelera de reciclaje', hint: 'Vacía tu Papelera (unidad del sistema)', safety: 'CAUTION' },
-  { key: 'downloads', label: 'Descargas antiguas', hint: 'Archivos viejos de Descargas; van a la Papelera', safety: 'CAUTION' },
+  { key: 'temp', label: t('Archivos temporales'), hint: t('%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca'), safety: 'SAFE' },
+  { key: 'windowsUpdate', label: t('Windows Update Cache'), hint: t('Instaladores descargados ya aplicados'), safety: 'SAFE' },
+  { key: 'crashDumps', label: t('Volcados de error y WER'), hint: t('Crash dumps y reportes pasados'), safety: 'SAFE' },
+  { key: 'devCache', label: t('Cachés de desarrollo'), hint: t('npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una'), safety: 'SAFE' },
+  { key: 'shaderCache', label: t('Caché de Shaders GPU'), hint: 'DirectX, Vulkan, NVIDIA, AMD', safety: 'SAFE' },
+  { key: 'browserCache', label: t('Caché de navegadores'), hint: t('Chrome, Edge, Brave y Firefox (sin cookies)'), safety: 'SAFE' },
+  { key: 'thumbnails', label: t('Miniaturas de Explorer'), hint: t('Caché de vistas previas de archivos'), safety: 'SAFE' },
+  { key: 'recycle', label: t('Papelera de reciclaje'), hint: t('Vacía tu Papelera (unidad del sistema)'), safety: 'CAUTION' },
+  { key: 'downloads', label: t('Descargas antiguas'), hint: t('Archivos viejos de Descargas; van a la Papelera'), safety: 'CAUTION' },
 ];
 
 export const PANELS = {
   services: [{
-    label: 'Servicios de terceros a deshabilitar:',
-    hint: 'Se detendrá el servicio y se cambiará su inicio a "Deshabilitado".',
+    label: t('Servicios de terceros a deshabilitar:'),
+    hint: t('Se detendrá el servicio y se cambiará su inicio a "Deshabilitado".'),
     field: 'services',
     id: (it) => it.name,
     renderItem: (svc) => ({
@@ -39,8 +40,8 @@ export const PANELS = {
     }),
   }],
   apps: [{
-    label: 'Aplicaciones a desinstalar:',
-    hint: 'Se desinstalarán las aplicaciones seleccionadas via winget.',
+    label: t('Aplicaciones a desinstalar:'),
+    hint: t('Se desinstalarán las aplicaciones seleccionadas via winget.'),
     field: 'apps',
     id: (it) => it.id,
     renderItem: (app) => ({
@@ -49,32 +50,32 @@ export const PANELS = {
     }),
   }],
   privacy: [{
-    label: 'Ajustes a proteger:',
-    hint: 'Se aplicará la configuración recomendada de privacidad a los ajustes seleccionados.',
+    label: t('Ajustes a proteger:'),
+    hint: t('Se aplicará la configuración recomendada de privacidad a los ajustes seleccionados.'),
     field: 'settings',
     id: (it) => it.id,
     preselect: (it) => !it.safe,
     renderItem: (item) => ({
       title: item.name,
-      subtitle: item.safe ? `✓ Protegido (${item.desc})` : `Pendiente · ${item.desc}`,
+      subtitle: item.safe ? `✓ ${t('Protegido')} (${item.desc})` : `${t('Pendiente')} · ${item.desc}`,
       statusColor: item.safe ? 'var(--color-success)' : 'var(--color-warning)',
     }),
   }],
   gaming: [{
-    label: 'Ajustes a optimizar:',
-    hint: 'Seleccioná las optimizaciones de latencia y aceleración gráfica a aplicar:',
+    label: t('Ajustes a optimizar:'),
+    hint: t('Selecciona las optimizaciones de latencia y aceleración gráfica a aplicar:'),
     field: 'settings',
     id: (it) => it.id,
     preselect: (it) => !it.optimized && !it.unknown,
     renderItem: (item) => ({
       title: item.name,
-      subtitle: item.unknown ? 'Sin datos: no se pudo leer' : item.optimized ? '✓ Ya optimizado' : `Pendiente · ${item.currentLabel}`,
+      subtitle: item.unknown ? t('Sin datos: no se pudo leer') : item.optimized ? t('✓ Ya optimizado') : `${t('Pendiente')} · ${item.currentLabel}`,
       statusColor: item.optimized ? 'var(--color-success)' : 'var(--color-warning)',
     }),
   }],
   integrity: [{
-    label: 'Acciones de mantenimiento:',
-    hint: 'Seleccioná las tareas de reparación o limpieza de WinSxS a ejecutar:',
+    label: t('Acciones de mantenimiento:'),
+    hint: t('Selecciona las tareas de reparación o limpieza de WinSxS a ejecutar:'),
     field: 'actions',
     id: (it) => it.action,
     preselect: (it) => it.recommended !== false,
@@ -84,20 +85,20 @@ export const PANELS = {
     }),
   }],
   contextmenu: [{
-    label: 'Extensiones a deshabilitar:',
-    hint: 'Seleccioná las extensiones de terceros que no usás para acelerar el menú contextual:',
+    label: t('Extensiones a deshabilitar:'),
+    hint: t('Selecciona las extensiones de terceros que no usas para acelerar el menú contextual:'),
     field: 'handlers',
     id: (it) => it.regPath,
     preselect: (it) => it.recommendedDisable === true,
     from: (raw) => raw.filter((it) => !it.isSystem),
     renderItem: (item) => ({
       title: item.name,
-      subtitle: `${item.location} · ${item.isBlocked ? 'Ya desactivado' : 'Activo'}`,
+      subtitle: `${item.location} · ${item.isBlocked ? t('Ya desactivado') : t('Activo')}`,
       statusColor: item.isBlocked ? 'var(--color-warning)' : 'var(--color-ink-3)',
     }),
   }],
   oemdebloat: [{
-    label: 'Servicios OEM detectados:',
+    label: t('Servicios OEM detectados:'),
     field: 'services',
     id: (it) => it.serviceName,
     preselect: (it) => it.recommendedManual === true,
@@ -108,8 +109,8 @@ export const PANELS = {
     }),
   }],
   searchindex: [{
-    label: 'Directivas de Windows Search:',
-    hint: 'Seleccioná las políticas de indexación y búsqueda a optimizar:',
+    label: t('Directivas de Windows Search:'),
+    hint: t('Selecciona las políticas de indexación y búsqueda a optimizar:'),
     field: 'settings',
     id: (it) => it.id,
     preselect: (it) => !it.isOptimized,
@@ -121,30 +122,30 @@ export const PANELS = {
   }],
   devspace: [
     {
-      label: 'Cachés de herramientas:',
-      hint: 'Se vuelven a descargar cuando hagan falta. Cierra antes lo que esté instalando o compilando.',
+      label: t('Cachés de herramientas:'),
+      hint: t('Se vuelven a descargar cuando hagan falta. Cierra antes lo que esté instalando o compilando.'),
       field: 'caches',
       id: (it) => it.id,
       from: (raw) => raw.caches,
       renderItem: (it) => ({ title: it.name, subtitle: `${fmtSize(it.bytes / 1048576)} · ${it.paths.join(' · ')}` }),
     },
     {
-      label: 'Compilados y dependencias de proyectos:',
-      hint: 'Vuelven al compilar o instalar de nuevo, y eso puede tardar. Tu código no se toca.',
+      label: t('Compilados y dependencias de proyectos:'),
+      hint: t('Vuelven al compilar o instalar de nuevo, y eso puede tardar. Tu código no se toca.'),
       field: 'builds',
       id: (it) => it.path,
       from: (raw) => raw.builds,
       renderItem: (it) => ({
         prefix: it.tool,
         title: it.project,
-        subtitle: `${fmtSize(it.bytes / 1048576)} · último cambio ${it.lastChange}${it.hasInstallers ? ' · contiene instaladores ya compilados' : ''} · ${it.path}`,
+        subtitle: `${fmtSize(it.bytes / 1048576)} · ${t('último cambio {date}', { date: it.lastChange })}${it.hasInstallers ? ` · ${t('contiene instaladores ya compilados')}` : ''} · ${it.path}`,
         statusColor: it.hasInstallers ? 'var(--color-warning)' : undefined,
       }),
     },
   ],
   smartdisk: [{
-    label: 'Acciones de Optimización SSD:',
-    hint: 'Seleccioná las tareas de mantenimiento de almacenamiento a ejecutar:',
+    label: t('Acciones de Optimización SSD:'),
+    hint: t('Selecciona las tareas de mantenimiento de almacenamiento a ejecutar:'),
     field: 'actions',
     id: (it) => it.id,
     preselect: (it) => it.recommended !== false,
@@ -154,28 +155,28 @@ export const PANELS = {
     }),
   }],
   shadercache: [{
-    label: 'Cachés de Sombreadores GPU a Purgar:',
-    hint: 'Seleccioná las ubicaciones de caché de sombreadores a liberar:',
+    label: t('Cachés de Sombreadores GPU a Purgar:'),
+    hint: t('Selecciona las ubicaciones de caché de sombreadores a liberar:'),
     field: 'caches',
     id: (it) => it.id,
     preselect: (it) => it.files > 0,
     renderItem: (item) => ({
       prefix: item.vendor,
       title: item.name,
-      subtitle: `${item.sizeMB} MB (${item.files} archivos) · ${item.path}`,
+      subtitle: `${item.sizeMB} MB (${t('{n} archivos', { n: item.files })}) · ${item.path}`,
       statusColor: Number(item.sizeMB) > 0 ? 'var(--color-warning)' : 'var(--color-ink-3)',
     }),
   }],
   updates: [{
-    label: 'Actualizaciones a instalar:',
-    hint: 'Seleccioná las aplicaciones y paquetes a actualizar de forma individual y silenciosa:',
+    label: t('Actualizaciones a instalar:'),
+    hint: t('Selecciona las aplicaciones y paquetes a actualizar de forma individual y silenciosa:'),
     field: 'packages',
     id: (it) => it.id,
     preselect: (it) => it.recommendedUpdate !== false && !it.isUnknownVersion,
     renderItem: (item) => {
       const srcTag = item.source === 'msstore' ? '[MSSTORE]' : `[${(item.manager || 'APP').toUpperCase()}]`;
-      const adminTag = item.isSystemScope ? ' · Requiere Admin' : '';
-      const unknownTag = item.isUnknownVersion ? ' · [AVISO] Versión indefinida' : '';
+      const adminTag = item.isSystemScope ? ` · ${t('Requiere Admin')}` : '';
+      const unknownTag = item.isUnknownVersion ? ` · ${t('[AVISO] Versión indefinida')}` : '';
 
       let statusColor = 'var(--color-primary)';
       if (item.isUnknownVersion) statusColor = 'var(--color-ink-3)';
@@ -184,34 +185,34 @@ export const PANELS = {
       return {
         prefix: srcTag,
         title: item.name,
-        subtitle: `${item.currentVersion || 'Actual'} → ${item.availableVersion || 'Nueva'}${adminTag}${unknownTag} · ID: ${item.id}`,
+        subtitle: `${item.currentVersion || t('Actual')} → ${item.availableVersion || t('Nueva')}${adminTag}${unknownTag} · ID: ${item.id}`,
         statusColor,
       };
     },
   }],
   cleanup: [{
-    label: 'Qué liberar:',
+    label: t('Qué liberar:'),
     field: 'cleanCategories',
     id: (it) => it.key,
     bulk: (it) => it.safety === 'SAFE',
-    bulkLabel: 'Solo seguras',
+    bulkLabel: t('Solo seguras'),
     renderItem: (it) => ({
       title: it.label,
       subtitle: [it.sizeMB > 0 && fmtSize(it.sizeMB), it.hint].filter(Boolean).join(' · '),
-      tag: it.safety === 'SAFE' ? ['Seguro', 'var(--color-success)'] : ['Precaución', 'var(--color-warning)'],
+      tag: it.safety === 'SAFE' ? [t('Seguro'), 'var(--color-success)'] : [t('Precaución'), 'var(--color-warning)'],
     }),
   }],
   startup: [
-    { label: 'Programas de inicio a deshabilitar:', field: 'programs', id: (it) => it.id, from: (raw) => raw.programs, renderItem: startupItem },
-    { label: 'Tareas programadas a deshabilitar:', field: 'tasks', id: (it) => it.id, from: (raw) => raw.tasks, renderItem: startupItem },
-    { label: 'Programas deshabilitados, para reactivar:', field: 'enablePrograms', id: (it) => it.id, from: (raw) => raw.disabledPrograms, renderItem: startupItem },
-    { label: 'Tareas deshabilitadas, para reactivar:', field: 'enableTasks', id: (it) => it.id, from: (raw) => raw.disabledTasks, renderItem: startupItem },
+    { label: t('Programas de inicio a deshabilitar:'), field: 'programs', id: (it) => it.id, from: (raw) => raw.programs, renderItem: startupItem },
+    { label: t('Tareas programadas a deshabilitar:'), field: 'tasks', id: (it) => it.id, from: (raw) => raw.tasks, renderItem: startupItem },
+    { label: t('Programas deshabilitados, para reactivar:'), field: 'enablePrograms', id: (it) => it.id, from: (raw) => raw.disabledPrograms, renderItem: startupItem },
+    { label: t('Tareas deshabilitadas, para reactivar:'), field: 'enableTasks', id: (it) => it.id, from: (raw) => raw.disabledTasks, renderItem: startupItem },
   ],
   ram: [
-    { label: 'Procesos identificados a liberar:', field: 'processes', id: (it) => String(it.pid), identity: programName, from: (raw) => raw.known, renderItem: process },
+    { label: t('Procesos identificados a liberar:'), field: 'processes', id: (it) => String(it.pid), identity: programName, from: (raw) => raw.known, renderItem: process },
     {
-      label: 'Procesos no identificados:',
-      hint: 'En segundo plano y sin descripción conocida: revísalos antes de liberarlos. No entran en "Todos".',
+      label: t('Procesos no identificados:'),
+      hint: t('En segundo plano y sin descripción conocida: revísalos antes de liberarlos. No entran en "Todos".'),
       field: 'unknownProcesses',
       id: (it) => String(it.pid),
       identity: programName,
@@ -220,14 +221,14 @@ export const PANELS = {
       renderItem: process,
     },
     {
-      label: 'No recomendado (editores, navegadores, sincronización, chat):',
-      hint: 'Cerrarlos sin guardar pierde tu trabajo o tu sesión. No entran en "Todos" ni aparecen marcados.',
+      label: t('No recomendado (editores, navegadores, sincronización, chat):'),
+      hint: t('Cerrarlos sin guardar pierde tu trabajo o tu sesión. No entran en "Todos" ni aparecen marcados.'),
       field: 'riskyProcesses',
       id: (it) => String(it.pid),
       identity: programName,
       from: (raw) => raw.risky,
       bulk: false,
-      ack: { option: 'riskyAck', label: 'Entiendo el riesgo y quiero poder cerrar procesos de esta lista' },
+      ack: { option: 'riskyAck', label: t('Entiendo el riesgo y quiero poder cerrar procesos de esta lista') },
       renderItem: process,
     },
   ],

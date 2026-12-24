@@ -4,8 +4,9 @@ import { join, dirname } from 'path';
 import {
   MODULES, spawnCapture, isAdminWindows, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
-  loadJsonSafe, normalizeSchTaskStatus, isInexact, INEXACT_REASON,
+  loadJsonSafe, normalizeSchTaskStatus, isInexact, inexactReason,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 /**
  * Selecciones que vienen como lista de identificadores separados por `|`.
@@ -75,8 +76,8 @@ function startupItemId(entry) {
 }
 
 const STARTUP_FOLDERS = [
-  { dir: join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), label: 'Carpeta Startup (usuario)' },
-  { dir: join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), label: 'Carpeta Startup (global)' },
+  { dir: join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), get label() { return t('Carpeta Startup (usuario)'); } },
+  { dir: join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), get label() { return t('Carpeta Startup (global)'); } },
 ];
 
 /** Accesos directos movidos a Startup_Disabled (deshabilitados, pendientes de reactivar). */
@@ -166,9 +167,9 @@ async function getAutoStartServices() {
 }
 
 const STARTUP_REG_PATHS = [
-  { hive: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', label: 'Registro (HKCU)' },
-  { hive: 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', label: 'Registro (HKLM)' },
-  { hive: 'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run', label: 'Registro (HKLM 32-bit)' },
+  { hive: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', get label() { return t('Registro (HKCU)'); } },
+  { hive: 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', get label() { return t('Registro (HKLM)'); } },
+  { hive: 'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run', get label() { return t('Registro (HKLM 32-bit)'); } },
 ];
 
 async function getRegistryStartupEntries() {
@@ -206,7 +207,7 @@ async function getShortcutStartupEntries() {
       if (!f.toLowerCase().endsWith('.lnk')) continue;
       entries.push({
         name: f.replace(/\.lnk$/i, ''),
-        command: '(acceso directo — ver archivo)',
+        command: t('(acceso directo — ver archivo)'),
         source: sf.label,
         keyPath: join(sf.dir, f),
         type: 'shortcut',
@@ -257,55 +258,55 @@ export async function runStartupScanNative(onOutput) {
   const paths = prepareReport('startup');
   const { today, reportPath } = paths;
 
-  onOutput('Revisando programas de inicio (registro)...');
+  onOutput(t('Revisando programas de inicio (registro)...'));
   const { entries: regEntries, error: regError } = await getRegistryStartupEntries();
-  onOutput('Revisando carpetas de inicio...');
+  onOutput(t('Revisando carpetas de inicio...'));
   const shortcutEntries = await getShortcutStartupEntries();
   const allEntries = [...regEntries, ...shortcutEntries];
 
-  onOutput('Revisando programas deshabilitados...');
+  onOutput(t('Revisando programas deshabilitados...'));
   const disabledEntries = await getDisabledStartupItems();
 
-  onOutput('Revisando servicios con inicio automatico...');
+  onOutput(t('Revisando servicios con inicio automatico...'));
   const { services, error: servicesError } = await getAutoStartServices();
   const nonMsServices = services.filter((s) => !s.isMicrosoft);
 
-  onOutput('Revisando tareas programadas de inicio/logon...');
+  onOutput(t('Revisando tareas programadas de inicio/logon...'));
   const { tasks: logonTasks, error: tasksError } = await getLogonScheduledTasks();
-  const enabledTasks = logonTasks.filter((t) => t.state !== 'Disabled');
-  const disabledTasks = logonTasks.filter((t) => t.state === 'Disabled');
+  const enabledTasks = logonTasks.filter((task) => task.state !== 'Disabled');
+  const disabledTasks = logonTasks.filter((task) => task.state === 'Disabled');
 
   const lines = [
-    `# Reporte de optimizacion de inicio - ${today}`, '',
-    '## Resumen', '',
+    t('# Reporte de optimizacion de inicio - {today}', { today }), '',
+    t('## Resumen'), '',
     regError
-      ? `- Programas de inicio: sin datos del registro (${allEntries.length} leídos de las carpetas)`
-      : `- Programas de inicio: ${allEntries.length} entradas (${disabledEntries.length} deshabilitadas)`,
-    '- Rendimiento de arranque: no disponible (ver PROJECT_CONTEXT.md)',
+      ? t('- Programas de inicio: sin datos del registro ({length} leídos de las carpetas)', { length: allEntries.length })
+      : t('- Programas de inicio: {allEntries} entradas ({disabledEntries} deshabilitadas)', { allEntries: allEntries.length, disabledEntries: disabledEntries.length }),
+    t('- Rendimiento de arranque: no disponible (ver PROJECT_CONTEXT.md)'),
     servicesError
-      ? '- Servicios auto-start: sin datos'
-      : `- Servicios auto-start: ${services.length} (${nonMsServices.length} no-Microsoft)`,
+      ? t('- Servicios auto-start: sin datos')
+      : t('- Servicios auto-start: {services} ({nonMsServices} no-Microsoft)', { services: services.length, nonMsServices: nonMsServices.length }),
     tasksError
-      ? '- Tareas programadas al inicio/logon: sin datos'
-      : `- Tareas programadas al inicio/logon: ${logonTasks.length} (${enabledTasks.length} habilitadas, ${disabledTasks.length} deshabilitadas)`,
+      ? t('- Tareas programadas al inicio/logon: sin datos')
+      : t('- Tareas programadas al inicio/logon: {logonTasks} ({enabledTasks} habilitadas, {disabledTasks} deshabilitadas)', { logonTasks: logonTasks.length, enabledTasks: enabledTasks.length, disabledTasks: disabledTasks.length }),
     '',
-    `## Programas de inicio (${allEntries.length})`, '',
+    t('## Programas de inicio ({length})', { length: allEntries.length }), '',
   ];
 
   if (allEntries.length > 0) {
     lines.push('```');
     for (const e of allEntries) {
       lines.push(`[${e.source}]  ${e.name}`);
-      lines.push(`  Comando: ${e.command}`);
+      lines.push(t('  Comando: {command}', { command: e.command }));
       lines.push('');
     }
     lines.push('```');
   } else {
-    lines.push(regError ? 'Sin datos: no se pudo leer el registro.' : 'No hay programas registrados para iniciar automaticamente.');
+    lines.push(regError ? t('Sin datos: no se pudo leer el registro.') : t('No hay programas registrados para iniciar automaticamente.'));
   }
   lines.push('');
 
-  lines.push(`## Programas deshabilitados (${disabledEntries.length})`, '');
+  lines.push(t('## Programas deshabilitados ({length})', { length: disabledEntries.length }), '');
   if (disabledEntries.length > 0) {
     lines.push('```');
     for (const e of disabledEntries) {
@@ -313,41 +314,41 @@ export async function runStartupScanNative(onOutput) {
     }
     lines.push('```');
   } else {
-    lines.push('No hay programas de inicio deshabilitados desde aqui.');
+    lines.push(t('No hay programas de inicio deshabilitados desde aqui.'));
   }
   lines.push('');
 
-  lines.push(`## Servicios auto-start (${services.length})`, '');
+  lines.push(t('## Servicios auto-start ({length})', { length: services.length }), '');
   if (!servicesError && nonMsServices.length > 0) {
-    lines.push(`### No-Microsoft (${nonMsServices.length})`, '');
+    lines.push(t('### No-Microsoft ({length})', { length: nonMsServices.length }), '');
     lines.push('```');
     for (const s of nonMsServices) lines.push(`${s.name}  (${s.displayName})`);
     lines.push('```');
   } else if (servicesError) {
-    lines.push('No se pudieron consultar los servicios.');
+    lines.push(t('No se pudieron consultar los servicios.'));
   } else {
-    lines.push('No hay servicios no-Microsoft con inicio automatico.');
+    lines.push(t('No hay servicios no-Microsoft con inicio automatico.'));
   }
   lines.push('');
 
-  lines.push(`## Tareas programadas al inicio/logon (${logonTasks.length})`, '');
+  lines.push(t('## Tareas programadas al inicio/logon ({length})', { length: logonTasks.length }), '');
   if (!tasksError && enabledTasks.length > 0) {
-    lines.push(`### Habilitadas (${enabledTasks.length})`, '');
+    lines.push(t('### Habilitadas ({length})', { length: enabledTasks.length }), '');
     lines.push('```');
-    for (const t of enabledTasks) lines.push(`${t.taskName}  [${t.scheduleType}]`);
+    for (const task of enabledTasks) lines.push(`${task.taskName}  [${task.scheduleType}]`);
     lines.push('```');
     lines.push('');
   }
   if (!tasksError && disabledTasks.length > 0) {
-    lines.push(`### Deshabilitadas (${disabledTasks.length})`, '');
+    lines.push(t('### Deshabilitadas ({length})', { length: disabledTasks.length }), '');
     lines.push('```');
-    for (const t of disabledTasks) lines.push(`${t.taskName}  [${t.scheduleType}]`);
+    for (const task of disabledTasks) lines.push(`${task.taskName}  [${task.scheduleType}]`);
     lines.push('```');
   }
   if (tasksError) {
-    lines.push('No se pudieron consultar las tareas programadas.');
+    lines.push(t('No se pudieron consultar las tareas programadas.'));
   } else if (enabledTasks.length === 0 && disabledTasks.length === 0) {
-    lines.push('No hay tareas de inicio/logon registradas.');
+    lines.push(t('No hay tareas de inicio/logon registradas.'));
   }
   lines.push('');
 
@@ -373,11 +374,11 @@ export async function runStartupScanNative(onOutput) {
     // `name` es el campo que todo item del contrato trae: la UI lo pinta para
     // programas, servicios, apps y procesos. Las tareas traian solo `taskName`
     // y se dibujaban 35 checkboxes sin etiqueta.
-    tasks: enabledTasks.map((t) => ({ id: t.taskName, name: t.taskName, state: t.state })),
+    tasks: enabledTasks.map((task) => ({ id: task.taskName, name: task.taskName, state: task.state })),
     disabledPrograms: disabledEntries.map((e) => ({
       id: startupItemId(e), name: e.name, source: e.source, type: e.type,
     })),
-    disabledTasks: disabledTasks.map((t) => ({ id: t.taskName, name: t.taskName, state: t.state })),
+    disabledTasks: disabledTasks.map((task) => ({ id: task.taskName, name: task.taskName, state: task.state })),
   });
 }
 
@@ -387,7 +388,7 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
   const dryRun = envVars.DRY_RUN === 'true';
   const guard = makeGuard('startup', { dryRun, writeLog });
 
-  writeLog(`=== Optimizacion de inicio - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Optimizacion de inicio - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
 
   const isAdmin = await isAdminWindows();
 
@@ -413,14 +414,14 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
     for (const id of enableProgramIds) {
       const e = disabledEntries.find((x) => startupItemId(x) === id);
       if (!e) {
-        writeLog(`OMITIDO (ya no esta deshabilitado): ${id}`);
+        writeLog(t('OMITIDO (ya no esta deshabilitado): {id}', { id }));
         notifyProgress();
         continue;
       }
       if (e.type === 'registry') {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
-          if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
-          writeLog(`OMITIDO (admin requerido para reactivar): ${e.name} desde ${e.keyPath}`);
+          if (!dryRun) reportFailure(t('{name}: requiere administrador', { name: e.name }));
+          writeLog(t('OMITIDO (admin requerido para reactivar): {name} desde {keyPath}', { name: e.name, keyPath: e.keyPath }));
           notifyProgress();
           continue;
         }
@@ -429,26 +430,26 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         const valueType = e.valueType || 'REG_SZ';
         // Lo guardo una version que leia mal los acentos: escribirlo dejaria otra ruta.
         if (`${e.name}${e.command}`.includes('\uFFFD')) {
-          if (!dryRun) reportFailure(`${e.name}: el comando guardado no se pudo leer con exactitud`);
-          writeLog(`OMITIDO (el comando guardado no se pudo leer con exactitud): ${e.name}`);
+          if (!dryRun) reportFailure(t('{name}: el comando guardado no se pudo leer con exactitud', { name: e.name }));
+          writeLog(t('OMITIDO (el comando guardado no se pudo leer con exactitud): {name}', { name: e.name }));
           notifyProgress();
           continue;
         }
         const r = await guard(
-          `Reactivar ${e.name} en ${e.keyPath} (${valueType})`,
+          t('Reactivar {name} en {keyPath} ({valueType})', { name: e.name, keyPath: e.keyPath, valueType }),
           () => spawnCapture('reg', ['add', e.keyPath, '/v', e.name, '/t', valueType, '/d', e.command, '/f']),
           { target: `${e.keyPath}\\${e.name}`, previousValue: null, newValue: e.command, valueType },
         );
         if (!r.simulated && r.ok) {
           const i = manifest.findIndex((m) => m.keyPath === e.keyPath && m.name === e.name);
           if (i >= 0) manifest.splice(i, 1);
-          writeLog(`Reactivado (registry): ${e.name} en ${e.keyPath}`);
+          writeLog(t('Reactivado (registry): {name} en {keyPath}', { name: e.name, keyPath: e.keyPath }));
         } else if (!r.simulated) {
-          writeLog(`ERROR reactivando ${e.name}: ${errText(r)}`);
+          writeLog(t('ERROR reactivando {name}: {error}', { name: e.name, error: errText(r) }));
         }
       } else {
         const r = await guard(
-          `Reactivar acceso directo ${e.name} -> ${e.restorePath}`,
+          t('Reactivar acceso directo {name} -> {restorePath}', { name: e.name, restorePath: e.restorePath }),
           async () => {
             try {
               await rename(e.disabledPath, e.restorePath);
@@ -461,8 +462,8 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         );
         if (!r.simulated) {
           writeLog(r.ok
-            ? `Reactivado (shortcut): ${e.name} -> ${e.restorePath}`
-            : `ERROR reactivando ${e.name}: ${r.stderr}`);
+            ? t('Reactivado (shortcut): {name} -> {restorePath}', { name: e.name, restorePath: e.restorePath })
+            : t('ERROR reactivando {name}: {stderr}', { name: e.name, stderr: r.stderr }));
         }
       }
       notifyProgress();
@@ -475,23 +476,23 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
   // ── Reactivar tareas de logon deshabilitadas ──
   if (enableTaskIds.length > 0) {
     const { tasks: logonTasksForEnable } = await getLogonScheduledTasks();
-    const disabledTasksForEnable = logonTasksForEnable.filter((t) => t.state === 'Disabled');
+    const disabledTasksForEnable = logonTasksForEnable.filter((task) => task.state === 'Disabled');
     for (const id of enableTaskIds) {
-      const t = disabledTasksForEnable.find((x) => x.taskName === id);
-      if (!t) {
-        writeLog(`OMITIDO (ya no esta deshabilitada): ${id}`);
+      const task = disabledTasksForEnable.find((x) => x.taskName === id);
+      if (!task) {
+        writeLog(t('OMITIDO (ya no esta deshabilitada): {id}', { id }));
         notifyProgress();
         continue;
       }
       const r = await guard(
-        `Reactivar tarea programada ${t.taskName}`,
-        () => spawnCapture('schtasks', ['/Change', '/TN', t.taskName, '/Enable']),
-        { target: t.taskName, previousValue: 'Disabled', newValue: 'Ready' },
+        t('Reactivar tarea programada {taskName}', { taskName: task.taskName }),
+        () => spawnCapture('schtasks', ['/Change', '/TN', task.taskName, '/Enable']),
+        { target: task.taskName, previousValue: 'Disabled', newValue: 'Ready' },
       );
       if (!r.simulated) {
         writeLog(r.ok
-          ? `Tarea reactivada: ${t.taskName}`
-          : `ERROR reactivando ${t.taskName}: ${errText(r)}`);
+          ? t('Tarea reactivada: {taskName}', { taskName: task.taskName })
+          : t('ERROR reactivando {taskName}: {error}', { taskName: task.taskName, error: errText(r) }));
       }
       notifyProgress();
     }
@@ -507,25 +508,25 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
     for (const id of programIds) {
       const e = allEntries.find((x) => startupItemId(x) === id);
       if (!e) {
-        writeLog(`OMITIDO (ya no existe en el inicio): ${id}`);
+        writeLog(t('OMITIDO (ya no existe en el inicio): {id}', { id }));
         notifyProgress();
         continue;
       }
       if (e.type === 'registry') {
         if (e.keyPath.startsWith('HKLM') && !isAdmin) {
-          if (!dryRun) reportFailure(`${e.name}: requiere administrador`);
-          writeLog(`OMITIDO (admin requerido): ${e.name} desde ${e.keyPath}`);
+          if (!dryRun) reportFailure(t('{name}: requiere administrador', { name: e.name }));
+          writeLog(t('OMITIDO (admin requerido): {name} desde {keyPath}', { name: e.name, keyPath: e.keyPath }));
           notifyProgress();
           continue;
         }
         if (isInexact(e.name) || isInexact(e.command)) {
-          if (!dryRun) reportFailure(`${e.name}: ${INEXACT_REASON}`);
-          writeLog(`OMITIDO (${INEXACT_REASON}): ${e.name} desde ${e.keyPath}`);
+          if (!dryRun) reportFailure(`${e.name}: ${inexactReason()}`);
+          writeLog(t('OMITIDO ({reason}): {name} desde {keyPath}', { reason: inexactReason(), name: e.name, keyPath: e.keyPath }));
           notifyProgress();
           continue;
         }
         const r = await guard(
-          `Deshabilitar ${e.name} en ${e.keyPath}`,
+          t('Deshabilitar {name} en {keyPath}', { name: e.name, keyPath: e.keyPath }),
           () => spawnCapture('reg', ['delete', e.keyPath, '/v', e.name, '/f']),
           { target: `${e.keyPath}\\${e.name}`, previousValue: e.command, valueType: e.valueType },
         );
@@ -534,15 +535,15 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
             name: e.name, command: e.command, valueType: e.valueType,
             keyPath: e.keyPath, source: e.source,
           });
-          writeLog(`Deshabilitado (registry): ${e.name} desde ${e.keyPath}`);
+          writeLog(t('Deshabilitado (registry): {name} desde {keyPath}', { name: e.name, keyPath: e.keyPath }));
         } else if (!r.simulated) {
-          writeLog(`ERROR deshabilitando ${e.name}: ${errText(r)}`);
+          writeLog(t('ERROR deshabilitando {name}: {error}', { name: e.name, error: errText(r) }));
         }
       } else {
         const disabledDir = join(dirname(e.keyPath), STARTUP_DISABLED_SUBDIR);
         const dest = join(disabledDir, e.name + '.lnk');
         const r = await guard(
-          `Deshabilitar acceso directo ${e.name} -> ${dest}`,
+          t('Deshabilitar acceso directo {name} -> {dest}', { name: e.name, dest }),
           async () => {
             try {
               if (!existsSync(disabledDir)) mkdirSync(disabledDir, { recursive: true });
@@ -556,8 +557,8 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         );
         if (!r.simulated) {
           writeLog(r.ok
-            ? `Deshabilitado (shortcut): ${e.name} -> ${dest}`
-            : `ERROR deshabilitando ${e.name}: ${r.stderr}`);
+            ? t('Deshabilitado (shortcut): {name} -> {dest}', { name: e.name, dest })
+            : t('ERROR deshabilitando {name}: {stderr}', { name: e.name, stderr: r.stderr }));
         }
       }
       notifyProgress();
@@ -570,23 +571,23 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
   // ── Deshabilitar tareas de logon seleccionadas ──
   if (taskIds.length > 0) {
     const { tasks: logonTasks } = await getLogonScheduledTasks();
-    const enabledTasks = logonTasks.filter((t) => t.state !== 'Disabled');
+    const enabledTasks = logonTasks.filter((task) => task.state !== 'Disabled');
     for (const id of taskIds) {
-      const t = enabledTasks.find((x) => x.taskName === id);
-      if (!t) {
-        writeLog(`OMITIDO (ya no esta habilitada): ${id}`);
+      const task = enabledTasks.find((x) => x.taskName === id);
+      if (!task) {
+        writeLog(t('OMITIDO (ya no esta habilitada): {id}', { id }));
         notifyProgress();
         continue;
       }
       const r = await guard(
-        `Deshabilitar tarea programada ${t.taskName}`,
-        () => spawnCapture('schtasks', ['/Change', '/TN', t.taskName, '/Disable']),
-        { target: t.taskName, previousValue: t.state, newValue: 'Disabled' },
+        t('Deshabilitar tarea programada {taskName}', { taskName: task.taskName }),
+        () => spawnCapture('schtasks', ['/Change', '/TN', task.taskName, '/Disable']),
+        { target: task.taskName, previousValue: task.state, newValue: 'Disabled' },
       );
       if (!r.simulated) {
         writeLog(r.ok
-          ? `Tarea deshabilitada: ${t.taskName}`
-          : `ERROR deshabilitando ${t.taskName}: ${errText(r)}`);
+          ? t('Tarea deshabilitada: {taskName}', { taskName: task.taskName })
+          : t('ERROR deshabilitando {taskName}: {error}', { taskName: task.taskName, error: errText(r) }));
       }
       notifyProgress();
     }
@@ -596,5 +597,5 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
     onProgress(100);
   }
 
-  writeLog('=== Optimizacion de inicio - fin ===');
+  writeLog(t('=== Optimizacion de inicio - fin ==='));
 }

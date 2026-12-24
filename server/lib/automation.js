@@ -10,6 +10,7 @@ import {
   spawnCapture,
 } from './shared.js';
 import { PROFILES, profileRequiresAdmin } from './profiles.js';
+import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Automatización y Tareas Programadas de Perfiles
@@ -23,7 +24,7 @@ export const TASK_PREFIX = 'Optimizador_Profile_';
 export function validateProfileId(profileId) {
   const p = PROFILES.find((x) => x.id === profileId);
   if (!p) {
-    const err = new Error(`Perfil '${profileId}' no permitido para automatización`);
+    const err = new Error(t('Perfil \'{profileId}\' no permitido para automatización', { profileId }));
     err.statusCode = 400;
     throw err;
   }
@@ -66,7 +67,7 @@ export async function registerProfileSchedule({
   const validFreq = validateFrequency(frequency);
   const validTime = validateTime(time);
   if (profileRequiresAdmin(PROFILES.find((p) => p.id === cleanProfile))) {
-    const err = new Error('Este perfil cambia ajustes que necesitan administrador y las tareas programadas corren sin él: no se puede programar. Aplícalo desde la app abierta como administrador.');
+    const err = new Error(t('Este perfil cambia ajustes que necesitan administrador y las tareas programadas corren sin él: no se puede programar. Aplícalo desde la app abierta como administrador.'));
     err.statusCode = 400;
     throw err;
   }
@@ -80,7 +81,7 @@ export async function registerProfileSchedule({
 
   if (trCommand.length > TR_MAX_LENGTH) {
     const err = new Error(
-      `La ruta del ejecutor es demasiado larga para schtasks (${trCommand.length} de ${TR_MAX_LENGTH} caracteres).`,
+      t('La ruta del ejecutor es demasiado larga para schtasks ({length} de {TR_MAX_LENGTH} caracteres).', { length: trCommand.length, TR_MAX_LENGTH }),
     );
     err.statusCode = 400;
     throw err;
@@ -118,7 +119,7 @@ export async function registerProfileSchedule({
 
   const result = await spawnCapture('schtasks.exe', args);
   if (result.code !== 0) {
-    const err = new Error(result.stderr.trim() || 'Error al programar la tarea en Windows Task Scheduler');
+    const err = new Error(result.stderr.trim() || t('Error al programar la tarea en Windows Task Scheduler'));
     err.statusCode = 500;
     throw err;
   }
@@ -139,7 +140,7 @@ export async function registerProfileSchedule({
 export async function listScheduledProfiles() {
   const result = await spawnCapture('schtasks.exe', ['/Query', '/FO', 'CSV', '/NH']);
   if (result.code !== 0) {
-    throw new Error('No se pudieron consultar las tareas programadas');
+    throw new Error(t('No se pudieron consultar las tareas programadas'));
   }
 
   const output = result.stdout;
@@ -190,7 +191,7 @@ export async function toggleProfileSchedule(taskNameOrProfile, enable, { dryRun 
     : buildProfileTaskName(taskNameOrProfile);
 
   if (!isProfileTask(taskName)) {
-    const err = new Error('Nombre de tarea inválido');
+    const err = new Error(t('Nombre de tarea inválido'));
     err.statusCode = 400;
     throw err;
   }
@@ -203,7 +204,7 @@ export async function toggleProfileSchedule(taskNameOrProfile, enable, { dryRun 
 
   const result = await spawnCapture('schtasks.exe', ['/Change', '/TN', taskName, `/${action}`]);
   if (result.code !== 0) {
-    const err = new Error(result.stderr.trim() || 'Error al modificar el estado de la tarea');
+    const err = new Error(result.stderr.trim() || t('Error al modificar el estado de la tarea'));
     err.statusCode = 500;
     throw err;
   }
@@ -220,7 +221,7 @@ export async function deleteProfileSchedule(taskNameOrProfile, { dryRun = false 
     : buildProfileTaskName(taskNameOrProfile);
 
   if (!isProfileTask(taskName)) {
-    const err = new Error('Nombre de tarea inválido');
+    const err = new Error(t('Nombre de tarea inválido'));
     err.statusCode = 400;
     throw err;
   }
@@ -231,7 +232,7 @@ export async function deleteProfileSchedule(taskNameOrProfile, { dryRun = false 
 
   const result = await spawnCapture('schtasks.exe', ['/Delete', '/TN', taskName, '/F']);
   if (result.code !== 0) {
-    const err = new Error(result.stderr.trim() || 'Error al eliminar la tarea programada');
+    const err = new Error(result.stderr.trim() || t('Error al eliminar la tarea programada'));
     err.statusCode = 500;
     throw err;
   }

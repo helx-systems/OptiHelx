@@ -25,6 +25,7 @@ it('la tarea corre con el node incluido y deja el historial donde lo lee la app'
   for (const dir of ['scripts', 'server', join('resources', 'node')]) mkdirSync(join(app, dir), { recursive: true });
   mkdirSync(appData);
   copyFileSync(join(repo, 'scripts', 'Run-Scheduled.ps1'), join(app, 'scripts', 'Run-Scheduled.ps1'));
+  copyFileSync(join(repo, 'scripts', 'Language.ps1'), join(app, 'scripts', 'Language.ps1'));
   copyFileSync(process.execPath, join(app, 'resources', 'node', 'node.exe'));
   writeFileSync(join(app, 'server', 'cli.js'), `require('fs').writeFileSync(${JSON.stringify(join(root, 'ran.json'))}, JSON.stringify({ args: process.argv.slice(2), node: process.execPath, data: process.env.OPTIHELX_DATA_DIR })); require('fs').writeSync(2, 'avance '.repeat(40000));`);
 

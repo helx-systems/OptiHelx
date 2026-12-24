@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ack, cancel, close, describeJob, isLive, onScreen, outcome, useClosed } from '../lib/jobs';
+import { t } from '../lib/i18n.js';
 
 const STATUS_LABEL = {
-  running: 'En curso', cancelling: 'Cancelando', done: 'Terminado', error: 'Falló', cancelled: 'Cancelado',
+  running: t('En curso'), cancelling: t('Cancelando'), done: t('Terminado'), error: t('Falló'), cancelled: t('Cancelado'),
 };
 
 function Elapsed({ since }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
   const s = Math.max(0, Math.round((now - since) / 1000));
   return <span className="job-elapsed">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
@@ -31,12 +32,12 @@ export function JobLog({ job }) {
       className="terminal-body job-log"
       tabIndex={0}
       role="log"
-      aria-label="Salida de la operación"
+      aria-label={t('Salida de la operación')}
       onScroll={({ currentTarget: el }) => { pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}
     >
-      {job.dropped > 0 && <div className="terminal-line">Se omiten las primeras {job.dropped} líneas; el registro completo está más abajo.</div>}
+      {job.dropped > 0 && <div className="terminal-line">{t('Se omiten las primeras {n} líneas; el registro completo está más abajo.', { n: job.dropped })}</div>}
       {job.log.map((line, i) => <div key={i} className={`terminal-line ${line.type}`}>{line.text}</div>)}
-      {job.log.length === 0 && <div className="terminal-line">Todavía sin salida.</div>}
+      {job.log.length === 0 && <div className="terminal-line">{t('Todavía sin salida.')}</div>}
     </div>
   );
 }
@@ -98,20 +99,20 @@ export default function JobStatus({ job, log = false, link = false, children }) 
           {live && job.cancelError && <div className="job-outcome is-error" role="alert">{job.cancelError}</div>}
         </div>
         <div className="job-actions">
-          {link && <Link className="btn btn-sm btn-quiet" to={to} onClick={() => reveal(job.key)}>Ver</Link>}
+          {link && <Link className="btn btn-sm btn-quiet" to={to} onClick={() => reveal(job.key)}>{t('Ver')}</Link>}
           {live && (
             <button type="button" className="btn btn-sm btn-danger" onClick={() => cancel(job)} disabled={job.status === 'cancelling' || !job.id}>
-              {job.status === 'cancelling' ? 'Cancelando…' : 'Cancelar'}
+              {job.status === 'cancelling' ? t('Cancelando…') : t('Cancelar')}
             </button>
           )}
-          {!live && !log && <button type="button" className="btn btn-sm btn-secondary" onClick={() => (link ? ack : close)(job)}>Cerrar</button>}
+          {!live && !log && <button type="button" className="btn btn-sm btn-secondary" onClick={() => (link ? ack : close)(job)}>{t('Cerrar')}</button>}
         </div>
       </div>
       {live && (
         <div
           className={`job-progress${pct == null ? ' is-indeterminate' : ''}`}
           role="progressbar"
-          aria-label={`Avance de ${title}`}
+          aria-label={t('Avance de {title}', { title })}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct ?? undefined}
@@ -128,5 +129,5 @@ export default function JobStatus({ job, log = false, link = false, children }) 
 /** Por que un boton esta apagado, cuando lo impide un trabajo de otra pantalla. */
 export function BlockedBy({ job }) {
   if (!job) return null;
-  return <p className="blocked-by">Espera a que termine: {describeJob(job).title}.</p>;
+  return <p className="blocked-by">{t('Espera a que termine: {title}.', { title: describeJob(job).title })}</p>;
 }

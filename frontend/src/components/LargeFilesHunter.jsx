@@ -3,6 +3,7 @@ import JobStatus from './JobStatus';
 import PlacePicker from './PlacePicker';
 import { isLive, start, useConnected, useJob } from '../lib/jobs';
 import { API_BASE } from '../config';
+import { t } from '../lib/i18n.js';
 
 const THRESHOLD_OPTIONS = [
   { label: '> 100 MB', value: 100 },
@@ -50,7 +51,7 @@ export default function LargeFilesHunter() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'No se pudo abrir el Explorador de Windows para este archivo');
+        throw new Error(body.error || t('No se pudo abrir el Explorador de Windows para este archivo'));
       }
     } catch (err) {
       console.error('Error abriendo explorador:', err);
@@ -89,14 +90,14 @@ export default function LargeFilesHunter() {
       <header style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
           <div>
-            <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>Cazador de Archivos Gigantes</h1>
+            <h1 style={{ fontSize: 'var(--text-2xl)', margin: 0 }}>{t('Cazador de Archivos Gigantes')}</h1>
             <p style={{ margin: 'var(--space-1) 0 0 0', color: 'var(--color-ink-3)', fontSize: 'var(--text-sm)' }}>
-              Localiza y audita archivos masivos (ISOs, videos, copias de seguridad) ocupando espacio en tus carpetas o en los discos que marques.
+              {t('Localiza y audita archivos masivos (ISOs, videos, copias de seguridad) ocupando espacio en tus carpetas o en los discos que marques.')}
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>Umbral de tamaño:</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>{t('Umbral de tamaño:')}</span>
             <div style={{ display: 'flex', gap: 'var(--space-1)' }}>
               {THRESHOLD_OPTIONS.map((opt) => (
                 <button
@@ -115,11 +116,11 @@ export default function LargeFilesHunter() {
       </header>
 
       <div className="glass-panel place-panel">
-        <PlacePicker places={places} onChange={setChosen} homeHint="Descargas, Documentos, Escritorio, Videos y temporales" disabled={loading} />
+        <PlacePicker places={places} onChange={setChosen} homeHint={t('Descargas, Documentos, Escritorio, Videos y temporales')} disabled={loading} />
         <button type="button" className="btn btn-primary" onClick={() => search(minSizeMB)} disabled={loading || !places.length}>
-          {loading ? 'Buscando…' : 'Buscar'}
+          {loading ? t('Buscando…') : t('Buscar')}
         </button>
-        <p className="field-hint">{places.length ? 'Un disco entero puede tardar uno o dos minutos. No mira Windows ni los programas instalados en su sitio habitual. Los juegos se desinstalan desde su tienda, no borrando archivos.' : 'Marca al menos un lugar.'}</p>
+        <p className="field-hint">{places.length ? t('Un disco entero puede tardar uno o dos minutos. No mira Windows ni los programas instalados en su sitio habitual. Los juegos se desinstalan desde su tienda, no borrando archivos.') : t('Marca al menos un lugar.')}</p>
       </div>
 
       {/* Tarjeta de Métricas Globales */}
@@ -137,22 +138,22 @@ export default function LargeFilesHunter() {
       >
         <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>Espacio total encontrado</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>{t('Espacio total encontrado')}</div>
             <div style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--color-accent)' }}>
               {data ? data.totalFormatted : '—'}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>Archivos detectados</div>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>{t('Archivos detectados')}</div>
             <div style={{ fontSize: 'var(--text-xl)', fontWeight: 700 }}>
-              {data ? `${data.fileCount} archivos` : '—'}
+              {data ? data.fileCount === 1 ? t('1 archivo') : t('{n} archivos', { n: data.fileCount }) : '—'}
             </div>
-            {data?.fileCount > data?.files.length && <div className="field-hint">Se muestran los {data.files.length} mayores</div>}
-            {data?.incomplete?.length > 0 && <div className="field-hint">Puede faltar algo: Windows no dejó leer algunas carpetas de {data.incomplete.map((d) => d[0]).join(', ')}</div>}
+            {data?.fileCount > data?.files.length && <div className="field-hint">{t('Se muestran los {n} mayores', { n: data.files.length })}</div>}
+            {data?.incomplete?.length > 0 && <div className="field-hint">{t('Puede faltar algo: Windows no dejó leer algunas carpetas de {disks}', { disks: data.incomplete.map((d) => d[0]).join(', ') })}</div>}
           </div>
           {filterCategory !== 'all' || searchQuery ? (
             <div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>En vista filtrada</div>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>{t('En vista filtrada')}</div>
               <div style={{ fontSize: 'var(--text-xl)', fontWeight: 600 }}>
                 {filteredFiles.length} ({fmtBytes(filteredTotalBytes)})
               </div>
@@ -165,8 +166,8 @@ export default function LargeFilesHunter() {
           <input
             type="text"
             className="input-field"
-            placeholder="Buscar por nombre..."
-            aria-label="Buscar archivos por nombre"
+            placeholder={t('Buscar por nombre...')}
+            aria-label={t('Buscar archivos por nombre')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
@@ -182,7 +183,7 @@ export default function LargeFilesHunter() {
 
           <select
             className="input-field"
-            aria-label="Categoría de archivo"
+            aria-label={t('Categoría de archivo')}
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             style={{
@@ -194,7 +195,7 @@ export default function LargeFilesHunter() {
               color: 'var(--color-ink-1)',
             }}
           >
-            <option value="all">Todas las categorías</option>
+            <option value="all">{t('Todas las categorías')}</option>
             {categories.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
@@ -220,10 +221,10 @@ export default function LargeFilesHunter() {
         </div>
       ) : !data ? null : filteredFiles.length === 0 ? (
         <div className="empty-wrapper glass-panel">
-          {data.fileCount > 0 ? <h2>Ningún archivo coincide con el filtro</h2> : (
+          {data.fileCount > 0 ? <h2>{t('Ningún archivo coincide con el filtro')}</h2> : (
             <>
-              <h2>No se encontraron archivos mayores a {minSizeMB} MB</h2>
-              <p style={{ margin: 0 }}>Prueba con un tamaño menor o marca otro disco.</p>
+              <h2>{t('No se encontraron archivos mayores a {size} MB', { size: minSizeMB })}</h2>
+              <p style={{ margin: 0 }}>{t('Prueba con un tamaño menor o marca otro disco.')}</p>
             </>
           )}
         </div>
@@ -232,11 +233,11 @@ export default function LargeFilesHunter() {
           <table className="scheduler-table">
             <thead>
               <tr>
-                <th scope="col">Tamaño</th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Archivo y Ruta</th>
-                <th scope="col">Modificado</th>
-                <th scope="col" style={{ textAlign: 'right' }}>Acción</th>
+                <th scope="col">{t('Tamaño')}</th>
+                <th scope="col">{t('Categoría')}</th>
+                <th scope="col">{t('Archivo y Ruta')}</th>
+                <th scope="col">{t('Modificado')}</th>
+                <th scope="col" style={{ textAlign: 'right' }}>{t('Acción')}</th>
               </tr>
             </thead>
             <tbody>
@@ -286,9 +287,9 @@ export default function LargeFilesHunter() {
                       className="btn btn-secondary btn-sm"
                       onClick={() => handleReveal(f.path)}
                       disabled={revealingPath === f.path}
-                      title="Mostrar este archivo seleccionado en el Explorador de Windows"
+                      title={t('Mostrar este archivo seleccionado en el Explorador de Windows')}
                     >
-                      {revealingPath === f.path ? 'Abriendo…' : 'Abrir carpeta'}
+                      {revealingPath === f.path ? t('Abriendo…') : t('Abrir carpeta')}
                     </button>
                   </td>
                 </tr>

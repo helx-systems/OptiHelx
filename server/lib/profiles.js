@@ -4,6 +4,7 @@ import { runNetworkActionNative } from './network.js';
 import { runCleanupActionNative } from './cleanup.js';
 import { runRamActionNative } from './ram.js';
 import { collectFailures, failureMessage, reportFailure, isCancelled } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 export const STEP_HANDLERS = {
   gaming: runGamingActionNative,
@@ -23,8 +24,8 @@ export const STEP_HANDLERS = {
 export const PROFILES = [
   {
     id: 'gaming',
-    name: 'Perfil Gaming / Máximo Rendimiento',
-    desc: 'Optimiza la latencia de entrada, activa HAGS, suprime diálogos bloqueantes de error y libera memoria para evitar caídas de FPS.',
+    get name() { return t('Perfil Gaming / Máximo Rendimiento'); },
+    get desc() { return t('Optimiza la latencia de entrada, activa HAGS, suprime diálogos bloqueantes de error y libera memoria para evitar caídas de FPS.'); },
     icon: 'gaming',
     accent: 'var(--color-primary)',
     steps: [
@@ -35,8 +36,8 @@ export const PROFILES = [
   },
   {
     id: 'work',
-    name: 'Perfil Oficina & Productividad',
-    desc: 'Equilibrio entre rendimiento y estabilidad: asegura la resolución DNS limpia y protege la privacidad de red.',
+    get name() { return t('Perfil Oficina & Productividad'); },
+    get desc() { return t('Equilibrio entre rendimiento y estabilidad: asegura la resolución DNS limpia y protege la privacidad de red.'); },
     icon: 'work',
     accent: 'var(--color-success)',
     steps: [
@@ -46,8 +47,8 @@ export const PROFILES = [
   },
   {
     id: 'battery',
-    name: 'Perfil Laptop & Ahorro de Batería',
-    desc: 'Reduce la actividad de fondo innecesaria, suprime telemetría de red y minimiza la escritura continua en disco para extender la autonomía.',
+    get name() { return t('Perfil Laptop & Ahorro de Batería'); },
+    get desc() { return t('Reduce la actividad de fondo innecesaria, suprime telemetría de red y minimiza la escritura continua en disco para extender la autonomía.'); },
     icon: 'battery',
     accent: 'var(--color-warning)',
     steps: [
@@ -56,8 +57,8 @@ export const PROFILES = [
   },
   {
     id: 'dev',
-    name: 'Perfil Desarrollador & Compilación',
-    desc: 'Purga cachés de compiladores (npm, pip, cargo, uv y otras) y temporales de más de 24 horas, renueva la pila DNS y libera memoria standby retenida.',
+    get name() { return t('Perfil Desarrollador & Compilación'); },
+    get desc() { return t('Purga cachés de compiladores (npm, pip, cargo, uv y otras) y temporales de más de 24 horas, renueva la pila DNS y libera memoria standby retenida.'); },
     icon: 'dev',
     accent: 'var(--color-info, #47bfff)',
     steps: [
@@ -93,23 +94,23 @@ export function getProfiles() {
 export async function applyProfile(profileId, { dryRun = false } = {}, onOutput = () => {}, onProgress = () => {}) {
   const profile = PROFILES.find((p) => p.id === profileId);
   if (!profile) {
-    const err = new Error(`Perfil '${profileId}' no encontrado`);
+    const err = new Error(t('Perfil \'{profileId}\' no encontrado', { profileId }));
     err.statusCode = 404;
     throw err;
   }
 
-  onOutput(`[PERFIL] Iniciando aplicación del ${profile.name} (Modo: ${dryRun ? 'SIMULACIÓN (dryRun)' : 'REAL'})...`);
+  onOutput(t('[PERFIL] Iniciando aplicación del {name} (Modo: {mode})...', { name: profile.name, mode: dryRun ? t('SIMULACIÓN (dryRun)') : t('REAL') }));
   const results = [];
   const total = profile.steps.length;
 
   for (let i = 0; i < total; i++) {
     if (isCancelled()) {
-      onOutput(`[PERFIL] Cancelado: quedaron ${total - i} módulo(s) sin tocar.`);
+      onOutput(t('[PERFIL] Cancelado: quedaron {total} módulo(s) sin tocar.', { total: total - i }));
       break;
     }
     const step = profile.steps[i];
     onProgress({ current: i + 1, total, module: step.module, percentage: Math.round(((i + 1) / total) * 100) });
-    onOutput(`[PERFIL] (${i + 1}/${total}) Ejecutando módulo: ${step.module}...`);
+    onOutput(t('[PERFIL] ({i}/{total}) Ejecutando módulo: {module}...', { i: i + 1, total, module: step.module }));
     const envVars = {
       DRY_RUN: dryRun ? 'true' : 'false',
     };
@@ -125,13 +126,13 @@ export async function applyProfile(profileId, { dryRun = false } = {}, onOutput 
       );
       results.push({ module: step.module, ok: failures.length === 0, res, ...(failures.length ? { error: failureMessage(failures) } : {}) });
     } catch (err) {
-      onOutput(`[ERROR] Falló el paso ${step.module}: ${err.message}`);
-      reportFailure(`paso ${step.module}: ${err.message}`);
+      onOutput(t('[ERROR] Falló el paso {module}: {message}', { module: step.module, message: err.message }));
+      reportFailure(t('paso {module}: {message}', { module: step.module, message: err.message }));
       results.push({ module: step.module, ok: false, error: err.message });
     }
   }
 
   const allOk = results.length > 0 && results.every((r) => r.ok);
-  onOutput(`[PERFIL] Aplicación del ${profile.name} finalizada (Estado: ${allOk ? 'CORRECTO' : 'CON ERRORES'}).`);
+  onOutput(t('[PERFIL] Aplicación del {name} finalizada (Estado: {allOk}).', { name: profile.name, allOk: allOk ? t('CORRECTO') : t('CON ERRORES') }));
   return { ok: allOk, profileId, dryRun, results };
 }

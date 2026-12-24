@@ -1,55 +1,56 @@
 import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText,
-  reportFailure, isInexact, INEXACT_REASON, readRegPrevious,
+  reportFailure, isInexact, inexactReason, readRegPrevious,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 export const PRIVACY_SETTINGS = [
-  { id: 'telemetry', name: 'Telemetría', desc: 'Envío de datos de diagnóstico',
+  { id: 'telemetry', get name() { return t('Telemetría'); }, get desc() { return t('Envío de datos de diagnóstico'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection',
     value: 'AllowTelemetry', type: 'REG_DWORD', safeValue: '0' },
-  { id: 'cortana', name: 'Cortana', desc: 'Asistente virtual',
+  { id: 'cortana', name: 'Cortana', get desc() { return t('Asistente virtual'); },
     key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search',
     value: 'AllowCortana', type: 'REG_DWORD', safeValue: '0' },
-  { id: 'ads', name: 'ID de publicidad', desc: 'Identificador de publicidad',
+  { id: 'ads', get name() { return t('ID de publicidad'); }, get desc() { return t('Identificador de publicidad'); },
     key: 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo',
     value: 'Enabled', type: 'REG_DWORD', safeValue: '0' },
-  { id: 'tailored', name: 'Experiencias personalizadas', desc: 'Experiencias a medida con datos de diagnóstico',
+  { id: 'tailored', get name() { return t('Experiencias personalizadas'); }, get desc() { return t('Experiencias a medida con datos de diagnóstico'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Privacy',
     value: 'TailoredExperiencesWithDiagnosticDataEnabled', type: 'REG_DWORD', safeValue: '0' },
-  { id: 'activity', name: 'Historial de actividad', desc: 'Historial de actividad en la nube',
+  { id: 'activity', get name() { return t('Historial de actividad'); }, get desc() { return t('Historial de actividad en la nube'); },
     key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System',
     value: 'EnableActivityFeed', type: 'REG_DWORD', safeValue: '0' },
-  { id: 'location', name: 'Ubicación', desc: 'Servicios de ubicación',
+  { id: 'location', get name() { return t('Ubicación'); }, get desc() { return t('Servicios de ubicación'); },
     key: 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location',
     value: 'Value', type: 'REG_SZ', safeValue: 'Deny' },
-  { id: 'camera', name: 'Cámara', desc: 'Acceso a cámara',
+  { id: 'camera', get name() { return t('Cámara'); }, get desc() { return t('Acceso a cámara'); },
     key: 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\webcam',
     value: 'Value', type: 'REG_SZ', safeValue: 'Deny' },
-  { id: 'microphone', name: 'Micrófono', desc: 'Acceso a micrófono',
+  { id: 'microphone', get name() { return t('Micrófono'); }, get desc() { return t('Acceso a micrófono'); },
     key: 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone',
     value: 'Value', type: 'REG_SZ', safeValue: 'Deny' },
-  { id: 'wifisense', name: 'WiFi Sense', desc: 'Conexión automática a redes abiertas y compartición de credenciales',
+  { id: 'wifisense', get name() { return t('WiFi Sense'); }, get desc() { return t('Conexión automática a redes abiertas y compartición de credenciales'); },
     key: 'HKLM\\Software\\Microsoft\\WcmSvc\\wifinetworkmanager\\config',
     value: 'AutoConnectAllowedOEM', type: 'REG_DWORD', safeValue: '0' },
-  { id: 'spotlight', name: 'Windows Spotlight en red', desc: 'Descarga silenciosa de fondos y sugerencias en pantalla de bloqueo',
+  { id: 'spotlight', get name() { return t('Windows Spotlight en red'); }, get desc() { return t('Descarga silenciosa de fondos y sugerencias en pantalla de bloqueo'); },
     key: 'HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent',
     value: 'DisableWindowsSpotlightFeatures', type: 'REG_DWORD', safeValue: '1' },
-  { id: 'consumercontent', name: 'Apps promocionadas', desc: 'Instalación silenciosa de aplicaciones promocionadas en segundo plano',
+  { id: 'consumercontent', get name() { return t('Apps promocionadas'); }, get desc() { return t('Instalación silenciosa de aplicaciones promocionadas en segundo plano'); },
     key: 'HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent',
     value: 'DisableWindowsConsumerFeatures', type: 'REG_DWORD', safeValue: '1' },
-  { id: 'edgepreloading', name: 'Pre-carga de Microsoft Edge', desc: 'Pre-resolución DNS y conexiones de red en segundo plano',
+  { id: 'edgepreloading', get name() { return t('Pre-carga de Microsoft Edge'); }, get desc() { return t('Pre-resolución DNS y conexiones de red en segundo plano'); },
     key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge',
     value: 'NetworkPredictionOptions', type: 'REG_DWORD', safeValue: '2' },
-  { id: 'wer_disabled', aliases: ['disabled'], name: 'Reporte de errores (WER)', desc: 'Envío de diagnósticos de cuelgues y fallos a Microsoft',
+  { id: 'wer_disabled', aliases: ['disabled'], get name() { return t('Reporte de errores (WER)'); }, get desc() { return t('Envío de diagnósticos de cuelgues y fallos a Microsoft'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting',
     value: 'Disabled', type: 'REG_DWORD', safeValue: '1' },
-  { id: 'wer_dontshowui', aliases: ['dontshowui'], name: 'Suprimir diálogos de cuelgue', desc: 'Evita ventanas emergentes bloqueantes ante procesos colgados',
+  { id: 'wer_dontshowui', aliases: ['dontshowui'], get name() { return t('Suprimir diálogos de cuelgue'); }, get desc() { return t('Evita ventanas emergentes bloqueantes ante procesos colgados'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting',
     value: 'DontShowUI', type: 'REG_DWORD', safeValue: '1' },
-  { id: 'wer_dontsenddata', aliases: ['dontsenddata'], name: 'Bloquear minidumps adicionales', desc: 'Impide envío de volcados de memoria y telemetría de fallos',
+  { id: 'wer_dontsenddata', aliases: ['dontsenddata'], get name() { return t('Bloquear minidumps adicionales'); }, get desc() { return t('Impide envío de volcados de memoria y telemetría de fallos'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting',
     value: 'DontSendAdditionalData', type: 'REG_DWORD', safeValue: '1' },
-  { id: 'wer_loggingdisabled', aliases: ['loggingdisabled'], name: 'Silenciar registros WER en disco', desc: 'Reduce desgaste I/O evitando logs continuos de fallos en el visor de sucesos',
+  { id: 'wer_loggingdisabled', aliases: ['loggingdisabled'], get name() { return t('Silenciar registros WER en disco'); }, get desc() { return t('Reduce desgaste I/O evitando logs continuos de fallos en el visor de sucesos'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting',
     value: 'LoggingDisabled', type: 'REG_DWORD', safeValue: '1' },
 ];
@@ -73,8 +74,8 @@ function isSafe(setting, currentValue) {
 }
 
 function statusLabel(setting, currentValue) {
-  if (currentValue === null) return 'No configurado (por defecto)';
-  return isSafe(setting, currentValue) ? 'Protegido' : 'No protegido';
+  if (currentValue === null) return t('No configurado (por defecto)');
+  return isSafe(setting, currentValue) ? t('Protegido') : t('No protegido');
 }
 
 export async function runPrivacyScanNative(onOutput) {
@@ -84,7 +85,7 @@ export async function runPrivacyScanNative(onOutput) {
   let scanError = false, hardenedCount = 0;
   const results = [];
 
-  onOutput('Escaneando configuración de privacidad...');
+  onOutput(t('Escaneando configuración de privacidad...'));
   for (const setting of PRIVACY_SETTINGS) {
     const r = await readRegValue(setting.key, setting.value);
     let currentValue = null;
@@ -104,8 +105,8 @@ export async function runPrivacyScanNative(onOutput) {
   }
 
   const lines = [
-    `# Reporte de Privacidad - ${today}`, '',
-    `## Configuración de Privacidad (${PRIVACY_SETTINGS.length} ajustes)`, '',
+    t('# Reporte de Privacidad - {today}', { today }), '',
+    t('## Configuración de Privacidad ({length} ajustes)', { length: PRIVACY_SETTINGS.length }), '',
   ];
 
   if (PRIVACY_SETTINGS.length > 0) {
@@ -119,10 +120,10 @@ export async function runPrivacyScanNative(onOutput) {
   }
   lines.push('');
 
-  lines.push('## Resumen', '');
-  lines.push(`- Ajustes analizados: ${PRIVACY_SETTINGS.length}`);
-  lines.push(`- Ya protegidos: ${hardenedCount}`);
-  lines.push(`- Pendientes: ${PRIVACY_SETTINGS.length - hardenedCount}`);
+  lines.push(t('## Resumen'), '');
+  lines.push(t('- Ajustes analizados: {length}', { length: PRIVACY_SETTINGS.length }));
+  lines.push(t('- Ya protegidos: {hardenedCount}', { hardenedCount }));
+  lines.push(t('- Pendientes: {pending}', { pending: PRIVACY_SETTINGS.length - hardenedCount }));
   lines.push('');
 
   finishReport(paths, lines, {
@@ -145,7 +146,7 @@ export async function runPrivacyActionNative(envVars, onOutput, onProgress) {
   const dryRun = envVars?.DRY_RUN === 'true';
   const guard = makeGuard('privacy', { dryRun, writeLog });
 
-  writeLog(`=== Protección de privacidad - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Protección de privacidad - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
 
   const rawSelection = String(
     envVars?.OPTIMIZE_PRIVACY || envVars?.PRIVACY || envVars?.SETTINGS || envVars?.ITEMS || '',
@@ -175,8 +176,8 @@ export async function runPrivacyActionNative(envVars, onOutput, onProgress) {
   }
 
   if (targets.length === 0) {
-    writeLog('No se seleccionaron ajustes para proteger.');
-    writeLog('=== Protección de privacidad - fin ===');
+    writeLog(t('No se seleccionaron ajustes para proteger.'));
+    writeLog(t('=== Protección de privacidad - fin ==='));
     return;
   }
 
@@ -193,26 +194,26 @@ export async function runPrivacyActionNative(envVars, onOutput, onProgress) {
     const previousValue = before.value;
     if (!before.ok) {
       errors++;
-      if (!dryRun) reportFailure(`Leer ${s.name}`);
-      writeLog(`  ${s.name}: no se pudo leer su valor actual; no se toca.`);
+      if (!dryRun) reportFailure(t('Leer {name}', { name: s.name }));
+      writeLog(t('  {name}: no se pudo leer su valor actual; no se toca.', { name: s.name }));
       continue;
     }
     if (previousValue === s.safeValue) {
-      writeLog(`  ${s.name}: ya estaba protegido; no se cambia.`);
+      writeLog(t('  {name}: ya estaba protegido; no se cambia.', { name: s.name }));
       continue;
     }
 
     if (isInexact(previousValue)) {
       errors++;
-      if (!dryRun) reportFailure(`${s.name}: ${INEXACT_REASON}`);
-      writeLog(`  ${s.name}: ${INEXACT_REASON}; no se toca.`);
+      if (!dryRun) reportFailure(`${s.name}: ${inexactReason()}`);
+      writeLog(t('  {name}: {reason}; no se toca.', { name: s.name, reason: inexactReason() }));
       continue;
     }
 
-    writeLog(`Protegiendo: ${s.name} (${s.desc})... [valor actual: ${previousValue ?? 'no definido'}]`);
+    writeLog(t('Protegiendo: {name} ({desc})... [valor actual: {previousValue}]', { name: s.name, desc: s.desc, previousValue: previousValue ?? t('no definido') }));
 
     const r = await guard(
-      `Proteger ${s.name}: ${s.key}\\${s.value} = ${s.safeValue}`,
+      t('Proteger {name}: {key}\\{value} = {safeValue}', { name: s.name, key: s.key, value: s.value, safeValue: s.safeValue }),
       () => spawnCapture('reg', ['add', s.key, '/v', s.value, '/t', s.type, '/d', s.safeValue, '/f']),
       {
         target: `${s.key}\\${s.value}`,
@@ -225,17 +226,17 @@ export async function runPrivacyActionNative(envVars, onOutput, onProgress) {
     if (r.simulated) continue;
     if (r.ok) {
       hardened++;
-      writeLog(`  Protegido: ${s.name}`);
+      writeLog(t('  Protegido: {name}', { name: s.name }));
     } else {
       errors++;
-      writeLog(`  ERROR protegiendo ${s.name}: ${errText(r)}`);
+      writeLog(t('  ERROR protegiendo {name}: {error}', { name: s.name, error: errText(r) }));
     }
   }
 
   writeLog(
     dryRun
-      ? `Simulacion: ${targets.length} ajustes se protegerian`
-      : `Resumen: ${hardened} protegidos, ${errors} errores`,
+      ? t('Simulacion: {length} ajustes se protegerian', { length: targets.length })
+      : t('Resumen: {hardened} protegidos, {errors} errores', { hardened, errors }),
   );
-  writeLog('=== Protección de privacidad - fin ===');
+  writeLog(t('=== Protección de privacidad - fin ==='));
 }

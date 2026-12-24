@@ -1,4 +1,5 @@
 import { spawnCapture } from './shared.js';
+import { language, t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Gestor de Puntos de Restauración de Windows
@@ -35,7 +36,7 @@ export function parseRestorePointsJson(rawJson) {
         if (typeof dateStr === 'string' && dateStr.startsWith('/Date(')) {
           const match = dateStr.match(/\/Date\((\d+)(?:[+-]\d+)?\)\//);
           if (match) {
-            dateStr = new Date(Number(match[1])).toLocaleString();
+            dateStr = new Date(Number(match[1])).toLocaleString(language());
           }
         }
 
@@ -44,7 +45,7 @@ export function parseRestorePointsJson(rawJson) {
 
         return {
           sequenceNumber: item.SequenceNumber ?? 0,
-          description: String(item.Description || 'Sin descripción').trim(),
+          description: String(item.Description || t('Sin descripción')).trim(),
           creationTime: dateStr,
           type: typeName,
           eventType: item.EventType ?? 100, // 100 = BEGIN_SYSTEM_CHANGE
@@ -62,18 +63,18 @@ export function parseRestorePointsJson(rawJson) {
  */
 export function validateRestoreDescription(desc) {
   if (typeof desc !== 'string') {
-    const err = new Error('La descripción debe ser un texto.');
+    const err = new Error(t('La descripción debe ser un texto.'));
     err.statusCode = 400;
     throw err;
   }
   const trimmed = desc.trim();
   if (trimmed.length < 3 || trimmed.length > 100) {
-    const err = new Error('La descripción debe tener entre 3 y 100 caracteres.');
+    const err = new Error(t('La descripción debe tener entre 3 y 100 caracteres.'));
     err.statusCode = 400;
     throw err;
   }
   if (!/^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ\s_\-.:]+$/.test(trimmed)) {
-    const err = new Error('La descripción contiene caracteres no permitidos.');
+    const err = new Error(t('La descripción contiene caracteres no permitidos.'));
     err.statusCode = 400;
     throw err;
   }
@@ -94,7 +95,7 @@ export async function getRestorePoints() {
   const points = parseRestorePointsJson(stdout);
   // Sin puntos no escribe nada y sale con 0; sin permisos escribe en stderr.
   if (code !== 0 || (points.length === 0 && (stdout.trim() || stderr.trim()))) {
-    return { ok: false, points: [], error: `Windows no dejó leer los puntos de restauración; suele pedir permisos de administrador. ${stderr.trim().slice(0, 200)}`.trim() };
+    return { ok: false, points: [], error: t('Windows no dejó leer los puntos de restauración; suele pedir permisos de administrador. {stderr}', { stderr: stderr.trim().slice(0, 200) }).trim() };
   }
   return { ok: true, points };
 }
@@ -118,12 +119,12 @@ export async function createRestorePoint(rawDescription) {
   // Con un punto reciente Windows no crea otro: solo avisa, y sale con 0.
   const tooSoon = /\b1440\b/.test(stdout + stderr);
   if (code !== 0 || tooSoon) {
-    const errorMsg = (stderr || stdout || 'Error desconocido al crear punto de restauración').trim();
-    let userMsg = `No se pudo crear el punto de restauración: ${errorMsg.slice(0, 200)}`;
+    const errorMsg = (stderr || stdout || t('Error desconocido al crear punto de restauración')).trim();
+    let userMsg = t('No se pudo crear el punto de restauración: {errorMsg}', { errorMsg: errorMsg.slice(0, 200) });
     if (errorMsg.includes('Access is denied') || errorMsg.includes('administrador') || errorMsg.includes('permission')) {
-      userMsg = 'Se requieren permisos de Administrador para crear puntos de restauración de Windows.';
+      userMsg = t('Se requieren permisos de Administrador para crear puntos de restauración de Windows.');
     } else if (tooSoon || errorMsg.includes('0x80042306') || errorMsg.toLowerCase().includes('frequency')) {
-      userMsg = 'Windows limita la creación de puntos de restauración automáticos a uno cada 24 horas por directiva del sistema.';
+      userMsg = t('Windows limita la creación de puntos de restauración automáticos a uno cada 24 horas por directiva del sistema.');
     }
     return {
       ok: false,

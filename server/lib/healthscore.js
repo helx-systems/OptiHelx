@@ -1,3 +1,5 @@
+import { t } from '../../locales/i18n.js';
+
 // ═══════════════════════════════════════════════════════
 // Motor de Diagnóstico Global y Health Score (0-100)
 //
@@ -36,15 +38,15 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   if (tempMb > 500) {
     quickFixes.push({
       id: 'cleanup',
-      title: 'Limpieza de temporales y caché',
-      desc: `Recuperar aproximadamente ${(tempMb / 1024).toFixed(1)} GB de archivos residuales.`,
+      title: t('Limpieza de temporales y caché'),
+      desc: t('Recuperar aproximadamente {tempMb} GB de archivos residuales.', { tempMb: (tempMb / 1024).toFixed(1) }),
       module: 'cleanup',
       actionEndpoint: '/action/cleanup',
       safety: 'SAFE',
     });
   }
   storageScore = Math.max(0, storageScore);
-  breakdown.push({ category: 'Almacenamiento', score: storageScore, max: 20, measured: scanned(cleanup, failed.cleanup) });
+  breakdown.push({ module: 'cleanup', category: t('Almacenamiento'), score: storageScore, max: 20, measured: scanned(cleanup, failed.cleanup) });
 
   // 2. Memoria RAM (Peso: 20 pts)
   let ramScore = 20;
@@ -60,15 +62,15 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   if ((ram.knownProcesses || 0) > 0 && ramUsage > 65) {
     quickFixes.push({
       id: 'ram',
-      title: 'Liberar memoria RAM inactiva',
-      desc: `Optimizar ${ram.knownProcesses} procesos seguros en segundo plano.`,
+      title: t('Liberar memoria RAM inactiva'),
+      desc: t('Optimizar {knownProcesses} procesos seguros en segundo plano.', { knownProcesses: ram.knownProcesses }),
       module: 'ram',
       actionEndpoint: '/action/ram',
       safety: 'SAFE',
     });
   }
   ramScore = Math.max(0, ramScore);
-  breakdown.push({ category: 'Memoria RAM', score: ramScore, max: 20, measured: scanned(ram, failed.ram) || ramMeasure !== undefined });
+  breakdown.push({ module: 'ram', category: t('Memoria RAM'), score: ramScore, max: 20, measured: scanned(ram, failed.ram) || ramMeasure !== undefined });
 
   // 3. Inicio y Arranque (Peso: 15 pts)
   let startupScore = 15;
@@ -80,7 +82,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     startupScore -= 4;
   }
   startupScore = Math.max(0, startupScore);
-  breakdown.push({ category: 'Inicio de Sistema', score: startupScore, max: 15, measured: scanned(startup, failed.startup) });
+  breakdown.push({ module: 'startup', category: t('Inicio de Sistema'), score: startupScore, max: 15, measured: scanned(startup, failed.startup) });
 
   // 4. Actualizaciones de Software (Peso: 15 pts)
   let updatesScore = 15;
@@ -92,7 +94,7 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
     updatesScore -= Math.min(8, pendingUpdates * 2);
   }
   updatesScore = Math.max(0, updatesScore);
-  breakdown.push({ category: 'Actualizaciones', score: updatesScore, max: 15, measured: scanned(updates, failed.updates) });
+  breakdown.push({ module: 'updates', category: t('Actualizaciones'), score: updatesScore, max: 15, measured: scanned(updates, failed.updates) });
 
   // 5. Privacidad y Seguridad (Peso: 15 pts)
   let privacyScore = 15;
@@ -112,15 +114,15 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   if (unhardened > 0 && quickIds?.length !== 0) {
     quickFixes.push({
       id: 'privacy',
-      title: 'Proteger ajustes de privacidad y telemetría',
-      desc: `Aplicar configuración segura a ${quickIds ? `${quickIds.length} opciones de Windows` : 'las opciones pendientes'}. Ubicación, cámara y micrófono no se tocan.`,
+      title: t('Proteger ajustes de privacidad y telemetría'),
+      desc: t('Aplicar configuración segura a {quickIds}. Ubicación, cámara y micrófono no se tocan.', { quickIds: quickIds ? t('{quickIds} opciones de Windows', { quickIds: quickIds.length }) : t('las opciones pendientes') }),
       module: 'privacy',
       actionEndpoint: '/action/privacy',
       safety: 'SAFE',
     });
   }
   privacyScore = Math.max(0, Math.round(privacyScore));
-  breakdown.push({ category: 'Privacidad', score: privacyScore, max: 15, measured: scanned(privacy, failed.privacy) });
+  breakdown.push({ module: 'privacy', category: t('Privacidad'), score: privacyScore, max: 15, measured: scanned(privacy, failed.privacy) });
 
   // 6. Rendimiento Gráfico & Gaming (Peso: 15 pts)
   let gamingScore = 15;
@@ -134,15 +136,15 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   if (pendingGaming > 0) {
     quickFixes.push({
       id: 'gaming',
-      title: 'Acelerar latencia y Modo de Juego',
-      desc: `Optimizar ${pendingGaming} ajustes de GPU scheduling y frame pacing.`,
+      title: t('Acelerar latencia y Modo de Juego'),
+      desc: t('Optimizar {pendingGaming} ajustes de GPU scheduling y frame pacing.', { pendingGaming }),
       module: 'gaming',
       actionEndpoint: '/action/gaming',
       safety: 'SAFE',
     });
   }
   gamingScore = Math.max(0, Math.round(gamingScore));
-  breakdown.push({ category: 'Rendimiento & Gaming', score: gamingScore, max: 15, measured: scanned(gaming, failed.gaming) });
+  breakdown.push({ module: 'gaming', category: t('Rendimiento & Gaming'), score: gamingScore, max: 15, measured: scanned(gaming, failed.gaming) });
 
   // Nunca se ofrece aplicar cambios en un modulo que no se escaneo.
   const offered = quickFixes.filter((f) => scanned(status[f.module] || {}, failed[f.module]));
@@ -151,19 +153,19 @@ export function calculateHealthScore(status = {}, telemetry = {}) {
   const sum = (key) => measured.reduce((acc, b) => acc + b[key], 0);
   const score = measured.length ? Math.round((sum('score') / sum('max')) * 100) : null;
 
-  let grade = 'Excelente';
+  let grade = t('Excelente');
   let badgeTone = 'is-success';
   if (measured.length < breakdown.length) {
-    grade = 'Parcial';
+    grade = t('Parcial');
     badgeTone = 'is-warning';
   } else if (score < 50) {
-    grade = 'Crítico';
+    grade = t('Crítico');
     badgeTone = 'is-danger';
   } else if (score < 75) {
-    grade = 'Regular';
+    grade = t('Regular');
     badgeTone = 'is-warning';
   } else if (score < 90) {
-    grade = 'Bueno';
+    grade = t('Bueno');
     badgeTone = 'is-primary';
   }
 

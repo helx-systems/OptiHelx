@@ -9,10 +9,14 @@ import { runRamActionNative } from './lib/ram.js';
 import { runSmartDiskActionNative } from './lib/smartdisk.js';
 import { runShaderCacheActionNative } from './lib/shadercache.js';
 import { runNetworkActionNative } from './lib/network.js';
+import { startLanguage } from './lib/language.js';
+import { t } from '../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // OptiHelx — CLI Headless (server/cli.js)
 // ═══════════════════════════════════════════════════════
+
+startLanguage();
 
 const args = process.argv.slice(2);
 const command = (args[0] || '').toLowerCase();
@@ -25,25 +29,7 @@ const logProgress = isJson
   : (msg) => console.log(msg);
 
 function printHelp() {
-  console.log(`
-Uso: optihelx <comando> [opciones]
-
-Comandos disponibles:
-  status                Muestra el estado consolidado de todos los módulos
-  health                Calcula el Health Score del sistema (0-100)
-  profiles              Lista los perfiles de optimización disponibles
-  profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)
-  clean                 Ejecuta la limpieza segura de archivos temporales
-  ram                   Libera memoria en espera (no cierra programas)
-  trim                  Ejecuta TRIM en todas las unidades SSD
-  shaders               Purga la caché de sombreadores de GPU
-  dns                   Purga y renueva la caché de resolución DNS
-
-Opciones:
-  --dry-run, -d         Modo simulación (no realiza cambios reales)
-  --json, -j            Emite salida formateada en JSON
-  --help, -h            Muestra esta ayuda
-`);
+  console.log(t('\nUso: optihelx <comando> [opciones]\n\nComandos disponibles:\n  status                Muestra el estado consolidado de todos los módulos\n  health                Calcula el Health Score del sistema (0-100)\n  profiles              Lista los perfiles de optimización disponibles\n  profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)\n  clean                 Ejecuta la limpieza segura de archivos temporales\n  ram                   Libera memoria en espera (no cierra programas)\n  trim                  Ejecuta TRIM en todas las unidades SSD\n  shaders               Purga la caché de sombreadores de GPU\n  dns                   Purga y renueva la caché de resolución DNS\n\nOpciones:\n  --dry-run, -d         Modo simulación (no realiza cambios reales)\n  --json, -j            Emite salida formateada en JSON\n  --help, -h            Muestra esta ayuda\n'));
 }
 
 async function main() {
@@ -57,10 +43,10 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(status, null, 2));
     } else {
-      console.log('=== ESTADO CONSOLIDADO DEL SISTEMA (OptiHelx) ===');
-      console.log(`Módulos registrados: ${VALID_MODULES.length}`);
+      console.log(t('=== ESTADO CONSOLIDADO DEL SISTEMA (OptiHelx) ==='));
+      console.log(t('Módulos registrados: {count}', { count: VALID_MODULES.length }));
       for (const [key, data] of Object.entries(status)) {
-        console.log(`  - [${key.padEnd(16)}] Último escaneo: ${data.lastScan || 'Pendiente'}`);
+        console.log(t('  - [{key}] Último escaneo: {lastScan}', { key: key.padEnd(16), lastScan: data.lastScan || t('Pendiente') }));
       }
     }
     return;
@@ -73,13 +59,13 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(health, null, 2));
     } else {
-      console.log(`\n=== HEALTH SCORE DEL SISTEMA: ${health.score}/100 [${health.grade || 'Óptimo'}] ===`);
-      console.log('\nMétricas evaluadas:');
+      console.log(t('\n=== HEALTH SCORE DEL SISTEMA: {score}/100 [{grade}] ===', { score: health.score, grade: health.grade || t('Óptimo') }));
+      console.log(t('\nMétricas evaluadas:'));
       for (const m of health.breakdown || []) {
-        console.log(`  - ${m.category}: ${m.measured ? `${m.score}/${m.max} pts` : 'sin escanear'}`);
+        console.log(`  - ${m.category}: ${m.measured ? `${m.score}/${m.max} pts` : t('sin escanear')}`);
       }
       if (health.quickFixes && health.quickFixes.length > 0) {
-        console.log('\nAcciones recomendadas inmediatas:');
+        console.log(t('\nAcciones recomendadas inmediatas:'));
         for (const f of health.quickFixes) {
           console.log(`  * [${f.module}] ${f.title}: ${f.desc}`);
         }
@@ -93,11 +79,11 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(list, null, 2));
     } else {
-      console.log('\n=== PERFILES DE OPTIMIZACIÓN DISPONIBLES ===');
+      console.log(t('\n=== PERFILES DE OPTIMIZACIÓN DISPONIBLES ==='));
       for (const p of list) {
         console.log(`\n[${p.id}] ${p.name}`);
-        console.log(`  Descripción: ${p.desc}`);
-        console.log(`  Pasos: ${p.stepCount} módulos`);
+        console.log(t('  Descripción: {desc}', { desc: p.desc }));
+        console.log(t('  Pasos: {stepCount} módulos', { stepCount: p.stepCount }));
       }
     }
     return;
@@ -105,21 +91,21 @@ async function main() {
 
   if (command === 'profile') {
     if (!target) {
-      console.error('Error: Debes especificar el ID del perfil (ej. optimizador profile gaming)');
+      console.error(t('Error: Debes especificar el ID del perfil (ej. optihelx profile gaming)'));
       process.exit(1);
     }
-    logProgress(`Aplicando perfil '${target}' (dryRun: ${isDryRun})...\n`);
+    logProgress(t('Aplicando perfil \'{target}\' (dryRun: {isDryRun})...\n', { target, isDryRun }));
     const res = await applyProfile(target, { dryRun: isDryRun }, (line) => logProgress(`  ${line}`));
     if (isJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log(`\nResultado: ${res.ok ? 'Éxito' : 'Con errores'}`);
+      console.log(t('\nResultado: {ok}', { ok: res.ok ? t('Éxito') : t('Con errores') }));
     }
     return;
   }
 
   if (command === 'clean') {
-    logProgress(`Ejecutando limpieza segura de temporales (dryRun: ${isDryRun})...`);
+    logProgress(t('Ejecutando limpieza segura de temporales (dryRun: {isDryRun})...', { isDryRun }));
     const res = await runCleanupActionNative(
       { DRY_RUN: isDryRun ? 'true' : 'false', CLEAN_CATEGORIES: 'temp,thumbnails,devCache' },
       (line) => logProgress(`  ${line}`),
@@ -127,13 +113,13 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log('\nLimpieza completada.');
+      console.log(t('\nLimpieza completada.'));
     }
     return;
   }
 
   if (command === 'ram') {
-    logProgress(`Ejecutando optimización de memoria RAM (dryRun: ${isDryRun})...`);
+    logProgress(t('Ejecutando optimización de memoria RAM (dryRun: {isDryRun})...', { isDryRun }));
     const res = await runRamActionNative(
       { DRY_RUN: isDryRun ? 'true' : 'false', CLEAN_MODE: 'soft', MIN_RAM_MB: '50', GLOBAL_OPTIMIZE: 'true' },
       (line) => logProgress(`  ${line}`),
@@ -141,13 +127,13 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log('\nOptimización de memoria RAM completada.');
+      console.log(t('\nOptimización de memoria RAM completada.'));
     }
     return;
   }
 
   if (command === 'trim') {
-    logProgress(`Ejecutando TRIM en unidades SSD (dryRun: ${isDryRun})...`);
+    logProgress(t('Ejecutando TRIM en unidades SSD (dryRun: {isDryRun})...', { isDryRun }));
     const res = await runSmartDiskActionNative(
       { DRY_RUN: isDryRun ? 'true' : 'false' },
       (line) => logProgress(`  ${line}`),
@@ -155,13 +141,13 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log('\nOptimización TRIM completada.');
+      console.log(t('\nOptimización TRIM completada.'));
     }
     return;
   }
 
   if (command === 'shaders') {
-    logProgress(`Purgando caché de sombreadores GPU (dryRun: ${isDryRun})...`);
+    logProgress(t('Purgando caché de sombreadores GPU (dryRun: {isDryRun})...', { isDryRun }));
     const res = await runShaderCacheActionNative(
       { DRY_RUN: isDryRun ? 'true' : 'false' },
       (line) => logProgress(`  ${line}`),
@@ -169,13 +155,13 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log('\nPurga de shaders completada.');
+      console.log(t('\nPurga de shaders completada.'));
     }
     return;
   }
 
   if (command === 'dns' || command === 'network') {
-    logProgress(`Purgando y refrescando caché DNS (dryRun: ${isDryRun})...`);
+    logProgress(t('Purgando y refrescando caché DNS (dryRun: {isDryRun})...', { isDryRun }));
     const res = await runNetworkActionNative(
       { DRY_RUN: isDryRun ? 'true' : 'false' },
       (line) => logProgress(`  ${line}`),
@@ -183,12 +169,12 @@ async function main() {
     if (isJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log('\nPurga de caché DNS completada.');
+      console.log(t('\nPurga de caché DNS completada.'));
     }
     return;
   }
 
-  console.error(`Comando desconocido: '${command}'. Usa 'optihelx --help' para ver la lista de comandos.`);
+  console.error(t('Comando desconocido: \'{command}\'. Usa \'optihelx --help\' para ver la lista de comandos.', { command }));
   process.exit(1);
 }
 

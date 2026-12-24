@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 import {
   spawnCapture, makeLogger, makeGuard, planChange, prepareReport, finishReport, errText, reportFailure, isCancelled, LONG_COMMAND_MS,
 } from './shared.js';
+import { language, t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // Optimizador de Salud de Discos y SSD TRIM (smartdisk)
@@ -17,22 +18,22 @@ import {
 export const SMARTDISK_ACTIONS = [
   {
     id: 'trim_all',
-    name: 'Ejecutar TRIM y Optimización en Unidades SSD (defrag /O /C)',
-    desc: 'Envía instrucciones TRIM a todas las particiones SSD conectadas para consolidar bloques libres, reducir la amplificación de escritura y mantener la velocidad de lectura.',
+    get name() { return t('Ejecutar TRIM y Optimización en Unidades SSD (defrag /O /C)'); },
+    get desc() { return t('Envía instrucciones TRIM a todas las particiones SSD conectadas para consolidar bloques libres, reducir la amplificación de escritura y mantener la velocidad de lectura.'); },
     command: 'defrag.exe /O /C',
     type: 'TRIM_OPTIMIZE',
   },
   {
     id: 'enable_trim',
-    name: 'Habilitar soporte TRIM en el sistema de archivos (fsutil)',
-    desc: 'Configura DisableDeleteNotify = 0 en Windows para habilitar el envío automático de comandos TRIM a los SSD.',
+    get name() { return t('Habilitar soporte TRIM en el sistema de archivos (fsutil)'); },
+    get desc() { return t('Configura DisableDeleteNotify = 0 en Windows para habilitar el envío automático de comandos TRIM a los SSD.'); },
     command: 'fsutil behavior set DisableDeleteNotify 0',
     type: 'FSUTIL_SET',
   },
   {
     id: 'benchmark',
-    name: 'Micro-Benchmark de Velocidad (Lectura y Escritura secuencial en MB/s)',
-    desc: 'Mide la velocidad real de transferencia secuencial de las unidades mediante una prueba rápida no destructiva de 64 MB.',
+    get name() { return t('Micro-Benchmark de Velocidad (Lectura y Escritura secuencial en MB/s)'); },
+    get desc() { return t('Mide la velocidad real de transferencia secuencial de las unidades mediante una prueba rápida no destructiva de 64 MB.'); },
     command: 'node:internal:benchmark',
     type: 'DISK_BENCHMARK',
   },
@@ -123,13 +124,13 @@ async function getPhysicalDisks() {
 
       return {
         id: String(d.DeviceId ?? ''),
-        name: String(d.FriendlyName ?? 'Unidad de Disco'),
-        type: String(d.MediaType ?? 'Desconocido'),
-        health: String(d.HealthStatus ?? 'Desconocido'),
+        name: String(d.FriendlyName ?? t('Unidad de Disco')),
+        type: String(d.MediaType ?? t('Desconocido')),
+        health: String(d.HealthStatus ?? t('Desconocido')),
         healthPercent,
         status: String(d.OperationalStatus ?? 'OK'),
         temperature: d.Temperature !== null && d.Temperature !== undefined ? `${d.Temperature}°C` : null,
-        sizeGB: d.Size ? (Number(d.Size) / (1024 ** 3)).toFixed(1) : 'Desconocido',
+        sizeGB: d.Size ? (Number(d.Size) / (1024 ** 3)).toFixed(1) : t('Desconocido'),
       };
     });
   } catch {
@@ -141,44 +142,44 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
   const paths = prepareReport('smartdisk');
   const { reportPath, today } = paths;
   const log = makeLogger('smartdisk', onOutput);
-  log('Iniciando diagnóstico SMART y verificación de estado TRIM...');
-  if (onProgress) onProgress({ percent: 20, message: 'Consultando estado de TRIM en el sistema...' });
+  log(t('Iniciando diagnóstico SMART y verificación de estado TRIM...'));
+  if (onProgress) onProgress({ percent: 20, message: t('Consultando estado de TRIM en el sistema...') });
 
   const trim = await checkTrimStatus();
-  log(`Estado TRIM (DisableDeleteNotify): ${trim.unknown ? 'sin datos' : trim.enabled ? 'Habilitado (Óptimo)' : 'Deshabilitado'}`);
+  log(t('Estado TRIM (DisableDeleteNotify): {unknown}', { unknown: trim.unknown ? t('sin datos') : trim.enabled ? t('Habilitado (Óptimo)') : t('Deshabilitado') }));
 
-  if (onProgress) onProgress({ percent: 60, message: 'Detectando unidades físicas y estado de salud...' });
+  if (onProgress) onProgress({ percent: 60, message: t('Detectando unidades físicas y estado de salud...') });
   const found = await getPhysicalDisks();
   const disks = found ?? [];
 
-  log(`Unidades físicas detectadas: ${found ? disks.length : 'sin datos'}`);
+  log(t('Unidades físicas detectadas: {found}', { found: found ? disks.length : t('sin datos') }));
   for (const d of disks) {
-    log(`  [Disco ${d.id}] ${d.name} (${d.type}) — ${d.sizeGB} GB | Salud: ${d.health} | Estado: ${d.status}`);
+    log(t('  [Disco {id}] {name} ({type}) — {sizeGB} GB | Salud: {health} | Estado: {status}', { id: d.id, name: d.name, type: d.type, sizeGB: d.sizeGB, health: d.health, status: d.status }));
   }
 
-  if (onProgress) onProgress({ percent: 90, message: 'Generando reporte de almacenamiento...' });
+  if (onProgress) onProgress({ percent: 90, message: t('Generando reporte de almacenamiento...') });
 
   const lines = [
-    '# Diagnóstico de Salud de Discos y Optimización TRIM',
+    t('# Diagnóstico de Salud de Discos y Optimización TRIM'),
     '',
-    `**Fecha de análisis**: ${new Date().toLocaleString()}`,
-    `**Estado general de TRIM**: ${trim.unknown ? 'sin datos' : trim.enabled ? 'ACTIVO' : 'INACTIVO'}`,
+    t('**Fecha de análisis**: {date}', { date: new Date().toLocaleString(language()) }),
+    t('**Estado general de TRIM**: {unknown}', { unknown: trim.unknown ? t('sin datos') : trim.enabled ? t('ACTIVO') : t('INACTIVO') }),
     '',
-    '## Unidades de Almacenamiento Detectadas',
+    t('## Unidades de Almacenamiento Detectadas'),
     '',
-    '| ID | Modelo | Tipo | Capacidad | Salud SMART | Estado |',
+    t('| ID | Modelo | Tipo | Capacidad | Salud SMART | Estado |'),
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
-    ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.health}${d.healthPercent === null ? '' : ` (${d.healthPercent}% de vida útil)`} | ${d.status} |`),
-    ...(found ? [] : ['', 'Sin datos: no se pudieron consultar las unidades.']),
+    ...disks.map((d) => `| ${d.id} | ${d.name} | ${d.type} | ${d.sizeGB} GB | ${d.health}${d.healthPercent === null ? '' : t(' ({healthPercent}% de vida útil)', { healthPercent: d.healthPercent })} | ${d.status} |`),
+    ...(found ? [] : ['', t('Sin datos: no se pudieron consultar las unidades.')]),
     '',
-    '## Acciones Recomendadas',
+    t('## Acciones Recomendadas'),
     '',
     trim.unknown
-      ? '- TRIM: sin datos, no se pudo consultar Windows.'
+      ? t('- TRIM: sin datos, no se pudo consultar Windows.')
       : trim.enabled
-      ? '- El comando TRIM se encuentra correctamente habilitado en Windows.'
-      : '- Se recomienda habilitar TRIM ejecutando `fsutil behavior set DisableDeleteNotify 0` para evitar degradación de celdas en unidades SSD.',
-    '- Ejecutar TRIM periódicamente ayuda a conservar la velocidad sostenida de lectura/escritura.',
+      ? t('- El comando TRIM se encuentra correctamente habilitado en Windows.')
+      : t('- Se recomienda habilitar TRIM ejecutando `fsutil behavior set DisableDeleteNotify 0` para evitar degradación de celdas en unidades SSD.'),
+    t('- Ejecutar TRIM periódicamente ayuda a conservar la velocidad sostenida de lectura/escritura.'),
   ];
 
   const counts = {
@@ -196,8 +197,8 @@ export async function runSmartDiskScanNative(onOutput, onProgress) {
     id, name, desc, recommended: id === 'enable_trim' ? !trim.unknown && !trim.enabled : id === 'trim_all',
   }));
   finishReport(paths, lines, counts, onOutput, items);
-  log('Diagnóstico de discos completado con éxito.');
-  if (onProgress) onProgress({ percent: 100, message: 'Diagnóstico finalizado' });
+  log(t('Diagnóstico de discos completado con éxito.'));
+  if (onProgress) onProgress({ percent: 100, message: t('Diagnóstico finalizado') });
   return { ok: true, markdown: lines.join('\n') };
 }
 
@@ -210,71 +211,71 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
 
   const unknown = rawActions.filter((a) => !SMARTDISK_ACTIONS.some((k) => k.id === a));
   if (unknown.length > 0) {
-    throw new Error(`Tareas desconocidas: ${unknown.join(', ')}. Vuelve a escanear el módulo.`);
+    throw new Error(t('Tareas desconocidas: {unknown}. Vuelve a escanear el módulo.', { unknown: unknown.join(', ') }));
   }
 
-  writeLog(`Iniciando optimización de almacenamiento SSD (Modo: ${dryRun ? 'SIMULACIÓN (dryRun)' : 'REAL'})...`);
+  writeLog(t('Iniciando optimización de almacenamiento SSD (Modo: {mode})...', { mode: dryRun ? t('SIMULACIÓN (dryRun)') : t('REAL') }));
 
   const results = [];
 
   // 1. Manejo de habilitación de TRIM vía fsutil
   if (rawActions.includes('enable_trim')) {
-    if (onProgress) onProgress({ percent: 30, message: 'Habilitando soporte TRIM (fsutil)...' });
+    if (onProgress) onProgress({ percent: 30, message: t('Habilitando soporte TRIM (fsutil)...') });
     const { enabled: trimEnabled, unknown } = await checkTrimStatus();
     if (unknown) {
-      if (!dryRun) reportFailure('Leer el estado de TRIM');
-      writeLog('- No se pudo leer el estado de TRIM; no se cambia.');
-    } else if (trimEnabled) writeLog('- TRIM ya estaba habilitado; no se cambia.');
+      if (!dryRun) reportFailure(t('Leer el estado de TRIM'));
+      writeLog(t('- No se pudo leer el estado de TRIM; no se cambia.'));
+    } else if (trimEnabled) writeLog(t('- TRIM ya estaba habilitado; no se cambia.'));
     const rTrim = unknown || trimEnabled ? null : await guard(
-      'Habilitar TRIM en Windows (fsutil behavior set DisableDeleteNotify 0)',
+      t('Habilitar TRIM en Windows (fsutil behavior set DisableDeleteNotify 0)'),
       () => spawnCapture('fsutil', ['behavior', 'set', 'DisableDeleteNotify', '0']),
       { target: 'FileSystem_DisableDeleteNotify', action: 'ENABLE_TRIM', previousValue: '1' },
     );
     if (rTrim) results.push(rTrim);
     if (rTrim) writeLog(rTrim.ok
-      ? '- Soporte TRIM habilitado en el sistema de archivos.'
-      : `- ERROR habilitando TRIM: ${errText(rTrim)}`);
+      ? t('- Soporte TRIM habilitado en el sistema de archivos.')
+      : t('- ERROR habilitando TRIM: {error}', { error: errText(rTrim) }));
   }
 
   // 2. Manejo de TRIM / Defrag por discos o general
   const shouldTrim = rawActions.includes('trim_all') || (rawDisks.length > 0 && !rawActions.includes('benchmark')) || (rawActions.length === 0);
   if (shouldTrim) {
-    if (onProgress) onProgress({ percent: 60, message: 'Ejecutando TRIM en unidades SSD...' });
+    if (onProgress) onProgress({ percent: 60, message: t('Ejecutando TRIM en unidades SSD...') });
 
     if (rawDisks.length > 0) {
       for (const disk of rawDisks) {
         const driveLetter = /^[A-Za-z]:?$/.test(disk) ? (disk.endsWith(':') ? disk : `${disk}:`) : null;
-        const targetDesc = driveLetter ? `Unidad ${driveLetter}` : `Disco ${disk}`;
+        const targetDesc = driveLetter ? t('Unidad {driveLetter}', { driveLetter }) : t('Disco {disk}', { disk });
         const args = driveLetter ? [driveLetter, '/O'] : ['/O', '/C'];
 
         const rDefrag = await guard(
-          `Ejecutar TRIM en ${targetDesc} (defrag.exe ${args.join(' ')})`,
+          t('Ejecutar TRIM en {targetDesc} (defrag.exe {args})', { targetDesc, args: args.join(' ') }),
           () => spawnCapture('defrag.exe', args, LONG_COMMAND_MS),
           { target: targetDesc, action: 'TRIM_OPTIMIZE' },
         );
         results.push(rDefrag);
-        writeLog(rDefrag.ok ? `- TRIM ejecutado en ${targetDesc}.` : `- ERROR en TRIM de ${targetDesc}: ${errText(rDefrag)}`);
+        writeLog(rDefrag.ok ? t('- TRIM ejecutado en {targetDesc}.', { targetDesc }) : t('- ERROR en TRIM de {targetDesc}: {error}', { targetDesc, error: errText(rDefrag) }));
       }
     } else {
       const rDefrag = await guard(
-        'Ejecutar TRIM y Optimización en Unidades SSD (defrag.exe /O /C)',
+        t('Ejecutar TRIM y Optimización en Unidades SSD (defrag.exe /O /C)'),
         () => spawnCapture('defrag.exe', ['/O', '/C'], LONG_COMMAND_MS),
         { target: 'All_SSD_Volumes', action: 'TRIM_OPTIMIZE' },
       );
       results.push(rDefrag);
-      writeLog(rDefrag.ok ? '- TRIM ejecutado en todas las unidades SSD.' : `- ERROR en TRIM: ${errText(rDefrag)}`);
+      writeLog(rDefrag.ok ? t('- TRIM ejecutado en todas las unidades SSD.') : t('- ERROR en TRIM: {error}', { error: errText(rDefrag) }));
     }
   }
 
   // 3. Manejo de Micro-Benchmark de Velocidad
   const requestedDrive = rawDisks.find((disk) => /^[A-Za-z]:?$/.test(disk));
   if (rawActions.includes('benchmark') && dryRun) {
-    writeLog('[SIMULACION] Medir la velocidad escribiendo y leyendo un archivo temporal de 64 MB.');
-    planChange('smartdisk', `Medir la velocidad${requestedDrive ? ` de ${requestedDrive[0].toUpperCase()}:` : ''} con un archivo temporal de 64 MB, que se borra al terminar`, null);
+    writeLog(t('[SIMULACION] Medir la velocidad escribiendo y leyendo un archivo temporal de 64 MB.'));
+    planChange('smartdisk', t('Medir la velocidad{requestedDrive} con un archivo temporal de 64 MB, que se borra al terminar', { requestedDrive: requestedDrive ? t(' de {requestedDrive}:', { requestedDrive: requestedDrive[0].toUpperCase() }) : '' }), null);
     results.push({ action: 'DISK_BENCHMARK', ok: true, simulated: true });
   } else if (rawActions.includes('benchmark') && !isCancelled()) {
-    if (onProgress) onProgress({ percent: 80, message: 'Ejecutando micro-benchmark de velocidad...' });
-    writeLog('Iniciando micro-benchmark secuencial de velocidad (64 MB)...');
+    if (onProgress) onProgress({ percent: 80, message: t('Ejecutando micro-benchmark de velocidad...') });
+    writeLog(t('Iniciando micro-benchmark secuencial de velocidad (64 MB)...'));
     try {
       const bench = await runDiskSpeedBenchmark(requestedDrive || null);
       results.push({
@@ -283,10 +284,10 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
         writeSpeedMBs: bench.writeSpeedMBs,
         readSpeedMBs: bench.readSpeedMBs,
       });
-      writeLog(`- Benchmark completado: Escritura: ${bench.writeSpeedMBs} MB/s | Lectura (buffer cache): ${bench.readSpeedMBs} MB/s.`);
+      writeLog(t('- Benchmark completado: Escritura: {writeSpeedMBs} MB/s | Lectura (buffer cache): {readSpeedMBs} MB/s.', { writeSpeedMBs: bench.writeSpeedMBs, readSpeedMBs: bench.readSpeedMBs }));
     } catch (err) {
-      reportFailure('Benchmark de disco');
-      writeLog(`- Advertencia: no se pudo completar el benchmark de disco: ${err.message}`);
+      reportFailure(t('Benchmark de disco'));
+      writeLog(t('- Advertencia: no se pudo completar el benchmark de disco: {message}', { message: err.message }));
       results.push({
         action: 'DISK_BENCHMARK',
         ok: false,
@@ -295,7 +296,7 @@ export async function runSmartDiskActionNative(envVars = {}, onOutput, onProgres
     }
   }
 
-  if (onProgress) onProgress({ percent: 100, message: 'Optimización y análisis finalizados' });
-  writeLog('Operación de unidades de disco finalizada.');
+  if (onProgress) onProgress({ percent: 100, message: t('Optimización y análisis finalizados') });
+  writeLog(t('Operación de unidades de disco finalizada.'));
   return { ok: true, dryRun, results };
 }

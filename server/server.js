@@ -41,6 +41,8 @@ import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.j
 import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
 import { checkUpdate, installUpdate } from './lib/appupdate.js';
+import { followWindow, guessLanguage, isLanguage, saveLanguage, startLanguage } from './lib/language.js';
+import { t } from '../locales/i18n.js';
 import { generateSystemExport } from './lib/exportreport.js';
 import {
   listScheduledProfiles,
@@ -49,6 +51,8 @@ import {
   deleteProfileSchedule,
   getScheduledHistory,
 } from './lib/automation.js';
+
+startLanguage();
 
 const app = express();
 app.disable('x-powered-by');
@@ -86,7 +90,7 @@ const ALLOWED_ORIGINS = new Set([
 // Se compara con el puerto que atendio la conexion, asi vale para cualquier PORT.
 app.use((req, res, next) => {
   const { localPort } = req.socket;
-  if (![`127.0.0.1:${localPort}`, `localhost:${localPort}`].includes(req.headers.host)) return res.status(403).json({ error: 'Host no permitido' });
+  if (![`127.0.0.1:${localPort}`, `localhost:${localPort}`].includes(req.headers.host)) return res.status(403).json({ error: t('Host no permitido') });
   const origin = req.get('origin');
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -112,7 +116,7 @@ app.use((req, res, next) => {
     // de los limitadores. Exportar desde Tauri es una navegacion: trae Referer, no Origin.
     const referer = req.get('referer') ?? '';
     const from = origin || (URL.canParse(referer) ? new URL(referer).origin : undefined); // URL.parse pide Node 22
-    if (path.startsWith('/api') && site === 'cross-site' && !ALLOWED_ORIGINS.has(from)) return res.status(403).json({ error: 'Origen no permitido' });
+    if (path.startsWith('/api') && site === 'cross-site' && !ALLOWED_ORIGINS.has(from)) return res.status(403).json({ error: t('Origen no permitido') });
     return next();
   }
 
@@ -122,7 +126,7 @@ app.use((req, res, next) => {
 
   if (badOrigin || crossSiteWithoutAllowedOrigin) {
     console.warn(`[seguridad] ${req.method} ${req.path} rechazado (origin=${origin || '-'} sec-fetch-site=${site || '-'})`);
-    return res.status(403).json({ error: 'Origen no permitido' });
+    return res.status(403).json({ error: t('Origen no permitido') });
   }
   next();
 });
@@ -162,12 +166,9 @@ app.use((_req, res, next) => {
 // ── Rate limiting ──
 // El frontend dispara varios requests por vista, de ahi el global holgado.
 // Los escaneos spawnean winget/pip/npm/choco; las acciones modifican el sistema.
-const limiterMsg = (retryMin) => ({
-  error: `Demasiadas peticiones. Espera ${retryMin} minutos e intenta de nuevo.`,
-});
 const onLimit = (req, res, _next, options) => {
   console.warn(`[seguridad] rate limit excedido: ${req.method} ${req.originalUrl}`);
-  res.status(options.statusCode).json(options.message);
+  res.status(options.statusCode).json({ error: t('Demasiadas peticiones. Espera {retryMin} minutos e intenta de nuevo.', { retryMin: 15 }) });
 };
 
 const isTest = process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT !== undefined;
@@ -178,32 +179,29 @@ app.use('/api/jobs', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 1000,
   keyGenerator: (req) => (req.method === 'POST' ? 'cancelar' : 'leer'),
-  message: limiterMsg(15),
   handler: onLimit,
 }));
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 1000,
-  message: limiterMsg(15),
   handler: onLimit,
-  skip: (req) => /^\/(jobs|health)/i.test(req.path),
+  skip: (req) => /^\/(jobs|health|close-question)/i.test(req.path),
 }));
 app.use('/api/scan', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 120,
-  message: limiterMsg(15),
   handler: onLimit,
 }));
 app.use(['/api/action', '/api/profiles', '/api/changes', '/api/restore', '/api/quick-optimize', '/api/update'], rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 120,
-  message: limiterMsg(15),
   handler: onLimit,
   skip: (req) => req.method === 'GET',
 }));
 
 // ── Limitar tamanio del body JSON para mitigar DoS ──
 app.use(express.json({ limit: '16kb' }));
+app.use('/api', (req, _res, next) => { guessLanguage(req.get('accept-language')); next(); });
 
 // ═══════════════════════════════════════════════════════
 // GET /api/health — health check rapido
@@ -213,6 +211,18 @@ app.use(express.json({ limit: '16kb' }));
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', ts: Date.now(), busy: listJobs().some((j) => j.mutates && !j.finishedAt) });
 });
+
+// Texto plano: lo muestra la ventana de escritorio al cerrarse con algo en curso.
+app.get('/api/close-question', (_req, res) => {
+  res.type('text').send(t('OptiHelx puede estar cambiando Windows en este momento. Si cierras ahora, la operación se corta a la mitad.\n\n¿Cerrar de todas formas?'));
+});
+
+app.put('/api/language', safeHandler((req, res) => {
+  const lang = req.body?.language;
+  if (!isLanguage(lang)) return res.status(400).json({ error: t('Ese idioma no existe') });
+  saveLanguage(lang);
+  res.json({ language: lang });
+}));
 
 app.get('/api/system/metrics', safeHandler(async (_req, res) => {
   const telemetry = await getSystemTelemetry();
@@ -247,7 +257,8 @@ let streams = 0;
 app.get('/api/jobs', (_req, res) => res.json({ jobs: listJobs() }));
 
 app.get('/api/jobs/events', (req, res) => {
-  if (streams >= MAX_STREAMS) return res.status(503).json({ error: 'Demasiadas ventanas abiertas' });
+  if (streams >= MAX_STREAMS) return res.status(503).json({ error: t('Demasiadas ventanas abiertas') });
+  followWindow(req.query.language);
   streams++;
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -263,12 +274,12 @@ app.get('/api/jobs/events', (req, res) => {
 
 app.get('/api/jobs/:id', (req, res) => {
   const job = getJob(req.params.id);
-  return job ? res.json({ job }) : res.status(404).json({ error: 'Ese trabajo ya no existe' });
+  return job ? res.json({ job }) : res.status(404).json({ error: t('Ese trabajo ya no existe') });
 });
 
 app.post('/api/jobs/:id/cancel', (req, res) => {
   const job = cancelJob(req.params.id);
-  return job ? res.json({ job }) : res.status(404).json({ error: 'Ese trabajo ya no existe' });
+  return job ? res.json({ job }) : res.status(404).json({ error: t('Ese trabajo ya no existe') });
 });
 
 // ═══════════════════════════════════════════════════════
@@ -302,7 +313,7 @@ app.get('/api/update', safeHandler(async (_req, res) => res.json(await checkUpda
 
 app.post('/api/update', safeHandler(async (_req, res) => {
   const { latest, installer } = await checkUpdate();
-  if (!installer) return res.status(409).json({ error: 'No hay una versión más nueva para instalar' });
+  if (!installer) return res.status(409).json({ error: t('No hay una versión más nueva para instalar') });
   // El instalador cierra la app: no puede coincidir con algo que cambia Windows.
   launch(res, {
     key: 'app-update', meta: { version: latest }, exclusive: true, timeoutMs: UPDATE_TIMEOUT_MS,
@@ -324,14 +335,14 @@ app.get('/api/timeline', safeHandler((_req, res) => {
 /** Donde buscar: `home` y letras de unidad. */
 function validatePlaces(value) {
   const places = Array.isArray(value) ? [...new Set(value.map(String))] : null;
-  if (!places || !places.every(isPlace)) throw badRequest('places debe ser una lista con home o letras de unidad');
+  if (!places || !places.every(isPlace)) throw badRequest(t('places debe ser una lista con home o letras de unidad'));
   return places;
 }
 
 app.post('/api/large-files/search', safeHandler((req, res) => {
   const minSizeMB = Math.max(50, Math.min(10000, Number(req.body?.minSizeMB) || 250));
   const places = validatePlaces(req.body?.places ?? ['home']);
-  if (!places.length) throw badRequest('Elige al menos un lugar donde buscar');
+  if (!places.length) throw badRequest(t('Elige al menos un lugar donde buscar'));
   launch(res, {
     key: 'large-files',
     meta: { minSizeMB, places },
@@ -342,7 +353,7 @@ app.post('/api/large-files/search', safeHandler((req, res) => {
 
 app.post('/api/large-files/reveal', safeHandler(async (req, res) => {
   const filePath = req.body?.filePath;
-  if (!filePath) return res.status(400).json({ error: 'Ruta de archivo no proporcionada' });
+  if (!filePath) return res.status(400).json({ error: t('Ruta de archivo no proporcionada') });
   await revealInExplorer(filePath);
   res.json({ ok: true });
 }));
@@ -383,20 +394,20 @@ const SLOW_RESCAN = new Set(['updates', 'integrity', 'network']);
 async function resyncModule(mod, onOutput) {
   // La accion ya termino: cancelar desde aca solo ahorra el reporte, no la vuelve cancelada.
   const { signal, ...store } = jobContext.getStore();
-  const stale = () => onOutput('No se actualizó el reporte: vuelve a escanear el módulo.');
+  const stale = () => onOutput(t('No se actualizó el reporte: vuelve a escanear el módulo.'));
   if (signal.aborted) return stale();
   if (SLOW_RESCAN.has(mod)) {
-    onOutput('Vuelve a escanear el módulo para ver cómo quedó.');
+    onOutput(t('Vuelve a escanear el módulo para ver cómo quedó.'));
     return;
   }
   try {
-    onOutput(`Actualizando el reporte de ${mod}...`);
+    onOutput(t('Actualizando el reporte de {mod}...', { mod }));
     const failures = [];
     await jobContext.run({ ...store, signal, failures, stats: { changes: 0, interrupted: false } }, () => SCAN_HANDLERS[mod](...(RESYNC_ARGS[mod] ?? []), onOutput));
     if (failures.length) throw new Error(failureMessage(failures));
   } catch (err) {
     if (signal.aborted) stale();
-    else onOutput(`Los cambios se aplicaron, pero no se pudo actualizar el reporte: ${err.message}`);
+    else onOutput(t('Los cambios se aplicaron, pero no se pudo actualizar el reporte: {message}', { message: err.message }));
   }
 }
 const ACTION_HANDLERS = {
@@ -432,7 +443,7 @@ app.get('/api/profiles', safeHandler((_req, res) => {
 
 app.post('/api/profiles/:id/apply', safeHandler((req, res) => {
   const profile = PROFILES.find((p) => p.id === req.params.id);
-  if (!profile) return res.status(404).json({ error: 'Ese perfil no existe' });
+  if (!profile) return res.status(404).json({ error: t('Ese perfil no existe') });
   const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
   const modules = profile.steps.map((s) => s.module);
   launch(res, {
@@ -479,12 +490,12 @@ app.get('/api/health-score', safeHandler(async (_req, res) => {
 }));
 
 app.post('/api/quick-optimize', rateLimit({
-  windowMs: 15 * 60 * 1000, max: 20, message: limiterMsg(15), handler: onLimit,
+  windowMs: 15 * 60 * 1000, max: 20, handler: onLimit,
 }), safeHandler((req, res) => {
   const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
   const rawActions = req.body?.actions;
   if (rawActions !== undefined && !Array.isArray(rawActions)) {
-    const err = new Error('El campo actions debe ser una lista.');
+    const err = new Error(t('El campo actions debe ser una lista.'));
     err.statusCode = 400;
     throw err;
   }
@@ -492,7 +503,7 @@ app.post('/api/quick-optimize', rateLimit({
 
   const fixes = calculateHealthScore(getConsolidatedStatus()).quickFixes
     .filter((f) => actions.includes(f.id) && ACTION_HANDLERS[f.module]);
-  if (fixes.length === 0) return res.status(400).json({ error: 'No hay optimizaciones pendientes para aplicar' });
+  if (fixes.length === 0) return res.status(400).json({ error: t('No hay optimizaciones pendientes para aplicar') });
 
   launch(res, {
     key: 'optimize',
@@ -528,7 +539,7 @@ app.post('/api/quick-optimize', rateLimit({
 app.get('/api/reports/:module/latest', safeHandler((req, res) => {
   const mod = validateModule(req.params.module);
   const reportPath = findLatestReport(mod.dir, mod.reportPrefix);
-  if (!reportPath) return res.status(404).json({ error: 'No hay reportes disponibles' });
+  if (!reportPath) return res.status(404).json({ error: t('No hay reportes disponibles') });
 
   const content = readFileSync(reportPath, 'utf-8');
   const dateMatch = reportPath.match(/(\d{4}-\d{2}-\d{2})/);
@@ -547,7 +558,7 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
   if (!journalModules().includes(req.params.module)) validateModule(req.params.module);
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 0) {
-    const err = new Error('id de cambio invalido');
+    const err = new Error(t('id de cambio invalido'));
     err.statusCode = 400;
     throw err;
   }
@@ -573,7 +584,7 @@ app.get('/api/reports/:module/items', safeHandler((req, res) => {
   validateModule(req.params.module);
   const items = loadItems(req.params.module);
   if (!items) {
-    return res.status(404).json({ error: 'Este modulo no tiene elementos seleccionables o no se ha escaneado' });
+    return res.status(404).json({ error: t('Este modulo no tiene elementos seleccionables o no se ha escaneado') });
   }
   res.json({ module: req.params.module, items });
 }));
@@ -583,7 +594,7 @@ app.get('/api/reports/:module/:date', safeHandler((req, res) => {
   const date = validateDate(req.params.date);
 
   const reportPath = buildReportPath(mod.dir, mod.reportPrefix, date);
-  if (!reportPath) return res.status(404).json({ error: 'No existe reporte para esa fecha' });
+  if (!reportPath) return res.status(404).json({ error: t('No existe reporte para esa fecha') });
 
   const content = readFileSync(reportPath, 'utf-8');
   res.json({ module: req.params.module, date, content });
@@ -604,7 +615,7 @@ const scanJob = (module, args, meta, options) => ({
 app.post('/api/scan-all', safeHandler((req, res) => {
   const raw = req.body?.modules ?? VALID_MODULES;
   if (!Array.isArray(raw) || raw.length === 0) {
-    const err = new Error('modules debe ser una lista con al menos un modulo');
+    const err = new Error(t('modules debe ser una lista con al menos un modulo'));
     err.statusCode = 400;
     throw err;
   }
@@ -626,10 +637,10 @@ app.post('/api/scan-all', safeHandler((req, res) => {
           signal.addEventListener('abort', stop, { once: true });
           const { status, error } = await child.done;
           signal.removeEventListener('abort', stop);
-          if (!isCancelled() && status !== 'done') errors[module] = error ?? 'Escaneo cancelado';
+          if (!isCancelled() && status !== 'done') errors[module] = error ?? t('Escaneo cancelado');
         } catch (err) {
           if (err.statusCode !== 409) throw err;
-          errors[module] = 'Omitido: el módulo está ocupado con otra operación';
+          errors[module] = t('Omitido: el módulo está ocupado con otra operación');
         }
         if (errors[module]) {
           onOutput(`${module}: ${errors[module]}`);
@@ -741,7 +752,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     if (value === undefined || (only && only !== req.params.module)) continue;
     const picked = (Array.isArray(value) ? value : String(value || '').split(sep)).map((s) => String(s).trim()).filter(Boolean);
     const bad = picked.filter((id) => !valid.test(id));
-    if (bad.length > 0) throw badRequest(`${field}: valores invalidos: ${bad.slice(0, 3).join(', ')}`);
+    if (bad.length > 0) throw badRequest(t('{field}: valores invalidos: {bad}', { field, bad: bad.slice(0, 3).join(', ') }));
     const unique = [...new Set(picked)];
     for (const name of env) envVars[name] = keepArray && Array.isArray(value) && unique.length ? unique : unique.join(sep);
   }
@@ -753,13 +764,13 @@ app.post('/api/action/:module', safeHandler((req, res) => {
   // Un solo plan: no es una lista.
   if (req.params.module === 'power' && req.body?.planGuid !== undefined) {
     const guid = String(req.body.planGuid || '').trim();
-    if (!/^[\da-fA-F]{8}(-[\da-fA-F]{4}){3}-[\da-fA-F]{12}$/.test(guid)) throw badRequest('planGuid debe ser un GUID valido');
+    if (!/^[\da-fA-F]{8}(-[\da-fA-F]{4}){3}-[\da-fA-F]{12}$/.test(guid)) throw badRequest(t('planGuid debe ser un GUID valido'));
     envVars.PLAN_GUID = guid;
   }
   // Modo de oemdebloat
   if (req.body?.mode !== undefined) {
     const mode = String(req.body.mode).trim().toLowerCase();
-    if (mode !== 'demand' && mode !== 'disable') throw badRequest('mode: debe ser demand o disable');
+    if (mode !== 'demand' && mode !== 'disable') throw badRequest(t('mode: debe ser demand o disable'));
     envVars.MODE = mode;
   }
   if (req.params.module === 'cleanup' && req.body?.downloadsAgeDays !== undefined) {
@@ -793,7 +804,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     updates: ['PACKAGES', 'ITEMS'],
   };
   const required = SELECTION_FIELDS[req.params.module];
-  if (required && !required.some((k) => envVars[k])) throw badRequest('La accion requiere al menos un elemento seleccionado');
+  if (required && !required.some((k) => envVars[k])) throw badRequest(t('La accion requiere al menos un elemento seleccionado'));
 
   const { module } = req.params;
   assertOffered(module, envVars);
@@ -815,7 +826,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
 // ═══════════════════════════════════════════════════════
 app.get('/api/scheduler', safeHandler(async (_req, res) => {
   const { code, stdout: output } = await spawnCapture('schtasks.exe', ['/Query', '/FO', 'CSV', '/NH']);
-  if (code !== 0) return res.status(500).json({ error: 'Error al consultar tareas programadas' });
+  if (code !== 0) return res.status(500).json({ error: t('Error al consultar tareas programadas') });
 
   const tasks = {};
   const lines = output.trim().split(/\r?\n/);
@@ -860,7 +871,7 @@ const launchSchedule = (res, task, meta, run) => launch(res, {
 
 async function schtasks(args) {
   const r = await spawnCapture('schtasks.exe', args);
-  if (r.code !== 0) throw new Error(errText(r) || 'Windows rechazó el cambio en el Programador de tareas');
+  if (r.code !== 0) throw new Error(errText(r) || t('Windows rechazó el cambio en el Programador de tareas'));
 }
 
 // ═══════════════════════════════════════════════════════
@@ -912,8 +923,8 @@ app.post('/api/scheduler/:task/reschedule', safeHandler((req, res) => {
   const TR_MAX = 261;
   if (trCommand.length > TR_MAX) {
     const err = new Error(
-      `La ruta de instalacion es demasiado larga para el Programador de tareas de Windows `
-      + `(${trCommand.length} de ${TR_MAX} caracteres). Instala Optimizador en una ruta mas corta.`,
+      t('La ruta de instalacion es demasiado larga para el Programador de tareas de Windows ')
+      + t('({length} de {TR_MAX} caracteres). Instala Optimizador en una ruta mas corta.', { length: trCommand.length, TR_MAX }),
     );
     err.statusCode = 400;
     throw err;
@@ -1057,8 +1068,8 @@ app.use((err, _req, res, _next) => {
   // Solo loguea internamente; NUNCA envia stack al cliente
   console.error(`[${new Date().toISOString()}] Error: ${err.message}`);
   const statusCode = err.statusCode || 500;
-  const message = statusCode === 500 ? 'Error interno del servidor'
-    : err.type === 'entity.parse.failed' ? 'El cuerpo de la petición no es JSON válido' : err.message;
+  const message = statusCode === 500 ? t('Error interno del servidor')
+    : err.type === 'entity.parse.failed' ? t('El cuerpo de la petición no es JSON válido') : err.message;
   res.status(statusCode).json({ error: message, ...(err.job ? { job: err.job } : {}) });
 });
 

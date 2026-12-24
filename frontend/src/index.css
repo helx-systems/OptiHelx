@@ -628,6 +628,7 @@ label.setting .setting-control { flex-wrap: nowrap; }
 
 .schedule-editor { padding: var(--space-4); background: var(--color-paper-3); border-radius: var(--radius); }
 .schedule-editor-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.schedule-editor .form-label { color: var(--color-ink-2); }
 .schedule-freq-toggle { display: flex; gap: var(--space-1); }
 .schedule-days-picker { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .schedule-day-btn {
@@ -635,7 +636,7 @@ label.setting .setting-control { flex-wrap: nowrap; }
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-ink-3);
+  color: var(--color-ink-2);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   cursor: pointer;

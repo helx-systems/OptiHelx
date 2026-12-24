@@ -11,6 +11,7 @@ import {
   MODULES, appendChange, finishReport, isCancelled, loadItems, loadJsonSafe, localStamp, makeLogger, planChange, prepareReport,
   reportFailure, throwIfCancelled,
 } from './shared.js';
+import { t } from '../../locales/i18n.js';
 
 const LOCKFILES = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
 const KINDS = {
@@ -27,6 +28,7 @@ const KINDS = {
 
 /** Que herramienta puede rehacer esa carpeta, o undefined si ninguna. */
 export function toolOf(dir) {
+  if (/[\\/]site-packages[\\/]/i.test(dir)) return undefined; // viene dentro de un paquete de Python instalado
   const kind = Object.hasOwn(KINDS, basename(dir)) && KINDS[basename(dir)];
   return kind && kind.proof(dirname(dir), dir) ? kind.tool : undefined;
 }
@@ -54,7 +56,7 @@ export async function findBuilds(dir, found) {
 /** Bytes de una carpeta. Si no se pudo leer se dice: un cero pareceria vacia. */
 async function sizeOf(dir) {
   const { bytes, ok } = await measureDir(dir);
-  if (!ok && !isCancelled()) reportFailure(`Medir ${dir}`);
+  if (!ok && !isCancelled()) reportFailure(t('Medir {dir}', { dir }));
   return bytes;
 }
 
@@ -94,9 +96,9 @@ export async function runDevSpaceScanNative(places, onOutput, onProgress = () =>
   const lines = [];
   const line = (s = '') => { onOutput(s); lines.push(s); };
 
-  line(`# Espacio de desarrollo - ${paths.today}`);
+  line(t('# Espacio de desarrollo - {today}', { today: paths.today }));
   line();
-  line('## Cachés de herramientas');
+  line(t('## Cachés de herramientas'));
   const caches = [];
   for (const { id, name, paths: dirs } of getDevCaches()) {
     let bytes = 0;
@@ -106,7 +108,7 @@ export async function runDevSpaceScanNative(places, onOutput, onProgress = () =>
     caches.push({ id, name, bytes, paths: present });
     line(`- ${name}: ${formatBytes(bytes)}`);
   }
-  if (!caches.length) line('- Ninguna ocupa espacio.');
+  if (!caches.length) line(t('- Ninguna ocupa espacio.'));
   throwIfCancelled();
 
   const found = [];
@@ -114,8 +116,8 @@ export async function runDevSpaceScanNative(places, onOutput, onProgress = () =>
   else {
     const roots = rootsOf(where, [process.env.USERPROFILE].filter(Boolean));
     for (const [i, root] of roots.entries()) {
-      onProgress({ current: i + 1, total: roots.length, message: `Buscando proyectos en ${root}` });
-      if (!await findBuilds(root, found)) reportFailure(`Leer ${root}`);
+      onProgress({ current: i + 1, total: roots.length, message: t('Buscando proyectos en {root}', { root }) });
+      if (!await findBuilds(root, found)) reportFailure(t('Leer {name}', { name: root }));
       throwIfCancelled();
     }
   }
@@ -128,13 +130,13 @@ export async function runDevSpaceScanNative(places, onOutput, onProgress = () =>
   builds.sort((a, b) => b.bytes - a.bytes);
 
   line();
-  line('## Compilados y dependencias de proyectos');
-  line(`Buscado en: ${where.map((p) => (p === 'home' ? 'tu carpeta de usuario' : p)).join(', ') || 'ningún disco'}`);
+  line(t('## Compilados y dependencias de proyectos'));
+  line(t('Buscado en: {where}', { where: where.map((p) => (p === 'home' ? t('tu carpeta de usuario') : p)).join(', ') || t('ningún disco') }));
   line();
   for (const b of builds) line(`- ${b.tool} · ${b.project}: ${formatBytes(b.bytes)} · \`${b.path}\``);
-  if (!builds.length) line('- No se encontró ninguno.');
+  if (!builds.length) line(t('- No se encontró ninguno.'));
   line();
-  line(`**Total que se puede regenerar: ${formatBytes(sum(caches) + sum(builds))}**`);
+  line(t('**Total que se puede regenerar: {caches}**', { caches: formatBytes(sum(caches) + sum(builds)) }));
 
   finishReport(paths, lines, {
     date: paths.today, places: where, cacheMB: toMB(sum(caches)), buildMB: toMB(sum(builds)), buildCount: builds.length,
@@ -170,7 +172,7 @@ export async function runDevSpaceActionNative(envVars, onOutput, onProgress = ()
   const ids = String(envVars.CACHES ?? '').split(',');
   const work = [
     ...getDevCaches().filter((c) => ids.includes(c.id)).map(({ name, paths }) => ({
-      label: `Caché de ${name}`,
+      label: t('Caché de {name}', { name }),
       async run() {
         const total = { deleted: 0, errors: 0, freedBytes: 0 };
         for (const dir of paths) {
@@ -186,30 +188,30 @@ export async function runDevSpaceActionNative(envVars, onOutput, onProgress = ()
     })),
   ];
 
-  writeLog(`=== Espacio de desarrollo - Inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
+  writeLog(t('=== Espacio de desarrollo - Inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
   const done = [];
   let freed = 0;
   let deleted = 0;
   let errors = 0;
   for (const [i, { label, run }] of work.entries()) {
-    if (isCancelled()) { writeLog(`Cancelado. Sin tocar: ${work.slice(i).map((w) => w.label).join(', ')}.`); break; }
+    if (isCancelled()) { writeLog(t('Cancelado. Sin tocar: {work}.', { work: work.slice(i).map((w) => w.label).join(', ') })); break; }
     onProgress({ current: i + 1, total: work.length, message: label });
     const r = await run();
     if (!r) {
-      if (!dryRun) reportFailure(`${label}: ya no se reconoce como regenerable`);
-      writeLog(`${label}: ya no está o ya no se reconoce como regenerable; no se toca.`);
+      if (!dryRun) reportFailure(t('{label}: ya no se reconoce como regenerable', { label }));
+      writeLog(t('{label}: ya no está o ya no se reconoce como regenerable; no se toca.', { label }));
       continue;
     }
     const size = formatBytes(r.freedBytes);
-    if (dryRun && r.deleted) planChange('devspace', `${label}: borrar ${size}`, false);
-    writeLog(`${dryRun ? '[SIMULACION] ' : ''}${label}: ${dryRun ? 'se liberarían' : 'liberados'} ${size}${r.errors ? `; ${r.errors} elemento(s) en uso o sin permiso` : ''}`);
+    if (dryRun && r.deleted) planChange('devspace', t('{label}: borrar {size}', { label, size }), false);
+    writeLog(`${dryRun ? `${t('[SIMULACION]')} ` : ''}${label}: ${dryRun ? t('se liberarían') : t('liberados')} ${size}${r.errors ? t('; {errors} elemento(s) en uso o sin permiso', { errors: r.errors }) : ''}`);
     if (r.deleted) done.push(label);
     freed += r.freedBytes;
     deleted += r.deleted;
     errors += r.errors;
   }
 
-  if (!dryRun && deleted) appendChange('devspace', { action: `Borrar ${done.join('; ')}`, freedMB: toMB(freed), deletedFiles: deleted });
-  if (!dryRun && errors && !deleted) reportFailure(`No se borró nada: ${errors} elemento(s) en uso o sin permiso`);
-  writeLog(`=== Espacio de desarrollo - Fin (${dryRun ? 'se liberarían' : 'liberados'} ${formatBytes(freed)}) ===`);
+  if (!dryRun && deleted) appendChange('devspace', { action: t('Borrar {done}', { done: done.join('; ') }), freedMB: toMB(freed), deletedFiles: deleted });
+  if (!dryRun && errors && !deleted) reportFailure(t('No se borró nada: {errors} elemento(s) en uso o sin permiso', { errors }));
+  writeLog(t('=== Espacio de desarrollo - Fin ({dryRun} {freed}) ===', { dryRun: dryRun ? t('se liberarían') : t('liberados'), freed: formatBytes(freed) }));
 }

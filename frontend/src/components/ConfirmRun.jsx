@@ -3,18 +3,19 @@ import { JobLog } from './JobStatus';
 import { MODULES } from '../modules';
 import { describeJob, useJobs } from '../lib/jobs';
 import { apply, dismiss, review, useAsk } from '../lib/confirm';
+import { t } from '../lib/i18n.js';
 
 const TITLES = {
-  waiting: 'Revisando qué va a cambiar',
-  ready: 'Esto es lo que va a cambiar',
-  empty: 'No hay nada que cambiar',
-  failed: 'No se pudo revisar',
+  waiting: t('Revisando qué va a cambiar'),
+  ready: t('Esto es lo que va a cambiar'),
+  empty: t('No hay nada que cambiar'),
+  failed: t('No se pudo revisar'),
 };
 // Lo que no tiene vuelta va primero.
 const GROUPS = [
-  { reversible: false, title: 'No se puede deshacer', tone: 'is-final' },
-  { reversible: true, title: 'Se puede deshacer' },
-  { reversible: null, title: 'Sin efecto permanente' },
+  { reversible: false, title: t('No se puede deshacer'), tone: 'is-final' },
+  { reversible: true, title: t('Se puede deshacer') },
+  { reversible: null, title: t('Sin efecto permanente') },
 ];
 
 function Plan({ plan }) {
@@ -42,13 +43,13 @@ function Body({ ask, status, job, error }) {
   return (
     <>
       <p className="confirm-what">{describeJob({ ...ask, dryRun: false }).title}</p>
-      <div className="confirm-body" tabIndex={status === 'ready' ? 0 : undefined} role={status === 'ready' ? 'region' : undefined} aria-label={status === 'ready' ? 'Cambios' : undefined}>
+      <div className="confirm-body" tabIndex={status === 'ready' ? 0 : undefined} role={status === 'ready' ? 'region' : undefined} aria-label={status === 'ready' ? t('Cambios') : undefined}>
         {status === 'waiting' && <div className="job-progress is-indeterminate" aria-hidden="true"><span /></div>}
-        {status === 'waiting' && <p>Todavía no se toca nada.</p>}
+        {status === 'waiting' && <p>{t('Todavía no se toca nada.')}</p>}
         {status === 'ready' && <Plan plan={job.plan} />}
-        {status === 'empty' && <p>Lo que elegiste ya está como debe, o ahora no se puede tocar. El motivo está en el detalle.</p>}
+        {status === 'empty' && <p>{t('Lo que elegiste ya está como debe, o ahora no se puede tocar. El motivo está en el detalle.')}</p>}
         {status === 'failed' && <p className="inline-error" role="alert">{error}</p>}
-        {hasLog && <details key={status} open={status === 'failed'}><summary>Detalle de la revisión</summary><JobLog job={job} /></details>}
+        {hasLog && <details key={status} open={status === 'failed'}><summary>{t('Detalle de la revisión')}</summary><JobLog job={job} /></details>}
       </div>
     </>
   );
@@ -80,9 +81,9 @@ export default function ConfirmRun() {
           <div role="status"><h2 id="confirm-title">{TITLES[status]}</h2></div>
           <Body ask={ask} status={status} job={job} error={error} />
           <div className="confirm-actions">
-            <button type="button" className="btn btn-secondary" ref={cancelButton} onClick={dismiss}>{status === 'empty' || status === 'failed' ? 'Cerrar' : 'Cancelar'}</button>
+            <button type="button" className="btn btn-secondary" ref={cancelButton} onClick={dismiss}>{status === 'empty' || status === 'failed' ? t('Cerrar') : t('Cancelar')}</button>
             {(status === 'ready' || status === 'waiting') && (
-              <button type="button" className={`btn ${final ? 'btn-danger' : 'btn-primary'}`} disabled={status !== 'ready'} onClick={apply}>Aplicar cambios</button>
+              <button type="button" className={`btn ${final ? 'btn-danger' : 'btn-primary'}`} disabled={status !== 'ready'} onClick={apply}>{t('Aplicar cambios')}</button>
             )}
           </div>
         </>

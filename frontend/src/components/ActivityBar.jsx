@@ -1,5 +1,6 @@
 import JobStatus from './JobStatus';
 import { ack, isAcked, isLive, useJobs, useOnScreen } from '../lib/jobs';
+import { t } from '../lib/i18n.js';
 
 const MAX_FINISHED = 3;
 
@@ -13,11 +14,11 @@ export default function ActivityBar() {
   const shown = [...live, ...finished.slice(0, MAX_FINISHED)];
 
   return (
-    <aside className="activity" data-testid="activity" aria-label="Actividad" hidden={shown.length === 0}>
+    <aside className="activity" data-testid="activity" aria-label={t('Actividad')} hidden={shown.length === 0}>
       {shown.map((j) => <JobStatus key={j.key} job={j} link />)}
       {finished.length > 1 && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => ack(...finished)}>
-          Cerrar los {finished.length} terminados
+          {t('Cerrar los {n} terminados', { n: finished.length })}
         </button>
       )}
     </aside>

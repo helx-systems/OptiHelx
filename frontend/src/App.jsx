@@ -9,18 +9,21 @@ import LargeFilesHunter from './components/LargeFilesHunter';
 import ErrorBoundary from './components/ErrorBoundary';
 import CommandPalette from './components/CommandPalette';
 import ActivityBar from './components/ActivityBar';
-import UpdateButton from './components/UpdateButton';
+import { UpdateShortcut } from './components/AppUpdate';
+import Settings from './components/Settings';
 import { MODULES, MODULE_KEYS } from './modules';
 import { ModuleIcon } from './components/ModuleIcon';
 import { API_BASE } from './config';
 import { connectJobs, describeJob, isLive, onJobFinished, useConnected, usePick } from './lib/jobs';
+import { useAppUpdate } from './hooks/useAppUpdate';
+import { resolveTheme } from './lib/prefs';
 import { mergeStatus } from './lib/status';
 
 // `key`: cada modulo es una pantalla nueva. Reusar la anterior dejaba su lista y su
 // seleccion a la vista hasta que cargaba la otra, y se podian enviar.
-function ModuleRoute() {
+function ModuleRoute({ update }) {
   const { module } = useParams();
-  return <ReportViewer key={module} module={module} />;
+  return <ReportViewer key={module} module={module} update={update} />;
 }
 
 /** Entrada del menu, marcada mientras algo de esa pantalla corre. */
@@ -49,10 +52,19 @@ export default function App() {
   // nunca `data-theme`, asi que el modo claro era inalcanzable.
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
 
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const shownTheme = resolveTheme(theme, systemDark);
+  const update = useAppUpdate();
+
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('theme', theme);
-  }, [theme]);
+    const query = matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e) => setSystemDark(e.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => { document.documentElement.dataset.theme = shownTheme; }, [shownTheme]);
+  useEffect(() => { localStorage.setItem('theme', theme); }, [theme]);
 
   // Atajo global Ctrl+K / Cmd+K para abrir la paleta de comandos
   useEffect(() => {
@@ -138,8 +150,8 @@ export default function App() {
           <CommandPalette
           isOpen={paletteOpen}
           onClose={() => setPaletteOpen(false)}
-          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          theme={theme}
+          onToggleTheme={() => setTheme(shownTheme === 'dark' ? 'light' : 'dark')}
+          theme={shownTheme}
         />
 
         {/* Navigation Glass Bar */}
@@ -190,28 +202,18 @@ export default function App() {
             ))}
           </div>
 
+          {/* Fuera del scroll de los modulos: Configuracion siempre esta a la vista. */}
+          <div className="nav-foot">
+          <UpdateShortcut info={update.info} />
+          <NavItem to="/configuracion" icon="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6">Configuración</NavItem>
+
           {/* role=status para que un lector de pantalla anuncie el cambio de
               conexion, que antes solo se comunicaba por color. */}
           <div className="status-badge" role="status">
             <span className={`status-dot ${isOnline ? 'online' : connected === false ? 'offline' : ''}`} />
             <span>{isOnline ? 'Conectado' : connected === false ? 'Sin conexión' : 'Conectando…'}</span>
           </div>
-
-          <UpdateButton />
-
-          <button
-            className="btn btn-secondary theme-toggle"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-          >
-            <ModuleIcon
-              path={theme === 'dark'
-                ? 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z'
-                : 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'}
-              size={16}
-            />
-            {theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
-          </button>
+          </div>
         </nav>
 
         {/* Central Router Container */}
@@ -230,11 +232,12 @@ export default function App() {
                   /> 
                 } 
               />
-              <Route path="/report/:module" element={<ModuleRoute />} />
+              <Route path="/report/:module" element={<ModuleRoute update={update} />} />
               <Route path="/historial" element={<History />} />
               <Route path="/restauracion" element={<RestoreManager />} />
               <Route path="/archivos-grandes" element={<LargeFilesHunter />} />
               <Route path="/scheduler" element={<Scheduler />} />
+              <Route path="/configuracion" element={<Settings theme={theme} onTheme={setTheme} update={update} />} />
             </Routes>
         </main>
         <ActivityBar />

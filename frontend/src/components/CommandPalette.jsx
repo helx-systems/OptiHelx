@@ -20,6 +20,7 @@ export default function CommandPalette({ isOpen, onClose, onToggleTheme, theme }
       { id: 'view-restore', label: 'Puntos de Restauración de Windows', section: 'Navegación', path: '/restauracion', icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', keywords: 'backup restorepoint snapshot recuperar' },
       { id: 'view-largefiles', label: 'Cazador de Archivos Grandes', section: 'Navegación', path: '/archivos-grandes', icon: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z', keywords: 'disco espacio gigas limpiar pesados' },
       { id: 'view-scheduler', label: 'Programador de Tareas', section: 'Navegación', path: '/scheduler', icon: 'M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', keywords: 'cron semanal automatizar tareas' },
+      { id: 'view-settings', label: 'Configuración', section: 'Navegación', path: '/configuracion', icon: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6', keywords: 'ajustes opciones preferencias buscar actualizaciones version tema settings' },
     ];
 
     const moduleViews = MODULE_KEYS.map((key) => {

@@ -159,6 +159,13 @@ export const MODULES = Object.freeze({
     taskName: 'ShaderCache_Monthly',
     logFile: 'optimize-log.txt',
   }),
+  devspace: Object.freeze({
+    dir: join(PROJECT_ROOT, 'devspace'),
+    countsFile: 'devspace-counts.json',
+    reportPrefix: 'devspace-report',
+    taskName: 'DevSpace_Monthly',
+    logFile: 'optimize-log.txt',
+  }),
 });
 
 export const TASK_TO_MODULE = Object.fromEntries(

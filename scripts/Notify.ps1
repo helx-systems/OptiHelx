@@ -21,7 +21,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('updates','cleanup','startup','ram','network','services','power','apps','privacy','gaming','integrity','contextmenu','oemdebloat','searchindex','smartdisk','shadercache')]
+    [ValidateSet('updates','cleanup','startup','ram','network','services','power','apps','privacy','gaming','integrity','contextmenu','oemdebloat','searchindex','smartdisk','shadercache','devspace')]
     [string]$Module,
 
     [int]$Port = 3001

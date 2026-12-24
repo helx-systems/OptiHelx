@@ -1,6 +1,6 @@
 # OptiHelx
 
-> Maintenance and optimization toolkit for Windows 10 and 11. Node.js and Express backend on 127.0.0.1:3001, React and Vite frontend, Tauri v2 or Electron desktop shell. See README.md for usage.
+> Maintenance and optimization toolkit for Windows 10 and 11. Node.js and Express backend on 127.0.0.1:3001, React and Vite frontend, Tauri v2 desktop shell. See README.md for usage.
 
 ## Modules (17)
 - `updates`: winget, pip, npm and Chocolatey updates.

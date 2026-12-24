@@ -147,6 +147,7 @@ a { color: var(--color-accent); }
   gap: var(--space-1);
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
   /* El borde se desvanece: avisa de que la lista sigue. */
   padding-bottom: var(--space-6);
   mask-image: linear-gradient(to top, transparent, #000 var(--space-6));

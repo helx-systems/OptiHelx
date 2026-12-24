@@ -99,7 +99,7 @@ export default function CleanupBreakdownChart({
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"

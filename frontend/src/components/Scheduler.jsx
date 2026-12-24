@@ -284,7 +284,7 @@ export default function Scheduler() {
 
           {/* Grilla de Perfiles */}
           <h3 style={{ fontSize: 'var(--text-md)', marginBottom: '1rem' }}>{t('Perfiles Configurables')}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '1rem' }}>
             {AVAILABLE_PROFILES.map((prof) => {
               const taskInfo = scheduledProfiles.find((task) => task.profileId === prof.id);
               const isRegistered = Boolean(taskInfo);
@@ -418,7 +418,7 @@ export default function Scheduler() {
                         <div className="schedule-editor-row">
                           <label className="form-label" style={{ marginBottom: 0 }}>{t('Hora:')}</label>
                           <input
-                            type="time"
+                            type="time" aria-label={t('Hora:')}
                             value={time}
                             onChange={(e) => setTime(e.target.value)}
                             className="schedule-time-input"
@@ -432,7 +432,7 @@ export default function Scheduler() {
                               {WEEKDAYS.map((d) => (
                                 <button
                                   key={d.value}
-                                  className={`schedule-day-btn ${days.includes(d.value) ? 'active' : ''}`}
+                                  className={`schedule-day-btn ${days.includes(d.value) ? 'active' : ''}`} aria-pressed={days.includes(d.value)}
                                   onClick={() => toggleDay(d.value)}
                                 >
                                   {d.label}
@@ -444,7 +444,7 @@ export default function Scheduler() {
                           <div className="schedule-editor-row">
                             <label className="form-label" style={{ marginBottom: 0 }}>{t('Cada cuántos días:')}</label>
                             <input
-                              type="number"
+                              type="number" aria-label={t('Cada cuántos días:')}
                               min="1"
                               max="365"
                               value={intervalDays}
@@ -575,7 +575,7 @@ export default function Scheduler() {
                               <div className="schedule-editor-row">
                                 <label className="form-label" style={{ marginBottom: 0 }}>{t('Hora:')}</label>
                                 <input
-                                  type="time"
+                                  type="time" aria-label={t('Hora:')}
                                   value={time}
                                   onChange={(e) => setTime(e.target.value)}
                                   className="schedule-time-input"
@@ -589,7 +589,7 @@ export default function Scheduler() {
                                     {WEEKDAYS.map((d) => (
                                       <button
                                         key={d.value}
-                                        className={`schedule-day-btn ${days.includes(d.value) ? 'active' : ''}`}
+                                        className={`schedule-day-btn ${days.includes(d.value) ? 'active' : ''}`} aria-pressed={days.includes(d.value)}
                                         onClick={() => toggleDay(d.value)}
                                       >
                                         {d.label}
@@ -601,7 +601,7 @@ export default function Scheduler() {
                                 <div className="schedule-editor-row">
                                   <label className="form-label" style={{ marginBottom: 0 }}>{t('Cada cuántos días:')}</label>
                                   <input
-                                    type="number"
+                                    type="number" aria-label={t('Cada cuántos días:')}
                                     min="1"
                                     max="365"
                                     value={intervalDays}

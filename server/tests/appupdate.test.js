@@ -80,6 +80,13 @@ describe('actualizar la app', () => {
     assert.equal(job.result.automatic, false);
   });
 
+  it('abierta como administrador, abre el asistente y avisa que hay que cerrarla', async () => {
+    fakeWindows(() => ({ code: 2 }));
+    const job = await finished(await post());
+    assert.equal(calls.at(-1), `explorer.exe ${saved}`);
+    assert.deepEqual([job.result.automatic, job.result.elevated], [false, true]);
+  });
+
   it('una descarga alterada no se guarda ni se abre', async () => {
     github.file = () => new Response(Buffer.from('instalador de pruebA'));
     const job = await finished(await post());

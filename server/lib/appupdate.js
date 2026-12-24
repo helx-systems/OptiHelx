@@ -66,7 +66,12 @@ async function download({ url, sha256, size }, { signal, onProgress }) {
 }
 
 // /P: solo una barra de progreso, sin preguntas. /R: al terminar vuelve a abrir la app.
+// Sale con 2 si la app corre como administrador: el Explorador lanza el instalador sin ese permiso
+// y no podria cerrarla. Sin UAC no hay esa diferencia.
 const SHORTCUT_PS = `$ErrorActionPreference = 'Stop'
+$me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+$uac = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System').EnableLUA -ne 0
+if ($uac -and $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 2 }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:UPDATE_LINK)
 $s.TargetPath = $env:UPDATE_SETUP
 $s.Arguments = '/P /R /UPDATE'
@@ -91,5 +96,5 @@ export async function installUpdate(installer, io) {
   const automatic = code === 0 && existsSync(link);
   // Devuelve 1 aunque funcione, asi que su codigo no dice nada.
   await spawnCapture('explorer.exe', [automatic ? link : path], 15000);
-  return { path, automatic };
+  return { path, automatic, elevated: code === 2 };
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { PROJECT_ROOT, spawnCapture, throwIfCancelled } from './shared.js';
 
@@ -65,7 +65,21 @@ async function download({ url, sha256, size }, { signal, onProgress }) {
   return file;
 }
 
-/** Descarga el instalador, lo comprueba y lo abre. A disco solo llega si la huella coincide. */
+// /P: solo una barra de progreso, sin preguntas. /R: al terminar vuelve a abrir la app.
+// Sale con 2 si la app corre elevada por UAC (TokenElevationType, 18, da 2): el Explorador lanza el
+// instalador sin ese permiso y no podria cerrarla. Sin UAC, los dos corren igual y el tipo es 1.
+const SHORTCUT_PS = `$ErrorActionPreference = 'Stop'
+Add-Type -Namespace Win -Name Token -MemberDefinition '[DllImport("advapi32.dll")] public static extern bool GetTokenInformation(System.IntPtr token, int kind, out int value, int size, out int used);'
+$type = 0; $used = 0
+if (-not [Win.Token]::GetTokenInformation([Security.Principal.WindowsIdentity]::GetCurrent().Token, 18, [ref]$type, 4, [ref]$used)) { exit 1 }
+if ($type -eq 2) { exit 2 }
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:UPDATE_LINK)
+$s.TargetPath = $env:UPDATE_SETUP
+$s.Arguments = '/P /R /UPDATE'
+$s.Save()
+if ($s.TargetPath -ne $env:UPDATE_SETUP) { exit 1 }`;
+
+/** Descarga el instalador, lo comprueba y lo lanza. A disco solo llega si la huella coincide. */
 export async function installUpdate(installer, io) {
   const file = await download(installer, io).catch((err) => { throwIfCancelled(); throw err; });
   throwIfCancelled();
@@ -76,7 +90,12 @@ export async function installUpdate(installer, io) {
   const path = join(dir, installer.name);
   writeFileSync(path, file);
   // Por el Explorador: lo que lanza este proceso muere con la app, y el instalador la cierra.
-  // El Explorador devuelve 1 aunque funcione, asi que su codigo no dice nada.
-  await spawnCapture('explorer.exe', [path], 15000);
-  return { path };
+  // El Explorador no pasa argumentos, asi que van en un acceso directo. Sin el, se abre el asistente.
+  const link = join(dir, 'actualizar.lnk');
+  const { code } = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SHORTCUT_PS], 30000, { UPDATE_LINK: link, UPDATE_SETUP: path });
+  throwIfCancelled();
+  const automatic = code === 0 && existsSync(link);
+  // Devuelve 1 aunque funcione, asi que su codigo no dice nada.
+  await spawnCapture('explorer.exe', [automatic ? link : path], 15000);
+  return { path, automatic, elevated: code === 2 };
 }

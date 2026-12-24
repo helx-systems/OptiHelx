@@ -3,12 +3,13 @@ import { API_BASE } from '../config';
 import { MODULES } from '../modules';
 import JobStatus, { BlockedBy } from './JobStatus';
 import { isLive, onJobFinished, start, useBlocker, useJob } from '../lib/jobs';
+import { readFlag, SIMULATE_FIRST } from '../lib/prefs';
 
 export default function HealthScoreCard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [dryRun, setDryRun] = useState(false);
+  const [dryRun, setDryRun] = useState(() => readFlag(SIMULATE_FIRST));
   const [showDetails, setShowDetails] = useState(false);
 
   const fetchHealthScore = useCallback(async () => {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import JobStatus, { BlockedBy } from './JobStatus';
 import LogViewer from './LogViewer';
 import ModuleOptions from './ModuleOptions';
+import AppUpdate from './AppUpdate';
 import { actionBody, pickedIds, scanBody } from './panelConfig';
 import { API_BASE } from '../config';
 import { renderReport } from '../lib/markdown';
@@ -55,7 +56,7 @@ function CopyButton({ text }) {
   return <button type="button" className="btn btn-secondary btn-sm" onClick={copy} title="Copiar el reporte en Markdown">{label}</button>;
 }
 
-export default function ReportViewer({ module }) {
+export default function ReportViewer({ module, update }) {
   const navigate = useNavigate();
   const mod = MODULES[module];
   const [report, loadReport] = useReport(module);
@@ -111,6 +112,7 @@ export default function ReportViewer({ module }) {
 
       <div className="report-container">
         <div className="report-main">
+          {module === 'updates' && <section className="glass-panel" aria-label="Actualización de OptiHelx"><AppUpdate update={update} /></section>}
           {job && <div className="glass-panel job-panel"><JobStatus job={job} log /></div>}
 
           <div className="glass-panel markdown-body">

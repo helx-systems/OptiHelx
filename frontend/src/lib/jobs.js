@@ -224,7 +224,7 @@ export function describeJob({ key, meta = {}, dryRun }) {
     case 'restore': return { title: 'Punto de restauración', to: '/restauracion' };
     case 'large-files': return { title: 'Búsqueda de archivos grandes', to: '/archivos-grandes' };
     case 'schedule': return { title: 'Cambio en el Programador', to: '/scheduler' };
-    case 'app-update': return { title: `Actualización a ${meta.version}`, to: '/' };
+    case 'app-update': return { title: `Actualización a ${meta.version}`, to: '/configuracion' };
     default: return { title: key, to: '/' };
   }
 }
@@ -241,7 +241,8 @@ export function outcome(job) {
   if (job.status === 'cancelled') {
     // winget delega en instaladores que pueden no morir con el.
     const installer = job.mutates && /^action:(updates|apps)$/.test(job.key) && 'Si ya había un instalador abierto, puede terminar por su cuenta.';
-    const what = applied ? `Cancelado a mitad: ${applied}.`
+    const what = job.key === 'app-update' ? 'OptiHelx sigue en la misma versión. Si el instalador alcanzó a abrirse, ciérralo.'
+      : applied ? `Cancelado a mitad: ${applied}.`
       : job.mutates ? 'Cancelado. No quedó ningún cambio registrado.' : 'Cancelado. No se cambió nada.';
     return [what, job.error, installer].filter(Boolean).join(' ');
   }

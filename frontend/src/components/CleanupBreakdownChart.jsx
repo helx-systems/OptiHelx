@@ -51,7 +51,7 @@ export default function CleanupBreakdownChart({
         sizeMB: Math.round((c.sizeMB || 0) * 10) / 10,
         safety: c.safety,
         selected: !!selected[c.key],
-        color: CATEGORY_COLORS[c.key] || 'var(--color-accent)',
+        color: CATEGORY_COLORS[c.key.split(':')[0]] || 'var(--color-accent)',
       }))
       .sort((a, b) => b.sizeMB - a.sizeMB);
   }, [categories, selected]);
@@ -196,7 +196,7 @@ export default function CleanupBreakdownChart({
         {categories.map((c) => {
           const isChecked = !!selected[c.key];
           const isCaution = c.safety === 'CAUTION';
-          const dotColor = CATEGORY_COLORS[c.key] || 'var(--color-accent)';
+          const dotColor = CATEGORY_COLORS[c.key.split(':')[0]] || 'var(--color-accent)';
 
           return (
             <label

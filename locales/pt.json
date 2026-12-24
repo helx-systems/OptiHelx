@@ -425,7 +425,6 @@
   "Miniaturas de Explorer": "Miniaturas do Explorador de Arquivos",
   "Caché de vistas previas de archivos": "Cache de pré-visualizações de arquivos",
   "Papelera de reciclaje": "Lixeira",
-  "Vacía tu Papelera (unidad del sistema)": "Esvazia a sua Lixeira (unidade do sistema)",
   "Descargas antiguas": "Downloads antigos",
   "Archivos viejos de Descargas; van a la Papelera": "Arquivos antigos de Downloads; vão para a Lixeira",
   "Servicios de terceros a deshabilitar:": "Serviços de terceiros a desativar:",
@@ -732,8 +731,6 @@
   "## Miniaturas de Explorador ({thumbMB} MB)": "## Miniaturas do Explorador de Arquivos ({thumbMB} MB)",
   "- Caché de Explorer (thumbcache_*.db): {thumbMB} MB": "- Cache do Explorer (thumbcache_*.db): {thumbMB} MB",
   "## Papelera de Reciclaje ({mb} MB)": "## Lixeira ({mb} MB)",
-  "- Elementos en papelera: {count} ({mb} MB)": "- Itens na Lixeira: {count} ({mb} MB)",
-  "- Sin datos: {error}": "- Sem dados: {error}",
   "## Descargas Antiguas (> {ageDays} días) ({dlMB} MB)": "## Downloads antigos (> {ageDays} dias) ({dlMB} MB)",
   "- Archivos detectados: {length} ({dlMB} MB)": "- Arquivos detectados: {length} ({dlMB} MB)",
   "... y {files} archivos más": "... e mais {files} arquivos",
@@ -761,7 +758,6 @@
   "{name}: borrar {size}": "{name}: excluir {size}",
   "{category}: liberados {size}": "{category}: {size} liberados",
   "[SIMULACION] Papelera: se vaciarian {count} elementos (~{mb} MB). ESTO NO SE PUEDE DESHACER.": "[SIMULAÇÃO] Lixeira: {count} itens seriam excluídos (~{mb} MB). ISTO NÃO PODE SER DESFEITO.",
-  "Vaciar la Papelera: borrar {mb} MB ({items})": "Esvaziar a Lixeira: excluir {mb} MB ({items})",
   "[SIMULACION] Descargas antiguas (> {ageDays} dias): {length} archivos detectados": "[SIMULAÇÃO] Downloads antigos (> {ageDays} dias): {length} arquivos detectados",
   "y {files} más": "e mais {files}",
   "Descargas de más de {ageDays} días: enviar a la Papelera {mb} MB ({items})": "Downloads com mais de {ageDays} dias: enviar {mb} MB para a Lixeira ({items})",
@@ -1660,5 +1656,12 @@
   "\nOptimización TRIM completada.": "\nTRIM concluído.",
   "\nPurga de shaders completada.": "\nCache de shaders limpo.",
   "\nPurga de caché DNS completada.": "\nCache de DNS limpo.",
-  "Comando desconocido: '{command}'. Usa 'optihelx --help' para ver la lista de comandos.": "Comando desconhecido: '{command}'. Use 'optihelx --help' para ver a lista de comandos."
+  "Comando desconocido: '{command}'. Usa 'optihelx --help' para ver la lista de comandos.": "Comando desconhecido: '{command}'. Use 'optihelx --help' para ver a lista de comandos.",
+  "- Disco {drive} {count} elementos ({mb} MB)": "- Disco {drive} {count} itens ({mb} MB)",
+  "- Disco {drive} sin datos, {error}": "- Disco {drive} sem dados, {error}",
+  "Papelera del disco {drive}": "Lixeira do disco {drive}",
+  "Lo que borraste de ese disco. No se puede deshacer": "O que você apagou desse disco. Não pode ser desfeito",
+  "Escanea para elegir el disco. No se puede deshacer": "Escaneie para escolher o disco. Não pode ser desfeito",
+  "el disco {drive} no está conectado": "o disco {drive} não está conectado",
+  "Vaciar la Papelera del disco {drive} ({mb} MB, {items})": "Esvaziar a Lixeira do disco {drive} ({mb} MB, {items})"
 }

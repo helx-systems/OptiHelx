@@ -24,7 +24,7 @@ export const CLEAN_CATEGORIES = [
   { key: 'shaderCache', label: t('Caché de Shaders GPU'), hint: 'DirectX, Vulkan, NVIDIA, AMD', safety: 'SAFE' },
   { key: 'browserCache', label: t('Caché de navegadores'), hint: t('Chrome, Edge, Brave y Firefox (sin cookies)'), safety: 'SAFE' },
   { key: 'thumbnails', label: t('Miniaturas de Explorer'), hint: t('Caché de vistas previas de archivos'), safety: 'SAFE' },
-  { key: 'recycle', label: t('Papelera de reciclaje'), hint: t('Vacía tu Papelera (unidad del sistema)'), safety: 'CAUTION' },
+  { key: 'recycle', label: t('Papelera de reciclaje'), hint: t('Escanea para elegir el disco. No se puede deshacer'), safety: 'CAUTION' },
   { key: 'downloads', label: t('Descargas antiguas'), hint: t('Archivos viejos de Descargas; van a la Papelera'), safety: 'CAUTION' },
 ];
 

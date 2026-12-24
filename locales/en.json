@@ -425,7 +425,6 @@
   "Miniaturas de Explorer": "Explorer thumbnails",
   "Caché de vistas previas de archivos": "File preview cache",
   "Papelera de reciclaje": "Recycle Bin",
-  "Vacía tu Papelera (unidad del sistema)": "Empties your Recycle Bin (system drive)",
   "Descargas antiguas": "Old downloads",
   "Archivos viejos de Descargas; van a la Papelera": "Old files in Downloads; they go to the Recycle Bin",
   "Servicios de terceros a deshabilitar:": "Third-party services to disable:",
@@ -732,8 +731,6 @@
   "## Miniaturas de Explorador ({thumbMB} MB)": "## Explorer thumbnails ({thumbMB} MB)",
   "- Caché de Explorer (thumbcache_*.db): {thumbMB} MB": "- Explorer cache (thumbcache_*.db): {thumbMB} MB",
   "## Papelera de Reciclaje ({mb} MB)": "## Recycle Bin ({mb} MB)",
-  "- Elementos en papelera: {count} ({mb} MB)": "- Items in the Recycle Bin: {count} ({mb} MB)",
-  "- Sin datos: {error}": "- No data: {error}",
   "## Descargas Antiguas (> {ageDays} días) ({dlMB} MB)": "## Old downloads (> {ageDays} days) ({dlMB} MB)",
   "- Archivos detectados: {length} ({dlMB} MB)": "- Files found: {length} ({dlMB} MB)",
   "... y {files} archivos más": "... and {files} more files",
@@ -761,7 +758,6 @@
   "{name}: borrar {size}": "{name}: delete {size}",
   "{category}: liberados {size}": "{category}: {size} freed",
   "[SIMULACION] Papelera: se vaciarian {count} elementos (~{mb} MB). ESTO NO SE PUEDE DESHACER.": "[SIMULATION] Recycle Bin: {count} items would be deleted (~{mb} MB). THIS CANNOT BE UNDONE.",
-  "Vaciar la Papelera: borrar {mb} MB ({items})": "Empty the Recycle Bin: delete {mb} MB ({items})",
   "[SIMULACION] Descargas antiguas (> {ageDays} dias): {length} archivos detectados": "[SIMULATION] Old downloads (> {ageDays} days): {length} files found",
   "y {files} más": "and {files} more",
   "Descargas de más de {ageDays} días: enviar a la Papelera {mb} MB ({items})": "Downloads older than {ageDays} days: send {mb} MB to the Recycle Bin ({items})",
@@ -1660,5 +1656,12 @@
   "\nOptimización TRIM completada.": "\nTRIM finished.",
   "\nPurga de shaders completada.": "\nShader cache cleared.",
   "\nPurga de caché DNS completada.": "\nDNS cache cleared.",
-  "Comando desconocido: '{command}'. Usa 'optihelx --help' para ver la lista de comandos.": "Unknown command: '{command}'. Run 'optihelx --help' for the list of commands."
+  "Comando desconocido: '{command}'. Usa 'optihelx --help' para ver la lista de comandos.": "Unknown command: '{command}'. Run 'optihelx --help' for the list of commands.",
+  "- Disco {drive} {count} elementos ({mb} MB)": "- Drive {drive} {count} items ({mb} MB)",
+  "- Disco {drive} sin datos, {error}": "- Drive {drive} no data, {error}",
+  "Papelera del disco {drive}": "Recycle Bin on drive {drive}",
+  "Lo que borraste de ese disco. No se puede deshacer": "What you deleted from that drive. This cannot be undone",
+  "Escanea para elegir el disco. No se puede deshacer": "Scan to choose the drive. This cannot be undone",
+  "el disco {drive} no está conectado": "drive {drive} is not connected",
+  "Vaciar la Papelera del disco {drive} ({mb} MB, {items})": "Empty the Recycle Bin on drive {drive} ({mb} MB, {items})"
 }

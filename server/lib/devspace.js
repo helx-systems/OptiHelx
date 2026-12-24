@@ -28,6 +28,7 @@ const KINDS = {
 
 /** Que herramienta puede rehacer esa carpeta, o undefined si ninguna. */
 export function toolOf(dir) {
+  if (/[\\/]site-packages[\\/]/i.test(dir)) return undefined; // viene dentro de un paquete de Python instalado
   const kind = Object.hasOwn(KINDS, basename(dir)) && KINDS[basename(dir)];
   return kind && kind.proof(dirname(dir), dir) ? kind.tool : undefined;
 }

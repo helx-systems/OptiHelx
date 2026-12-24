@@ -144,7 +144,7 @@ export function startJob({ key, meta = {}, dryRun = false, modules = [], exclusi
 async function settle(rec, run) {
   const { job, controller } = rec;
   // Referencia compartida: collectFailures copia el contexto, no esto.
-  const stats = { changes: 0, interrupted: false };
+  const stats = { changes: 0, interrupted: false, ...(job.dryRun && { plan: [] }) };
   let result = null;
   let error = null;
   let failures = [];
@@ -172,7 +172,7 @@ async function settle(rec, run) {
     else if (!failures.length) error = null;
   }
   job.status = stats.interrupted && !rec.timedOut ? 'cancelled' : error ? 'error' : 'done';
-  Object.assign(job, { error, result: result ?? null, changes: stats.changes, progress: null, finishedAt: Date.now() });
+  Object.assign(job, { error, result: result ?? null, changes: stats.changes, plan: stats.plan, progress: null, finishedAt: Date.now() });
   if (rec.exclusive) persistRunning();
   publish(rec);
   return job;

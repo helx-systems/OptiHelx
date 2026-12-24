@@ -1,7 +1,7 @@
 import { Resolver } from 'dns/promises';
 import {
   spawnCapture, isAdminWindows, makeLogger, prepareReport, finishReport, errText, padRight, reportFailure,
-  isCancelled,
+  isCancelled, planChange,
 } from './shared.js';
 
 const OBJETIVO = '8.8.8.8';
@@ -376,7 +376,10 @@ export async function runNetworkActionNative(envVars, onOutput, onProgress) {
   writeLog(`=== Optimizacion de Red - inicio${dryRun ? ' (SIMULACION)' : ''} ===`);
 
   if (dryRun) {
-    writeLog('Simulación: ipconfig /flushdns e ipconfig /registerdns se ejecutarían.');
+    const admin = await isAdminWindows();
+    writeLog(`Simulación: se ejecutaría ipconfig /flushdns${admin ? ' e ipconfig /registerdns' : ''}.`);
+    planChange('network', 'Limpiar la caché DNS', null);
+    if (admin) planChange('network', 'Volver a registrar este equipo en el DNS', null);
     onProgress?.(100);
     writeLog('=== Optimizacion de Red - fin ===');
     return;

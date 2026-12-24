@@ -1,6 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OptiHelx",
+  "mainBinaryName": "OptiHelx",
   "version": "../package.json",
   "identifier": "com.ticorax.optihelx",
   "build": {
@@ -29,6 +30,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "windows": { "nsis": { "installerHooks": "hooks.nsh" } },
     "resources": [
       "../server/server.js",
       "../server/cli.js",

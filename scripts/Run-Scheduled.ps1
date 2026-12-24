@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Ejecutor desatendido de perfiles de OptiHelx para Windows Task Scheduler.
 
@@ -44,6 +44,7 @@ if (-not (Test-Path -LiteralPath $ReportsDir)) {
     New-Item -ItemType Directory -Path $ReportsDir -Force | Out-Null
 }
 $HistoryFile = Join-Path $ReportsDir 'scheduled-automation.jsonl'
+. (Join-Path $PSScriptRoot 'Language.ps1')
 
 function Write-History([string]$prof, [bool]$success, [string]$summary, [double]$freedMB, [int]$durationMs, [string]$errMsg = $null) {
     $entry = [PSCustomObject]@{
@@ -96,7 +97,7 @@ if (-not $Force) {
         if ($battery) {
             # BatteryStatus: 1 = Descargando (sin AC), 2 = Conectado a AC
             if ($battery.BatteryStatus -eq 1 -and $battery.EstimatedChargeRemaining -lt 30) {
-                Write-History -prof $Profile -success $false -summary "Omitido por bateria baja (<30%)" -freedMB 0 -durationMs 0 -errMsg "Bateria baja sin conexion a corriente alterna"
+                Write-History -prof $Profile -success $false -summary (T 'Omitido por batería baja (<30%)') -freedMB 0 -durationMs 0 -errMsg (T 'Batería baja sin conexión a corriente alterna')
                 exit 0
             }
         }
@@ -112,7 +113,7 @@ if (-not $nodeExe) {
     if (Test-Path -LiteralPath $fallbackNode) {
         $nodeExe = $fallbackNode
     } else {
-        Write-History -prof $Profile -success $false -summary "Error: node.exe no encontrado en el sistema" -freedMB 0 -durationMs 0 -errMsg "Node runtime no encontrado"
+        Write-History -prof $Profile -success $false -summary (T 'Error: no se encontró node.exe') -freedMB 0 -durationMs 0 -errMsg (T 'Error: no se encontró node.exe')
         exit 1
     }
 }
@@ -120,7 +121,7 @@ if (-not $nodeExe) {
 # 3. Localizar CLI headless
 $cliScript = Join-Path $ProjectRoot 'server\cli.js'
 if (-not (Test-Path -LiteralPath $cliScript)) {
-    Write-History -prof $Profile -success $false -summary "Error: cli.js no encontrado en $cliScript" -freedMB 0 -durationMs 0 -errMsg "cli.js ausente"
+    Write-History -prof $Profile -success $false -summary (T 'Error: no se encontró {path}' @{ path = $cliScript }) -freedMB 0 -durationMs 0 -errMsg (T 'Error: no se encontró {path}' @{ path = $cliScript })
     exit 1
 }
 
@@ -146,13 +147,13 @@ $sw.Stop()
 $duration = [int]$sw.ElapsedMilliseconds
 
 if ($proc.ExitCode -eq 0) {
-    $summaryText = "Mantenimiento completado con exito."
+    $summaryText = T 'Mantenimiento completado con éxito.'
     Write-History -prof $Profile -success $true -summary $summaryText -freedMB 0 -durationMs $duration
-    Show-WindowsToast "OptiHelx - Tarea Programada" "Perfil '$Profile' ejecutado correctamente" "Duracion: $([Math]::Round($duration/1000, 1))s"
+    Show-WindowsToast (T 'OptiHelx - Tarea programada') (T 'Perfil {profile} ejecutado correctamente' @{ profile = $Profile }) (T 'Duración: {seconds} s' @{ seconds = [Math]::Round($duration/1000, 1) })
     exit 0
 } else {
-    $errMsg = if ($stderr) { $stderr.Trim() } else { "Codigo de salida $($proc.ExitCode)" }
-    Write-History -prof $Profile -success $false -summary "Fallo al ejecutar el perfil" -freedMB 0 -durationMs $duration -errMsg $errMsg
-    Show-WindowsToast "OptiHelx - Advertencia" "Fallo la ejecucion del perfil '$Profile'" $errMsg
+    $errMsg = if ($stderr) { $stderr.Trim() } else { T 'Código de salida {code}' @{ code = $proc.ExitCode } }
+    Write-History -prof $Profile -success $false -summary (T 'Falló la ejecución del perfil') -freedMB 0 -durationMs $duration -errMsg $errMsg
+    Show-WindowsToast (T 'OptiHelx - Advertencia') (T 'Falló la ejecución del perfil {profile}' @{ profile = $Profile }) $errMsg
     exit $proc.ExitCode
 }

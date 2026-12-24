@@ -1633,5 +1633,12 @@
   "OMITIDO": "IGNORADO",
   "DESCONOCIDO": "DESCONHECIDO",
   "sin revisar": "não verificado",
-  "| **Integridad DISM/SFC** | {lastScan} | DISM: {dism} · SFC: {sfc} |": "| **Integridade DISM/SFC** | {lastScan} | DISM: {dism} · SFC: {sfc} |"
+  "| **Integridad DISM/SFC** | {lastScan} | DISM: {dism} · SFC: {sfc} |": "| **Integridade DISM/SFC** | {lastScan} | DISM: {dism} · SFC: {sfc} |",
+  "[DESACTIVADO]": "[DESATIVADO]",
+  "- Uso: {usagePercent}%": "- Uso: {usagePercent}%",
+  "Personalizado.": "Personalizado.",
+  "GPU (integrada)": "GPU (integrada)",
+  "- CPU: {cpu} al {load}": "- CPU: {cpu} a {load}",
+  " (activo)": " (ativo)",
+  "Revisar y aplicar": "Revisar e aplicar"
 }

@@ -111,7 +111,7 @@ export async function runContextMenuScanNative(onOutput) {
   items
     .filter((i) => !i.isSystem)
     .forEach((item, idx) => {
-      const status = item.isBlocked ? '[DESACTIVADO]' : t('[ACTIVO]');
+      const status = item.isBlocked ? t('[DESACTIVADO]') : t('[ACTIVO]');
       lines.push(`[${idx + 1}] ${status} ${item.name} (${item.location}) -> ${item.clsid || t('Sin CLSID')}`);
     });
   lines.push('```');

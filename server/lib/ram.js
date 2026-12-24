@@ -189,7 +189,7 @@ const KNOWN_PROCESSES = {
 // del .exe original) - construidos una sola vez a partir de las listas/dict de arriba.
 const CRITICAL_SET_LOWER = new Set(CRITICAL_PROCESSES.map((n) => n.toLowerCase()));
 const RISKY_SET_LOWER = new Set(RISKY_PROCESSES.map((n) => n.toLowerCase()));
-const KNOWN_LOWER = new Map(Object.entries(KNOWN_PROCESSES).map(([n, d]) => [n.toLowerCase(), d]));
+const KNOWN_LOWER = new Map(Object.keys(KNOWN_PROCESSES).map((n) => [n.toLowerCase(), n]));
 
 /** PIDs del propio servidor y sus procesos ancestros (terminal, shell, etc.) - nunca tocar. */
 async function getProtectedPids() {
@@ -290,7 +290,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   const protectedPids = await getProtectedPids();
   for (const p of processes) {
     p.tier = protectedPids.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
-    p.knownDesc = KNOWN_LOWER.get(p.name.toLowerCase()) || null;
+    p.knownDesc = KNOWN_PROCESSES[KNOWN_LOWER.get(p.name.toLowerCase())] || null;
   }
 
   const knownProcs = processes.filter((p) => p.tier === 'safe_known');
@@ -323,7 +323,7 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
     t('- RAM total: {totalRamMB}', { totalRamMB: fmt(totalRamMB) }),
     t('- RAM en uso: {usedRamMB}', { usedRamMB: fmt(usedRamMB) }),
     t('- RAM libre: {freeRamMB}', { freeRamMB: fmt(freeRamMB) }),
-    `- Uso: ${usagePercent}%`, '',
+    t('- Uso: {usagePercent}%', { usagePercent }), '',
     t('## Procesos identificados (mayor consumo)'), '',
   ];
 

@@ -23,7 +23,7 @@ const CODE_ATTRS = ['className', 'style', 'id', 'd', 'icon', 'key', 'to', 'path'
 const hasWord = (s) => /\p{L}{2,}/u.test(s) && !SAME.test(s.trim());
 const CSS = /\dpx|var\(--|minmax\(|gradient\(|^(btn|badge|spin) |\b(ease|solid)\b/;
 // En una constante no se sabe si se muestra: se juzga por la forma. Tildes, o una frase, o una palabra con mayuscula.
-const looksShown = (s) => !CSS.test(s) && hasWord(s) && (/[áéíóúñ¿¡…]/i.test(s) || /\p{L}{2,}[,.:]? [\p{L}&(]{2,}/u.test(s) || /^\p{Lu}\p{Ll}{2,}[.:]?$/u.test(s));
+const looksShown = (s) => !CSS.test(s) && hasWord(s) && (/[áéíóúñ¿¡…]/i.test(s) || /\p{L}{2,}[,.:]? (?:[\p{L}&(]{2,}|\p{L} )/u.test(s) || /^\p{Lu}\p{Ll}{2,}[.:]?$/u.test(s));
 
 // En el servidor casi todo es codigo, rutas y salidas de Windows: solo delata el español.
 const looksSpanish = (s) => /[áéíóúñ¿¡]/i.test(s) || /(^|[^\p{L}\\])(de|la|el|los|las|sin|con|para|por|se|no hay|ya|del)($|[^\p{L}])/u.test(s);

@@ -267,7 +267,7 @@ export async function runPowerScanNative(onOutput) {
     compBreakdown.push({ name: gpuName || 'GPU', watts: gpuEst, tdp: gpuTDP, note: t('Estimado por TDP') });
     totalEstWatts += gpuEst;
   } else if (gpuMethod === 'shared') {
-    compBreakdown.push({ name: gpuName || 'GPU (integrada)', watts: 0, note: t('Comparte consumo con CPU') });
+    compBreakdown.push({ name: gpuName || t('GPU (integrada)'), watts: 0, note: t('Comparte consumo con CPU') });
   } else {
     compBreakdown.push({ name: 'GPU', watts: 0, note: t('No detectada') });
   }
@@ -305,7 +305,7 @@ export async function runPowerScanNative(onOutput) {
     if (n.includes('balanced') || n.includes('equilibrado')) return t('CPU 5%-100%, enfriamiento pasivo, suspension a los 30min.');
     if (n.includes('high performance') || n.includes('alto rendimiento') || n.includes('ultimate')) return t('CPU 100% fijo, enfriamiento activo, sin suspension.');
     if (n.includes('power saver') || n.includes('ahorrador')) return t('CPU 5%-100%, enfriamiento pasivo, suspension a los 15min, brillo reducido.');
-    return 'Personalizado.';
+    return t('Personalizado.');
   }
 
   const lines = [
@@ -368,7 +368,7 @@ export async function runPowerScanNative(onOutput) {
     if (wearPct !== null) lines.push(t('- Desgaste: {wearPct}%', { wearPct }));
   }
   lines.push(t('- Consumo total estimado: ~{totalEstWatts} W', { totalEstWatts }));
-  lines.push(`- CPU: ${cpuName ? cpuName.split('(')[0].trim() : 'N/A'} al ${cpuLoad !== null ? cpuLoad + '%' : 'N/A'}`);
+  lines.push(t('- CPU: {cpu} al {load}', { cpu: cpuName ? cpuName.split('(')[0].trim() : 'N/A', load: cpuLoad !== null ? cpuLoad + '%' : 'N/A' }));
   if (gpuName) lines.push(`- GPU: ${gpuName}`);
   lines.push(t('- RAM: {ramGB} GB ({ramSticks} módulos)', { ramGB, ramSticks }));
   if (diskCount > 0) lines.push(t('- Discos: {diskCount}', { diskCount }));

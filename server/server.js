@@ -41,7 +41,7 @@ import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.j
 import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
 import { checkUpdate, installUpdate } from './lib/appupdate.js';
-import { followWindow, isLanguage, saveLanguage, startLanguage } from './lib/language.js';
+import { followWindow, guessLanguage, isLanguage, saveLanguage, startLanguage } from './lib/language.js';
 import { t } from '../locales/i18n.js';
 import { generateSystemExport } from './lib/exportreport.js';
 import {
@@ -166,12 +166,9 @@ app.use((_req, res, next) => {
 // ── Rate limiting ──
 // El frontend dispara varios requests por vista, de ahi el global holgado.
 // Los escaneos spawnean winget/pip/npm/choco; las acciones modifican el sistema.
-const limiterMsg = (retryMin) => ({
-  error: t('Demasiadas peticiones. Espera {retryMin} minutos e intenta de nuevo.', { retryMin }),
-});
 const onLimit = (req, res, _next, options) => {
   console.warn(`[seguridad] rate limit excedido: ${req.method} ${req.originalUrl}`);
-  res.status(options.statusCode).json(options.message);
+  res.status(options.statusCode).json({ error: t('Demasiadas peticiones. Espera {retryMin} minutos e intenta de nuevo.', { retryMin: 15 }) });
 };
 
 const isTest = process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT !== undefined;
@@ -182,33 +179,29 @@ app.use('/api/jobs', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 1000,
   keyGenerator: (req) => (req.method === 'POST' ? 'cancelar' : 'leer'),
-  message: limiterMsg(15),
   handler: onLimit,
 }));
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 1000,
-  message: limiterMsg(15),
   handler: onLimit,
-  skip: (req) => /^\/(jobs|health)/i.test(req.path),
+  skip: (req) => /^\/(jobs|health|close-question)/i.test(req.path),
 }));
 app.use('/api/scan', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 120,
-  message: limiterMsg(15),
   handler: onLimit,
 }));
 app.use(['/api/action', '/api/profiles', '/api/changes', '/api/restore', '/api/quick-optimize', '/api/update'], rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 10000 : 120,
-  message: limiterMsg(15),
   handler: onLimit,
   skip: (req) => req.method === 'GET',
 }));
 
 // ── Limitar tamanio del body JSON para mitigar DoS ──
 app.use(express.json({ limit: '16kb' }));
-app.use('/api', (req, _res, next) => { followWindow(req.get('accept-language')); next(); });
+app.use('/api', (req, _res, next) => { guessLanguage(req.get('accept-language')); next(); });
 
 // ═══════════════════════════════════════════════════════
 // GET /api/health — health check rapido
@@ -265,6 +258,7 @@ app.get('/api/jobs', (_req, res) => res.json({ jobs: listJobs() }));
 
 app.get('/api/jobs/events', (req, res) => {
   if (streams >= MAX_STREAMS) return res.status(503).json({ error: t('Demasiadas ventanas abiertas') });
+  followWindow(req.query.language);
   streams++;
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -496,7 +490,7 @@ app.get('/api/health-score', safeHandler(async (_req, res) => {
 }));
 
 app.post('/api/quick-optimize', rateLimit({
-  windowMs: 15 * 60 * 1000, max: 20, message: limiterMsg(15), handler: onLimit,
+  windowMs: 15 * 60 * 1000, max: 20, handler: onLimit,
 }), safeHandler((req, res) => {
   const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
   const rawActions = req.body?.actions;

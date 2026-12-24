@@ -104,7 +104,7 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
           <div className="choice is-column">
             {raw.map((plan) => (
               <button key={plan.guid} type="button" className={`btn btn-sm${plan.active ? ' btn-primary' : ''}`} onClick={() => onSwitchPlan(plan.guid)} disabled={plan.active}>
-                {plan.name}{plan.active ? ' (activo)' : ''}
+                {plan.name}{plan.active ? t(' (activo)') : ''}
               </button>
             ))}
           </div>

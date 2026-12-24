@@ -170,7 +170,7 @@ export default function ReportViewer({ module, update }) {
           {module !== 'power' && (
             <div className="run-actions">
               <button type="button" className="btn btn-primary btn-block" onClick={() => run(body())} disabled={!!applyBlocker || !canRun}>
-                {module === 'network' ? t('Limpiar caché DNS') : 'Revisar y aplicar'}
+                {module === 'network' ? t('Limpiar caché DNS') : t('Revisar y aplicar')}
               </button>
               <p className="field-hint">{t('Antes de cambiar nada verás qué se va a cambiar y podrás cancelar.')}</p>
               {listed && !canRun && !scanBlocker && <p className="field-hint">{t('Selecciona al menos un elemento para habilitar la ejecución.')}</p>}

@@ -203,7 +203,7 @@ export async function runDevSpaceActionNative(envVars, onOutput, onProgress = ()
     }
     const size = formatBytes(r.freedBytes);
     if (dryRun && r.deleted) planChange('devspace', t('{label}: borrar {size}', { label, size }), false);
-    writeLog(`${dryRun ? '[SIMULACION] ' : ''}${label}: ${dryRun ? t('se liberarían') : 'liberados'} ${size}${r.errors ? t('; {errors} elemento(s) en uso o sin permiso', { errors: r.errors }) : ''}`);
+    writeLog(`${dryRun ? `${t('[SIMULACION]')} ` : ''}${label}: ${dryRun ? t('se liberarían') : t('liberados')} ${size}${r.errors ? t('; {errors} elemento(s) en uso o sin permiso', { errors: r.errors }) : ''}`);
     if (r.deleted) done.push(label);
     freed += r.freedBytes;
     deleted += r.deleted;

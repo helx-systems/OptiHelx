@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { API_BASE } from '../config.js';
 import { MODULES, moduleLabel } from '../modules.js';
-import { t } from './i18n.js';
+import { language, t } from './i18n.js';
 
 const NOTIFY_MS = 50; // un escaneo emite decenas de lineas por segundo
 const RECONNECT_MS = 1000; // se duplica en cada intento fallido, hasta MAX_RECONNECT_MS
@@ -68,7 +68,7 @@ export function connectJobs() {
   let source = null;
   let wait = RECONNECT_MS;
   const open = () => {
-    source = new EventSource(`${API_BASE}/jobs/events`);
+    source = new EventSource(`${API_BASE}/jobs/events?language=${language()}`);
     source.addEventListener('snapshot', () => { wait = RECONNECT_MS; });
     for (const name of ['snapshot', 'job', 'log']) {
       source.addEventListener(name, (e) => receive(name, JSON.parse(e.data)));

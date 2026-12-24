@@ -1,5 +1,5 @@
-// Idioma de lo que escribe el servidor: reportes, bitacoras, avisos y errores. Es el de la app; se guarda
-// con sus datos para que valga tambien en las tareas programadas y en la CLI, que corren sin ella.
+// Idioma de lo que escribe el servidor: reportes, bitacoras, avisos y errores. Manda el de la pantalla; se
+// guarda con los datos de la app para las tareas programadas y la CLI, que corren sin ella.
 import { readdirSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
@@ -9,7 +9,7 @@ import { PROJECT_ROOT, loadJsonSafe, writeFileAtomic } from './shared.js';
 const LOCALES = fileURLToPath(new URL('../../locales/', import.meta.url));
 const SAVED = join(PROJECT_ROOT, 'language.json');
 const available = ['es', ...readdirSync(LOCALES).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))];
-let chosen = false; // si lo eligio el usuario; si no, es el de Windows que mando la ventana
+let saved = null; // el que hay en disco
 
 export const isLanguage = (lang) => available.includes(lang);
 
@@ -19,20 +19,24 @@ function use(lang) {
 
 /** Al arrancar el servidor o la CLI. Si la app no se abrio nunca, español. */
 export function startLanguage() {
-  const saved = loadJsonSafe(SAVED);
-  chosen = saved?.chosen === true;
-  if (isLanguage(saved?.language)) use(saved.language);
+  const lang = loadJsonSafe(SAVED)?.language;
+  if (isLanguage(lang)) use(saved = lang);
 }
 
-export function saveLanguage(lang, byUser = true) {
-  writeFileAtomic(SAVED, JSON.stringify({ language: lang, chosen: byUser }));
-  chosen = byUser;
+export function saveLanguage(lang) {
+  writeFileAtomic(SAVED, JSON.stringify({ language: lang }));
+  use(saved = lang);
+}
+
+/** La pantalla dice en que idioma esta cada vez que se conecta. Sin poder guardarlo (disco lleno), se usa igual. */
+export function followWindow(lang) {
+  if (!isLanguage(lang) || (lang === saved && lang === language())) return;
   use(lang);
+  try { saveLanguage(lang); } catch (err) { console.warn(`[idioma] no se pudo guardar: ${err.message}`); }
 }
 
-/** Mientras el usuario no elija, vale el idioma de Windows, que la ventana manda en cada peticion. */
-export function followWindow(acceptLanguage = '') {
-  if (chosen || !/^[a-z]/i.test(acceptLanguage)) return;
-  const lang = pickLanguage(null, acceptLanguage.split(',').map((x) => x.split(';')[0].trim()), available);
-  if (lang !== language()) saveLanguage(lang, false);
+/** Solo la primera vez, para lo que se pide antes de conectarse: el idioma de Windows, sin guardarlo. */
+export function guessLanguage(acceptLanguage = '') {
+  if (saved || !/^[a-z]/i.test(acceptLanguage)) return;
+  use(pickLanguage(null, acceptLanguage.split(',').map((x) => x.split(';')[0].trim()), available));
 }

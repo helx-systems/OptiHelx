@@ -1,6 +1,6 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -17,22 +17,49 @@ after(() => { server.closeAllConnections(); server.close(); rmSync(dataDir, { re
 
 const open = (accept) => fetch(`${api}/health`, { headers: accept ? { 'Accept-Language': accept } : {} });
 const choose = (lang) => fetch(`${api}/language`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: lang }) });
-const saved = () => JSON.parse(readFileSync(join(dataDir, 'language.json'), 'utf-8'));
+const file = join(dataDir, 'language.json');
+const saved = () => JSON.parse(readFileSync(file, 'utf-8'));
+const connect = async (lang) => { const stop = new AbortController(); await fetch(`${api}/jobs/events?language=${lang}`, { signal: stop.signal }); stop.abort(); };
 
 describe('idioma del servidor', () => {
-  it('sin elegir, sigue al de la ventana y lo recuerda para las tareas programadas', async () => {
+  it('ningun modulo traduce al cargarse: se quedaria en el idioma del arranque', () => {
+    const code = `import { readdirSync } from 'node:fs'; import { setLanguage } from '../locales/i18n.js';
+      const early = []; setLanguage('en', new Proxy({}, { get: (_, key) => { early.push(key); } }));
+      for (const f of readdirSync('lib')) await import('./lib/' + f);
+      console.log(JSON.stringify(early));`;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: join(import.meta.dirname, '..'), encoding: 'utf-8' });
+    assert.equal(run.stdout.trim(), '[]', run.stderr);
+  });
+
+  it('antes de que la pantalla se conecte, usa el idioma de Windows sin guardarlo', async () => {
     await open();
     assert.equal(language(), 'es');
     await open('en-US,en;q=0.9');
     assert.equal(language(), 'en');
-    assert.deepEqual(saved(), { language: 'en', chosen: false });
+    assert.equal(existsSync(file), false);
   });
 
-  it('el elegido manda sobre el de la ventana', async () => {
-    assert.equal((await choose('es')).status, 200);
+  it('manda el idioma de la pantalla, y queda para las tareas programadas', async () => {
+    await connect('pt');
     await open('en-US');
+    assert.equal(language(), 'pt');
+    assert.equal(saved().language, 'pt');
+    writeFileSync(file, '{"langu'); // danado: al reiniciar la app, la pantalla lo vuelve a decir
+    await connect('es');
+    assert.equal(saved().language, 'es');
+    await connect('xx');
     assert.equal(language(), 'es');
-    assert.deepEqual(saved(), { language: 'es', chosen: true });
+  });
+
+  it('si no se puede guardar, la app sigue y cambiarlo a mano avisa', async () => {
+    rmSync(file);
+    mkdirSync(file); // una carpeta con ese nombre: escribir falla
+    await connect('en');
+    assert.equal(language(), 'en');
+    assert.equal((await open('en-US')).status, 200);
+    assert.equal((await choose('pt')).status, 500);
+    assert.equal(language(), 'en');
+    rmSync(file, { recursive: true });
   });
 
   it('los textos del servidor salen en el idioma elegido, sin reiniciar', async () => {

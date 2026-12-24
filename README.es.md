@@ -2,9 +2,9 @@
 
 [English](README.md) · **Español**
 
-OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 17 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2 o Electron) o en el navegador.
+OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 17 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2) o en el navegador.
 
-> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en cuatro casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare, la app consulta GitHub Releases al abrirse por si hay una versión nueva (se puede apagar en Configuración, y solo descarga el instalador cuando pulsas Actualizar) y la versión de Electron hace ahí su propia consulta.
+> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la app consulta GitHub Releases al abrirse por si hay una versión nueva (se puede apagar en Configuración, y solo descarga el instalador cuando pulsas Actualizar).
 
 ## Módulos
 
@@ -38,7 +38,6 @@ Todos los módulos siguen el mismo patrón:
 - Cada operación corre como un trabajo del servidor. Sigue aunque cambies de pantalla o recargues, se ve en una barra de actividad desde cualquier vista, se puede cancelar y no se lanza dos veces por accidente. La ventana de Tauri pregunta antes de cerrarse si algo está cambiando Windows.
 - Perfiles en un clic para escenarios frecuentes (Gaming, Oficina, Laptop y batería, Desarrollador). Cada perfil encadena varias acciones y admite `dryRun`.
 - Una CLI sin interfaz (`server/cli.js`) ejecuta diagnósticos, limpieza, liberación de memoria en espera, TRIM y perfiles desde PowerShell o CMD.
-- La versión Electron se minimiza a la bandeja del sistema y ofrece acciones rápidas desde el menú del icono.
 - Telemetría de hardware en vivo: CPU (uso, núcleos, frecuencia, gráfico histórico), RAM (usada, libre, sparkline en vivo), espacio libre por unidad y adaptadores de red activos con IP local y nombre del equipo.
 - La pantalla Configuración muestra la versión instalada, busca actualizaciones, cambia el tema (oscuro, claro o el de Windows), permite empezar los perfiles y Optimizar Todo en modo simulación y restablece el orden del Dashboard.
 - Una paleta de comandos (`Ctrl+K` / `Cmd+K`) lleva a cualquier módulo o vista, alterna el modo claro y oscuro y exporta reportes.
@@ -104,7 +103,6 @@ OptiHelx/
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
 ├── src-tauri/               # App de escritorio Tauri v2 (empaqueta node.exe y el servidor)
-├── electron/                # App de escritorio Electron (bandeja, electron-updater)
 ├── scripts/Notify.ps1       # Notificaciones semanales programadas
 └── <modulo>/reports/        # Reportes, conteos, elementos, logs e historial de cambios
 ```
@@ -113,7 +111,7 @@ OptiHelx/
 
 - Windows 10 u 11 (64-bit)
 - [Node.js 20+](https://nodejs.org/) y `npm >= 9`
-- Para la versión Tauri: el toolchain de Rust
+- Para la app de escritorio: el toolchain de Rust
 - Opcionales según el módulo: `winget`, `pip`, `npm`, `choco`. Los que falten se omiten sin error.
 
 ## Inicio rápido: app de escritorio
@@ -123,27 +121,20 @@ Clonar e instalar:
 ```powershell
 git clone https://github.com/helx-systems/OptiHelx.git
 cd OptiHelx
-npm ci                     # instalación reproducible desde el lockfile
-npm run build:frontend     # compila el frontend
+npm ci                     # herramientas de Tauri
+npm ci --prefix server     # el instalador incluye estas dependencias
+npm ci --prefix frontend
 ```
 
-Tauri v2 (la que se usa para el instalador NSIS publicado):
+La app usa Tauri v2 e incluye su propio Node. Copia un `node.exe` en `resources/node/` una vez y luego:
 
 ```powershell
-npm run tauri:dev          # modo desarrollo
+npm start                  # modo desarrollo
 npm run tauri:build        # genera el instalador NSIS
 node tools/update-manifest.mjs  # escribe update.json al lado
 ```
 
 Sube los dos archivos al GitHub Release, con la etiqueta `v<versión>`. La app lee `update.json` del último release para saber si hay una versión nueva y para comprobar la descarga.
-
-Electron (icono en la bandeja y auto-actualización vía GitHub Releases):
-
-```powershell
-npm start                  # abre la app
-npm run dist               # genera el instalador en dist/ sin publicar
-npm run release            # genera y publica un GitHub Release (requiere GITHUB_TOKEN con permiso repo)
-```
 
 ## Inicio rápido: modo servidor web
 

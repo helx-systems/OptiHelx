@@ -2,9 +2,9 @@
 
 **English** · [Español](README.es.md)
 
-OptiHelx is a maintenance and optimization toolkit for Windows. It has 17 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2 or Electron) or in the browser.
+OptiHelx is a maintenance and optimization toolkit for Windows. It has 17 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2) or in the browser.
 
-> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in four cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, the app checks GitHub Releases for a newer version when it opens (you can turn this off in Settings, and it only downloads the installer when you press Update), and the Electron build runs its own check there.
+> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in three cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, and the app checks GitHub Releases for a newer version when it opens (you can turn this off in Settings, and it only downloads the installer when you press Update).
 
 ## Modules
 
@@ -38,7 +38,6 @@ Every module follows the same pattern:
 - Every operation runs as a job owned by the server. It keeps going when you change screens or reload, shows up in an activity bar on every screen, can be cancelled, and cannot be started twice by accident. The Tauri window asks before closing while one is changing Windows.
 - One-click profiles for common setups (Gaming, Office, Laptop and battery, Developer). Each profile chains several actions and supports `dryRun`.
 - A headless CLI (`server/cli.js`) runs diagnostics, cleanup, standby memory release, TRIM and profiles from PowerShell or CMD.
-- The Electron build minimizes to the system tray and offers quick actions from the tray icon menu.
 - Live hardware stats: CPU (usage, cores, clock speed, history chart), RAM (used, free, live sparkline), free space per drive, and active network adapters with local IP and hostname.
 - A Settings screen shows the installed version, checks for updates, sets the theme (dark, light or the Windows one), can start profiles and Quick Optimize in simulation mode, and restores the dashboard layout.
 - A command palette (`Ctrl+K` / `Cmd+K`) jumps to any module or view, toggles light and dark mode, and exports reports.
@@ -104,7 +103,6 @@ OptiHelx/
 │   ├── src/styles/tokens.css# Design tokens (color, spacing, type)
 │   └── src/components/      # UI components
 ├── src-tauri/               # Tauri v2 desktop shell (bundles node.exe and the server)
-├── electron/                # Electron desktop shell (tray, electron-updater)
 ├── scripts/Notify.ps1       # Scheduled weekly notifications
 └── <module>/reports/        # Reports, counts, items, logs and change log
 ```
@@ -113,7 +111,7 @@ OptiHelx/
 
 - Windows 10 or 11 (64-bit)
 - [Node.js 20+](https://nodejs.org/) and `npm >= 9`
-- For the Tauri build: the Rust toolchain
+- For the desktop app: the Rust toolchain
 - Optional, depending on the module: `winget`, `pip`, `npm`, `choco`. Missing ones are skipped without an error.
 
 ## Quick start: desktop app
@@ -123,27 +121,20 @@ Clone and install:
 ```powershell
 git clone https://github.com/helx-systems/OptiHelx.git
 cd OptiHelx
-npm ci                     # reproducible install from the lockfile
-npm run build:frontend     # builds the frontend
+npm ci                     # Tauri tooling
+npm ci --prefix server     # the installer bundles these
+npm ci --prefix frontend
 ```
 
-Tauri v2 (the shell used for the published NSIS installer):
+The app uses Tauri v2 and ships its own Node. Copy a `node.exe` into `resources/node/` once, then:
 
 ```powershell
-npm run tauri:dev          # run in development
+npm start                  # run in development
 npm run tauri:build        # build the NSIS installer
 node tools/update-manifest.mjs  # write update.json next to it
 ```
 
 Upload both files to the GitHub Release, tagged `v<version>`. The app reads `update.json` from the latest release to find updates and to check the download.
-
-Electron (tray icon and auto-update through GitHub Releases):
-
-```powershell
-npm start                  # opens the app
-npm run dist               # builds the installer in dist/ without publishing
-npm run release            # builds and publishes a GitHub Release (needs GITHUB_TOKEN with repo scope)
-```
 
 ## Quick start: web server mode
 

@@ -1,6 +1,6 @@
 # Optimizador D1 — L0 Agent Router
 
-Suite de optimización y mantenimiento de Windows (Node.js/Express + React/Vite + Electron).
+Suite de optimización y mantenimiento de Windows (Node.js/Express + React/Vite + Tauri v2).
 
 ## Reglas Invariantes
 - **Cero Emojis**: Prohibido usar emojis en código, commits, respuestas o documentación.
@@ -18,4 +18,4 @@ Suite de optimización y mantenimiento de Windows (Node.js/Express + React/Vite 
 | Arquitectura del sistema, seguridad y runtime | [map/CONTEXT.md](file:///a:/Proyectos/D1/map/CONTEXT.md) |
 | Servidor Express y endpoints HTTP/SSE | [server/server.js](file:///a:/Proyectos/D1/server/server.js) |
 | Configuración de paneles de selección en UI | [frontend/src/components/panelConfig.js](file:///a:/Proyectos/D1/frontend/src/components/panelConfig.js) |
-| Shell de escritorio Electron | [electron/main.cjs](file:///a:/Proyectos/D1/electron/main.cjs) |
+| Ventana de escritorio (Tauri) | [src-tauri/src/lib.rs](file:///a:/Proyectos/D1/src-tauri/src/lib.rs) |

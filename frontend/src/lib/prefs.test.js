@@ -1,11 +1,12 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHECK_ON_OPEN, readFlag, resolveTheme, SIMULATE_FIRST } from './prefs.js';
+import { MODULE_KEYS } from '../modules.js';
+import { CHECK_ON_OPEN, DEFAULT_LAYOUT, getLayout, isDefaultLayout, readFlag, resolveTheme, saveLayout, SIMULATE_FIRST, toggleModule, visibleModules } from './prefs.js';
 
 let saved;
 beforeEach(() => {
   saved = {};
-  globalThis.localStorage = { getItem: (k) => saved[k] ?? null };
+  globalThis.localStorage = { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } };
 });
 
 describe('preferencias', () => {
@@ -25,5 +26,26 @@ describe('preferencias', () => {
     assert.equal(resolveTheme('system', false), 'light');
     assert.equal(resolveTheme('light', true), 'light');
     assert.equal(resolveTheme('dark', false), 'dark');
+  });
+});
+
+describe('modulos a la vista', () => {
+  it('quitar uno lo saca de la lista y volver a ponerlo respeta su sitio', () => {
+    saveLayout(DEFAULT_LAYOUT);
+    toggleModule('ram');
+    assert.ok(!visibleModules(getLayout()).includes('ram'));
+    assert.deepEqual(JSON.parse(saved.hiddenModules), ['ram']);
+    assert.equal(isDefaultLayout(getLayout()), false);
+    toggleModule('ram');
+    assert.deepEqual(visibleModules(getLayout()), MODULE_KEYS);
+    assert.equal(isDefaultLayout(getLayout()), true);
+  });
+
+  it('lo guardado por una version anterior se completa con los modulos nuevos', async () => {
+    saved = { moduleOrder: JSON.stringify(['ram', 'retirado', 'ram', 'cleanup']), hiddenModules: '{roto' };
+    const { getLayout: fresh } = await import('./prefs.js?otra');
+    assert.deepEqual(fresh().order.slice(0, 2), ['ram', 'cleanup']);
+    assert.deepEqual([...fresh().order].sort(), [...MODULE_KEYS].sort());
+    assert.deepEqual(fresh().hidden, []);
   });
 });

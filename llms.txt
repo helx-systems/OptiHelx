@@ -2,7 +2,7 @@
 
 > Maintenance and optimization toolkit for Windows 10 and 11. Node.js and Express backend on 127.0.0.1:3001, React and Vite frontend, Tauri v2 or Electron desktop shell. See README.md for usage.
 
-## Modules (16)
+## Modules (17)
 - `updates`: winget, pip, npm and Chocolatey updates.
 - `cleanup`: temp files older than 24 hours, caches, old downloads and the Recycle Bin, inside allowed folders only. Old downloads go to the Recycle Bin.
 - `startup`: startup programs, auto-start services and logon tasks.
@@ -19,6 +19,7 @@
 - `searchindex`: Windows Search settings.
 - `smartdisk`: SMART health and TRIM.
 - `shadercache`: DirectX, NVIDIA, AMD and Intel shader caches.
+- `devspace`: tool caches (npm, uv, Cargo and others) and Rust `target` or `node_modules` folders that their project can rebuild. Scan accepts `places`: `home` and drive letters such as `C:`.
 
 ## HTTP API
 - `GET /api/status`: last known state of every module.

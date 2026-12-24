@@ -24,7 +24,7 @@ const lastTouched = (info) => Math.max(info.mtimeMs, info.birthtimeMs);
  * Tamaño de un directorio y fecha mas reciente de lo que contiene, de forma recursiva.
  * Tolera archivos bloqueados o sin permisos; si algo no se pudo ver, `newest` es Infinity.
  */
-async function dirStats(dirPath) {
+export async function dirStats(dirPath) {
   const total = { bytes: 0, newest: 0 };
   if (!dirPath || !existsSync(dirPath)) return total;
   const see = (time) => { total.newest = Math.max(total.newest, time); };
@@ -344,6 +344,25 @@ async function emptyRecycleBinNative() {
 // Un instalador o un programa abierto usa lo que dejo en TEMP hace un rato.
 const TEMP_MIN_AGE_MS = 24 * 60 * 60 * 1000;
 
+/** Cachés de herramientas de programacion: cada una se vuelve a llenar sola. */
+export function getDevCaches() {
+  const localAppData = process.env.LOCALAPPDATA || '';
+  const appData = process.env.APPDATA || '';
+  const userProfile = process.env.USERPROFILE || '';
+  return [
+    { id: 'npm', name: 'npm', paths: [join(localAppData, 'npm-cache'), join(appData, 'npm-cache'), join(userProfile, '.npm', '_cacache')] },
+    { id: 'pnpm', name: 'pnpm', paths: [join(localAppData, 'pnpm', 'store')] },
+    { id: 'yarn', name: 'Yarn', paths: [join(localAppData, 'Yarn', 'Cache')] },
+    { id: 'pip', name: 'pip', paths: [join(localAppData, 'pip', 'cache')] },
+    { id: 'uv', name: 'uv', paths: [join(localAppData, 'uv', 'cache')] },
+    { id: 'cargo', name: 'Cargo', paths: [join(userProfile, '.cargo', 'registry', 'cache'), join(userProfile, '.cargo', 'registry', 'src')] },
+    { id: 'go', name: 'Go', paths: [join(localAppData, 'go-build')] },
+    { id: 'gradle', name: 'Gradle', paths: [join(userProfile, '.gradle', 'caches')] },
+    { id: 'nuget', name: 'NuGet', paths: [join(localAppData, 'NuGet', 'v3-cache')] },
+    { id: 'vscode', name: 'VS Code', paths: [join(appData, 'Code', 'Cache'), join(appData, 'Code', 'CachedData')] },
+  ];
+}
+
 export function getSafeTargets() {
   const localAppData = process.env.LOCALAPPDATA || '';
   const appData = process.env.APPDATA || '';
@@ -382,19 +401,7 @@ export function getSafeTargets() {
     devCache: {
       name: 'Cachés de paquetes y herramientas de desarrollo',
       safety: 'SAFE',
-      paths: [
-        join(localAppData, 'npm-cache'),
-        join(appData, 'npm-cache'),
-        join(userProfile, '.npm', '_cacache'),
-        join(localAppData, 'pip', 'cache'),
-        join(localAppData, 'uv', 'cache'),
-        join(localAppData, 'Yarn', 'Cache'),
-        join(localAppData, 'pnpm', 'store'),
-        join(localAppData, 'NuGet', 'v3-cache'),
-        join(userProfile, '.cargo', 'registry', 'cache'),
-        join(appData, 'Code', 'Cache'),
-        join(appData, 'Code', 'CachedData'),
-      ],
+      paths: getDevCaches().flatMap((c) => c.paths),
     },
     shaderCache: {
       name: 'Cachés de shaders de gráficos (GPU)',
@@ -530,7 +537,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   devMB = Math.round(devMB * 10) / 10;
   summary.dev_cache = { total_mb: devMB, error: false };
   grandTotalMB += devMB;
-  lines.push(line(`## Cachés de Desarrollo (npm, pip, yarn, nuget, vscode) (${devMB} MB)`));
+  lines.push(line(`## Cachés de Desarrollo (${devMB} MB)`));
   for (const p of targets.devCache.paths) {
     const size = await getDirSizeMB(p);
     if (size > 0) lines.push(line(`- \`${p}\`: ${size} MB`));
@@ -596,7 +603,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
     { key: 'temp', label: targets.temp.name, sizeMB: tempMB, safety: targets.temp.safety, hint: '%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca' },
     { key: 'windowsUpdate', label: targets.windowsUpdate.name, sizeMB: winUpdateMB, safety: targets.windowsUpdate.safety, hint: 'Instaladores descargados ya aplicados' },
     { key: 'crashDumps', label: targets.crashDumps.name, sizeMB: crashMB, safety: targets.crashDumps.safety, hint: 'Crash dumps y reportes pasados' },
-    { key: 'devCache', label: targets.devCache.name, sizeMB: devMB, safety: targets.devCache.safety, hint: 'npm, pip, yarn, nuget, vscode' },
+    { key: 'devCache', label: targets.devCache.name, sizeMB: devMB, safety: targets.devCache.safety, hint: 'npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una' },
     { key: 'shaderCache', label: targets.shaderCache.name, sizeMB: shaderMB, safety: targets.shaderCache.safety, hint: 'DirectX, Vulkan, NVIDIA, AMD' },
     { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: 'Chrome, Edge, Brave y Firefox (sin cookies)' },
     { key: 'thumbnails', label: targets.thumbnails.name, sizeMB: thumbMB, safety: targets.thumbnails.safety, hint: 'Caché de vistas previas de Explorer' },

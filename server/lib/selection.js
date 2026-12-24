@@ -11,6 +11,7 @@ const OFFERED = {
   oemdebloat: { OPTIMIZE_SERVICES: by('serviceName') },
   contextmenu: { HANDLERS: (items) => items.filter((i) => !i.isSystem).map((i) => i.regPath) },
   power: { PLAN_GUID: by('guid') },
+  devspace: { BUILDS: (items) => items.builds.map((b) => b.path) },
   ram: {
     OPTIMIZE_PROCESSES: (items) => items.known.map((p) => p.pid),
     UNKNOWN_PROCESSES: (items) => items.unknown.map((p) => p.pid),

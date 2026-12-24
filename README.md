@@ -2,7 +2,7 @@
 
 **English** · [Español](README.es.md)
 
-OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2 or Electron) or in the browser.
+OptiHelx is a maintenance and optimization toolkit for Windows. It has 17 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2 or Electron) or in the browser.
 
 > All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in four cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, the app checks GitHub Releases for a newer version when it opens (you can turn this off in Settings, and it only downloads the installer when you press Update), and the Electron build runs its own check there.
 
@@ -26,6 +26,7 @@ OptiHelx is a maintenance and optimization toolkit for Windows. It has 16 module
 | Search Indexer | Tunes the Windows Search service and turns off web and Bing results in the Start menu. |
 | SSD Health & TRIM | Reads SMART health for physical drives, checks that TRIM is on and runs `defrag.exe /O /C`. |
 | GPU Shader Cache | Finds and clears DirectX, NVIDIA, AMD and Intel shader caches, which helps with stutter after a driver update. |
+| Development | Shows what each tool cache takes (npm, pnpm, Yarn, pip, uv, Cargo, Go, Gradle, NuGet, VS Code) and finds Rust `target` and `node_modules` folders on the drives you pick. Only folders their project can rebuild are offered, and you choose which to delete. |
 
 Every module follows the same pattern:
 
@@ -42,7 +43,8 @@ Every module follows the same pattern:
 - A Settings screen shows the installed version, checks for updates, sets the theme (dark, light or the Windows one), can start profiles and Quick Optimize in simulation mode, and restores the dashboard layout.
 - A command palette (`Ctrl+K` / `Cmd+K`) jumps to any module or view, toggles light and dark mode, and exports reports.
 - A Health Score from 0 to 100 rates the overall state of the system, and Quick Optimize runs the safest modules in one click.
-- Large Files Hunter finds big files (threshold selectable from 100 MB to 5 GB, 250 MB by default) and opens them in File Explorer.
+- Large Files Hunter finds big files (threshold selectable from 100 MB to 5 GB, 250 MB by default) in your folders or on the drives you pick, and opens them in File Explorer.
+- Settings lets you choose which modules appear in the menu and the dashboard.
 - A restore point manager creates and lists Windows restore points. Windows itself allows at most one automatic restore point every 24 hours.
 
 ## CLI
@@ -85,7 +87,7 @@ OptiHelx/
 ├── server/
 │   ├── server.js            # Express: routes, security, rate limiting
 │   ├── cli.js               # Headless CLI
-│   ├── lib/                 # Logic for the 16 modules, plain Node.js
+│   ├── lib/                 # Logic for the 17 modules, plain Node.js
 │   │   ├── shared.js        # Module whitelist, validators, spawn helpers, change log
 │   │   ├── jobs.js          # Running operations: progress, cancel, mutual exclusion
 │   │   ├── changes.js       # Undo for applied changes
@@ -93,10 +95,11 @@ OptiHelx/
 │   │   ├── profiles.js      # Optimization profiles
 │   │   ├── smartdisk.js     # SMART and TRIM module
 │   │   ├── shadercache.js   # GPU shader cache module
+│   │   ├── devspace.js      # Development module: tool caches and project build folders
 │   │   └── <module>.js      # One file per module: scan + action
 │   └── tests/               # Unit and integration tests
 ├── frontend/                # React + Vite
-│   ├── src/modules.js       # Declarative registry of the 16 modules
+│   ├── src/modules.js       # Declarative registry of the 17 modules
 │   ├── src/lib/jobs.js      # Mirror of the server's jobs, over one event stream
 │   ├── src/styles/tokens.css# Design tokens (color, spacing, type)
 │   └── src/components/      # UI components
@@ -160,7 +163,7 @@ npm run dev
 
 1. The Express server binds to `127.0.0.1` only, so other machines on the LAN or the internet cannot reach it.
 2. Commands run through `spawn()` with argument arrays and no shell, npm updates included. npm package names are validated before use.
-3. Only the 16 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
+3. Only the 17 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
 4. Every file deletion resolves the path with `realpath` and checks that it sits inside an allowed folder (`%TEMP%`, caches and similar).
 5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. The app always runs it first and asks you to confirm the result; the command line applies directly unless you pass `--dry-run`. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
 6. Changes that can be reverted store their previous value in `changes.json` and can be undone one by one. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes. Changes logged by older versions can still be undone, including those of modules that 1.6.0 removed (except the ad blocker: History explains how to clear the hosts file).

@@ -254,5 +254,9 @@ export function getConsolidatedStatus() {
         error: c.error,
       };
     })(),
+    devspace: (() => {
+      const d = loadJsonSafe(join(MODULES.devspace.dir, 'reports', MODULES.devspace.countsFile), { date: null, error: true });
+      return { lastScan: d.date, cacheMB: d.cacheMB ?? 0, buildMB: d.buildMB ?? 0, buildCount: d.buildCount ?? 0, error: d.error };
+    })(),
   };
 }

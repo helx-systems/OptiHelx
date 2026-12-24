@@ -2,14 +2,14 @@ import { useState } from 'react';
 import AppUpdate from './AppUpdate';
 import JobStatus from './JobStatus';
 import { useJob } from '../lib/jobs';
-import { CHECK_ON_OPEN, SIMULATE_FIRST, useFlag } from '../lib/prefs';
+import { MODULES, MODULE_KEYS } from '../modules';
+import { CHECK_ON_OPEN, DEFAULT_LAYOUT, isDefaultLayout, saveLayout, SIMULATE_FIRST, toggleModule, useFlag, useLayout } from '../lib/prefs';
 
 const THEMES = [
   { value: 'dark', label: 'Oscuro', shows: ['dark'] },
   { value: 'light', label: 'Claro', shows: ['light'] },
   { value: 'system', label: 'Igual que Windows', shows: ['dark', 'light'] },
 ];
-const LAYOUT_KEYS = ['moduleOrder', 'hiddenModules'];
 
 function Section({ id, title, children }) {
   return (
@@ -37,27 +37,41 @@ function FlagSetting({ flag, label, hint }) {
   );
 }
 
-/** Quita el orden y los modulos ocultos del Dashboard. Se puede deshacer mientras sigas aqui. */
+function ModuleList() {
+  const { hidden } = useLayout();
+  return (
+    <div className="module-list" role="group" aria-labelledby="set-modules">
+      {MODULE_KEYS.map((id) => (
+        <label className="checkbox-item" key={id}>
+          <input type="checkbox" checked={!hidden.includes(id)} onChange={() => toggleModule(id)} />
+          <span className="checkbox-label">{MODULES[id].label}<span className="item-subtitle">{MODULES[id].blurb}</span></span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** Vuelve al orden original, con todos a la vista. Se puede deshacer mientras sigas aqui. */
 function LayoutSetting() {
-  const read = () => LAYOUT_KEYS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null);
-  const [saved, setSaved] = useState(read);
-  const [removed, setRemoved] = useState([]);
-  const reset = () => { saved.forEach(([k]) => localStorage.removeItem(k)); setRemoved(saved); setSaved([]); };
-  const undo = () => { removed.forEach(([k, v]) => localStorage.setItem(k, v)); setSaved(removed); setRemoved([]); };
+  const layout = useLayout();
+  const [before, setBefore] = useState(null);
+  const original = isDefaultLayout(layout);
+  const reset = () => { setBefore(layout); saveLayout(DEFAULT_LAYOUT); };
+  const undo = () => { saveLayout(before); setBefore(null); };
   return (
     <div className="setting">
       <div className="setting-text">
         <strong>Orden y módulos visibles</strong>
         <p role="status">
-          {removed.length ? 'Listo: orden original y todos los módulos a la vista.'
-            : saved.length ? 'Los personalizaste. Puedes volver al orden original, con todos a la vista.'
-              : 'Están en su orden original. Se cambian en el Dashboard, con Personalizar.'}
+          {before && original ? 'Listo: orden original y todos los módulos a la vista.'
+            : !original ? 'Los personalizaste. Puedes volver al orden original, con todos a la vista.'
+              : 'Están en su orden original. El orden se cambia en el Dashboard, con Personalizar.'}
         </p>
       </div>
       <div className="setting-control">
-        {removed.length
+        {before && original
           ? <button type="button" className="btn btn-secondary" onClick={undo}>Deshacer</button>
-          : <button type="button" className="btn btn-secondary" disabled={!saved.length} onClick={reset}>Restablecer</button>}
+          : <button type="button" className="btn btn-secondary" disabled={original} onClick={reset}>Restablecer</button>}
       </div>
     </div>
   );
@@ -93,6 +107,11 @@ export default function Settings({ theme, onTheme, update }) {
 
       <Section id="set-dashboard" title="Dashboard">
         <FlagSetting flag={SIMULATE_FIRST} label="Empezar en modo simulación" hint="Los perfiles y Optimizar Todo aparecen con la casilla Simular marcada: enseñan qué harían, sin cambiar nada." />
+      </Section>
+
+      <Section id="set-modules" title="Módulos">
+        <p className="module-note">Los que quites desaparecen del menú, del Dashboard y de "Escanear Todo". No se borra nada: con Ctrl+K los sigues encontrando. Los perfiles y Optimizar Todo no cambian.</p>
+        <ModuleList />
         <LayoutSetting />
       </Section>
     </div>

@@ -1,7 +1,9 @@
-import { stat, opendir } from 'fs/promises';
+import { readdir, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join, extname, basename } from 'path';
-import { spawnCapture, isCancelled, throwIfCancelled } from './shared.js';
+import { listFiles } from './foldersize.js';
+import { rootsOf, systemPaths } from './places.js';
+import { spawnCapture, isCancelled, reportFailure, throwIfCancelled } from './shared.js';
 
 // ═══════════════════════════════════════════════════════
 // Buscador de Archivos Gigantes (Space Hogs Hunter)
@@ -59,48 +61,61 @@ export function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/**
- * Escanea recursivamente un directorio buscando archivos que superen minSizeBytes.
- * Límite estricto de profundidad y tiempo para evitar bloquear el event loop.
- */
-export async function scanDirForLargeFiles(dirPath, minSizeBytes, maxDepth = 4, currentDepth = 0, results = []) {
-  if (currentDepth > maxDepth || results.length >= 200) return results;
+const HOME = { maxDepth: 4, skip: (_dir, name) => IGNORED_DIR_NAMES.has(name.toLowerCase()) || name.startsWith('.') };
 
+/** Como se muestra un archivo, o null si es menor, esta bloqueado o ya no esta. */
+async function describeFile(path, minSizeBytes) {
+  const info = await stat(path).catch(() => null);
+  if (!info || info.size < minSizeBytes) return null;
+  return {
+    path,
+    name: basename(path),
+    sizeBytes: info.size,
+    sizeMB: Math.round((info.size / (1024 * 1024)) * 10) / 10,
+    sizeFormatted: formatBytes(info.size),
+    category: classifyFile(path),
+    mtime: info.mtime.toISOString().slice(0, 10),
+  };
+}
+
+async function collectLargeFiles(dirPath, minSizeBytes, { maxDepth, skip }, depth, results) {
+  let entries;
   try {
-    const dir = await opendir(dirPath);
-    for await (const dirent of dir) {
-      if (isCancelled()) break;
-      const nameLower = dirent.name.toLowerCase();
-      if (IGNORED_DIR_NAMES.has(nameLower) || nameLower.startsWith('.')) continue;
-
-      const fullPath = join(dirPath, dirent.name);
-
-      if (dirent.isDirectory()) {
-        await scanDirForLargeFiles(fullPath, minSizeBytes, maxDepth, currentDepth + 1, results);
-      } else if (dirent.isFile()) {
-        try {
-          const s = await stat(fullPath);
-          if (s.size >= minSizeBytes) {
-            results.push({
-              path: fullPath,
-              name: dirent.name,
-              sizeBytes: s.size,
-              sizeMB: Math.round((s.size / (1024 * 1024)) * 10) / 10,
-              sizeFormatted: formatBytes(s.size),
-              category: classifyFile(dirent.name),
-              mtime: s.mtime.toISOString().slice(0, 10),
-            });
-          }
-        } catch {
-          // Archivo inaccesible o bloqueado
-        }
-      }
-    }
+    entries = await readdir(dirPath, { withFileTypes: true });
   } catch {
-    // Directorio no accesible
+    return; // no existe o no se deja leer
   }
+  for (const entry of entries) {
+    if (isCancelled()) break;
+    const path = join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      if (depth < maxDepth && !skip(dirPath, entry.name)) await collectLargeFiles(path, minSizeBytes, { maxDepth, skip }, depth + 1, results);
+    } else if (entry.isFile()) {
+      const file = await describeFile(path, minSizeBytes);
+      if (file) results.push(file);
+    }
+  }
+}
 
+export async function scanDirForLargeFiles(dirPath, minSizeBytes) {
+  const results = [];
+  await collectLargeFiles(dirPath, minSizeBytes, HOME, 0, results);
   return results;
+}
+
+/** False si alguna carpeta no se dejo leer. Una unidad entera, incluido AppData (discos virtuales, modelos). Lo de Windows y los programas instalados no se borra a mano. */
+async function scanDrive(drive, minSizeBytes, results) {
+  const { paths, ok, complete } = await listFiles(drive, minSizeBytes, {
+    dirs: ['node_modules', '.git', ...systemPaths(drive)],
+    files: ['pagefile.sys', 'hiberfil.sys', 'swapfile.sys'].map((f) => `${drive}${f}`),
+  });
+  throwIfCancelled();
+  if (!ok) reportFailure(`Leer ${drive}`);
+  for (const path of paths) {
+    const file = await describeFile(path, minSizeBytes);
+    if (file) results.push(file);
+  }
+  return complete;
 }
 
 /**
@@ -118,24 +133,24 @@ function getUserScanRoots() {
   return roots.filter(Boolean);
 }
 
-/**
- * Busca archivos grandes en todas las carpetas de usuario.
- */
-export async function findLargeFiles(minSizeMB = 250, onProgress = () => {}) {
+const MAX_SHOWN = 200;
+
+/** Busca archivos grandes en `places`: las carpetas del usuario (`home`) o unidades enteras. */
+export async function findLargeFiles(minSizeMB = 250, onProgress = () => {}, places = ['home']) {
   const minSizeBytes = Number(minSizeMB) * 1024 * 1024;
-  const roots = getUserScanRoots();
+  const home = getUserScanRoots();
+  const roots = rootsOf(places, home);
   const allFiles = [];
+  const incomplete = [];
 
   for (const [i, root] of roots.entries()) {
-    if (allFiles.length >= 200) break;
-    onProgress({ current: i + 1, total: roots.length, message: basename(root) });
-    await scanDirForLargeFiles(root, minSizeBytes, 4, 0, allFiles);
+    onProgress({ current: i + 1, total: roots.length, message: basename(root) || root });
+    if (home.includes(root)) await collectLargeFiles(root, minSizeBytes, HOME, 0, allFiles);
+    else if (!await scanDrive(root, minSizeBytes, allFiles)) incomplete.push(root.slice(0, 2));
   }
   throwIfCancelled();
 
-  // Ordenar de mayor a menor tamaño
   allFiles.sort((a, b) => b.sizeBytes - a.sizeBytes);
-
   const totalBytes = allFiles.reduce((acc, f) => acc + f.sizeBytes, 0);
 
   return {
@@ -143,7 +158,8 @@ export async function findLargeFiles(minSizeMB = 250, onProgress = () => {}) {
     fileCount: allFiles.length,
     totalBytes,
     totalFormatted: formatBytes(totalBytes),
-    files: allFiles,
+    files: allFiles.slice(0, MAX_SHOWN),
+    incomplete,
   };
 }
 

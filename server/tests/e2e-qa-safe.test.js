@@ -108,6 +108,7 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
     apps: [{ id: 'FakeApp.FakeApp' }],
     ram: { known: [{ pid: 1234 }], unknown: [], risky: [] },
     updates: [{ id: 'Obsidian.Obsidian' }],
+    devspace: { places: [], caches: [], builds: [{ path: 'C:\\no-existe\\target' }] },
   };
   const testModules = [
     { mod: 'gaming', body: { dryRun: true, settings: 'gamemode' } },
@@ -125,6 +126,7 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
     { mod: 'smartdisk', body: { dryRun: true, actions: 'trim_all' } },
     { mod: 'shadercache', body: { dryRun: true, caches: 'directx' } },
     { mod: 'updates', body: { dryRun: true, packages: 'Obsidian.Obsidian' } },
+    { mod: 'devspace', body: { dryRun: true, builds: ['C:\\no-existe\\target'] } },
   ];
 
   for (const { mod, body } of testModules) {

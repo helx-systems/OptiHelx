@@ -4,6 +4,7 @@ import { join } from 'path';
 import {
   WINDIR, makeLogger, prepareReport, finishReport, appendChange, reportFailure, isCancelled, spawnCapture, planChange,
 } from './shared.js';
+import { getLogicalDisks } from './system.js';
 import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
@@ -272,18 +273,24 @@ export async function deleteOldDownloads(ageDays, { dryRun = false } = {}) {
   return { deleted: sent.size, failed, error: false, files, freedBytes: 0, recycledBytes };
 }
 
-const RECYCLE_BIN_ROOT = `${(process.env.SystemDrive || 'C:').replace(/\\$/, '')}\\$Recycle.Bin`;
+const SYSTEM_DRIVE = (process.env.SystemDrive || 'C:').replace(/\\$/, '');
+
+/** Cada disco tiene su Papelera: `recycle` es la del sistema y `recycle:D:`, la de otro. */
+async function recycleBins() {
+  const others = (await getLogicalDisks()).map((d) => d.drive).filter((d) => d.toUpperCase() !== SYSTEM_DRIVE.toUpperCase());
+  return [{ key: 'recycle', drive: SYSTEM_DRIVE }, ...others.map((drive) => ({ key: `recycle:${drive}`, drive }))];
+}
 
 /**
- * La Papelera del usuario actual en la unidad del sistema: la de los demas no se mide ni
+ * La Papelera del usuario actual en ese disco: la de los demas no se mide ni
  * se toca. Medir y vaciar usan esto mismo.
  */
-async function ownRecycleBin() {
+async function ownRecycleBin(drive) {
   // Ruta completa: Git para Windows trae otro `whoami` que no conoce /user.
   const r = await spawnCapture(join(WINDIR, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], 10000);
   const sid = r.code === 0 && r.stdout.match(/"(S-1-[\d-]+)"/)?.[1];
   if (!sid) return { error: t('no se pudo identificar al usuario actual') };
-  const dir = join(RECYCLE_BIN_ROOT, sid);
+  const dir = join(`${drive}\\`, '$Recycle.Bin', sid);
   try {
     const entries = await readdir(dir, { withFileTypes: true });
     // $R es el contenido y $I su ficha; desktop.ini es de Windows.
@@ -300,8 +307,8 @@ async function entryBytes(dir, entry) {
   try { return (await stat(full)).size; } catch { return 0; }
 }
 
-async function measureRecycleBin() {
-  const bin = await ownRecycleBin();
+async function measureRecycleBin(drive) {
+  const bin = await ownRecycleBin(drive);
   if (bin.error) return { count: 0, mb: 0, bytes: 0, ok: false, error: bin.error };
   let count = 0;
   let bytes = 0;
@@ -313,11 +320,11 @@ async function measureRecycleBin() {
   return { count, mb: Math.round((bytes / (1024 * 1024)) * 10) / 10, bytes, ok: true };
 }
 
-async function emptyRecycleBinNative() {
+async function emptyRecycleBinNative(drive) {
   let deleted = 0;
   let errors = 0;
   let freedBytes = 0;
-  const bin = await ownRecycleBin();
+  const bin = await ownRecycleBin(drive);
   if (bin.error) return { deleted, errors, freedBytes, ok: false, error: bin.error };
   // El orden deja los $R antes que sus $I: la ficha se conserva si el contenido no se borro.
   for (const entry of bin.entries) {
@@ -572,11 +579,15 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   lines.push(line(''));
 
   // 8. Papelera
-  const rb = await measureRecycleBin();
-  summary.recycle_bin = { total_mb: rb.mb, count: rb.count, error: !rb.ok };
-  grandTotalMB += rb.mb;
-  lines.push(line(t('## Papelera de Reciclaje ({mb} MB)', { mb: rb.mb })));
-  lines.push(line(rb.ok ? t('- Elementos en papelera: {count} ({mb} MB)', { count: rb.count, mb: rb.mb }) : t('- Sin datos: {error}', { error: rb.error })));
+  const bins = [];
+  for (const bin of await recycleBins()) bins.push({ ...bin, ...await measureRecycleBin(bin.drive) });
+  const binsMB = toMB(bins.reduce((sum, b) => sum + b.bytes, 0));
+  summary.recycle_bin = { total_mb: binsMB, count: bins.reduce((sum, b) => sum + b.count, 0), error: bins.some((b) => !b.ok) };
+  grandTotalMB += binsMB;
+  lines.push(line(t('## Papelera de Reciclaje ({mb} MB)', { mb: binsMB })));
+  for (const { drive, ok, count, mb, error } of bins) {
+    lines.push(line(ok ? t('- Disco {drive} {count} elementos ({mb} MB)', { drive, count, mb }) : t('- Disco {drive} sin datos, {error}', { drive, error })));
+  }
   lines.push(line(''));
 
   // 9. Descargas
@@ -608,7 +619,14 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
     { key: 'shaderCache', label: targets.shaderCache.name, sizeMB: shaderMB, safety: targets.shaderCache.safety, hint: 'DirectX, Vulkan, NVIDIA, AMD' },
     { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: t('Chrome, Edge, Brave y Firefox (sin cookies)') },
     { key: 'thumbnails', label: targets.thumbnails.name, sizeMB: thumbMB, safety: targets.thumbnails.safety, hint: t('Caché de vistas previas de Explorer') },
-    { key: 'recycle', label: targets.recycle.name, sizeMB: rb.mb, count: rb.count, safety: targets.recycle.safety, hint: rb.ok ? t('Vacía tu Papelera (unidad del sistema)') : t('Sin datos: {error}', { error: rb.error }) },
+    ...bins.map(({ key, drive, ok, count, mb, error }) => ({
+      key,
+      label: bins.length > 1 ? t('Papelera del disco {drive}', { drive }) : targets.recycle.name,
+      sizeMB: mb,
+      count,
+      safety: targets.recycle.safety,
+      hint: ok ? t('Lo que borraste de ese disco. No se puede deshacer') : t('Sin datos: {error}', { error }),
+    })),
     { key: 'downloads', label: targets.downloads.name, sizeMB: dlMB, count: dlResult.files.length, safety: targets.downloads.safety, hint: t('Archivos con más de {ageDays} días; van a la Papelera', { ageDays }) },
   ];
 
@@ -668,8 +686,9 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
 
   const categoryList = [
     'temp', 'windowsUpdate', 'crashDumps', 'devCache', 'shaderCache',
-    'browserCache', 'thumbnails', 'recycle', 'downloads',
+    'browserCache', 'thumbnails', ...[...selected].filter((c) => /^recycle(:|$)/.test(c)), 'downloads',
   ].filter((c) => selected.has(c));
+  const bins = categoryList.some((c) => c.startsWith('recycle:')) ? await recycleBins() : [{ key: 'recycle', drive: SYSTEM_DRIVE }];
 
   let totalFreedBytes = 0;
   let totalDeletedFiles = 0;
@@ -700,18 +719,21 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       }
     }
 
-    if (cat === 'recycle') {
-      if (dryRun) {
-        const rb = await measureRecycleBin();
-        if (!rb.ok) writeLog(reportRecycle(rb));
-        else writeLog(t('[SIMULACION] Papelera: se vaciarian {count} elementos (~{mb} MB). ESTO NO SE PUEDE DESHACER.', { count: rb.count, mb: rb.mb }));
-        if (rb.count) planChange('cleanup', t('Vaciar la Papelera: borrar {mb} MB ({items})', { mb: rb.mb.toFixed(1), items: countOf(rb.count) }), false);
+    if (/^recycle(:|$)/.test(cat)) {
+      const drive = bins.find((b) => b.key.toUpperCase() === cat.toUpperCase())?.drive;
+      if (!drive) {
+        writeLog(reportRecycle({ ok: false, error: t('el disco {drive} no está conectado', { drive: cat.slice(8) }) }));
+      } else if (dryRun) {
+        const rb = await measureRecycleBin(drive);
+        if (!rb.ok) writeLog(`${drive} ${reportRecycle(rb)}`);
+        else writeLog(`${drive} ` + t('[SIMULACION] Papelera: se vaciarian {count} elementos (~{mb} MB). ESTO NO SE PUEDE DESHACER.', { count: rb.count, mb: rb.mb }));
+        if (rb.count) planChange('cleanup', t('Vaciar la Papelera del disco {drive} ({mb} MB, {items})', { drive, mb: rb.mb.toFixed(1), items: countOf(rb.count) }), false);
       } else {
-        const r = await emptyRecycleBinNative();
+        const r = await emptyRecycleBinNative(drive);
         totalFreedBytes += r.freedBytes;
         totalDeletedFiles += r.deleted;
         totalErrors += r.errors;
-        writeLog(reportRecycle(r));
+        writeLog(`${drive} ${reportRecycle(r)}`);
       }
     }
 

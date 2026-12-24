@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { API_BASE } from '../config';
 import { MODULES } from '../modules';
 import JobStatus, { BlockedBy } from './JobStatus';
-import { isLive, onJobFinished, start, useBlocker, useJob } from '../lib/jobs';
+import { launch } from '../lib/confirm';
+import { isLive, onJobFinished, useBlocker, useJob } from '../lib/jobs';
 import { readFlag, SIMULATE_FIRST } from '../lib/prefs';
 
 export default function HealthScoreCard() {
@@ -37,7 +38,7 @@ export default function HealthScoreCard() {
   const executing = isLive(job);
   const blocker = useBlocker({ key: 'optimize', modules: fixes.map((f) => f.module), mutates: !dryRun });
 
-  const handleQuickOptimize = () => start('optimize', '/quick-optimize', { dryRun, actions: fixes.map((f) => f.id) });
+  const handleQuickOptimize = () => launch('optimize', '/quick-optimize', { dryRun, actions: fixes.map((f) => f.id) });
 
   if (loading && !data) {
     return (
@@ -198,7 +199,7 @@ export default function HealthScoreCard() {
               }}
             >
               {executing
-                ? 'Optimizando…'
+                ? job.dryRun ? 'Revisando…' : 'Optimizando…'
                 : (data?.quickFixes?.length ?? 0) > 0
                   ? `Optimizar Todo (${data.quickFixes.length})`
                   : unscanned > 0 ? 'Escanea primero' : 'Sistema Óptimo'}

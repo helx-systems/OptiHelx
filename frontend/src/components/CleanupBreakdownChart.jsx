@@ -234,7 +234,7 @@ export default function CleanupBreakdownChart({
                 </div>
 
                 {c.sizeMB !== undefined && (
-                  <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: dotColor, marginTop: 4 }}>
+                  <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-2)', marginTop: 4 }}>
                     {fmtSize(c.sizeMB)} {c.count !== undefined ? `(${c.count} items)` : ''}
                   </div>
                 )}

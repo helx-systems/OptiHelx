@@ -16,7 +16,7 @@ function Elapsed({ since }) {
   return <span className="job-elapsed">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
-function JobLog({ job }) {
+export function JobLog({ job }) {
   const ref = useRef(null);
   const pinned = useRef(true);
   // Sigue la ultima linea dentro de su caja, sin mover la pagina, y suelta el

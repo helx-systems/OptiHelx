@@ -512,6 +512,7 @@ export async function runRamActionNative(envVars, onOutput) {
     },
     // Sin previousValue: el estado de memoria previo no se puede restaurar.
     { target: 'working sets del sistema' },
+    { transient: true },
   );
   if (!standbyResult.simulated) {
     writeLog(standbyResult.ok
@@ -532,6 +533,7 @@ export async function runRamActionNative(envVars, onOutput) {
         '-NoProfile', '-NonInteractive', '-Command', PURGE_STANDBY_LIST_SCRIPT,
       ]),
       { target: 'standby list del sistema' },
+      { transient: true },
     );
     if (!purgeResult.simulated) {
       const m = (purgeResult.stdout || '').match(/NTSTATUS:(-?\d+)\|(True|False)\|(True|False)/);

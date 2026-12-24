@@ -665,17 +665,29 @@ export function appendChange(moduleKey, entry) {
 }
 
 /**
- * Devuelve `guard(descripcion, fn, meta)`:
- *   - en dryRun registra la descripcion y NO ejecuta fn
+ * Anota lo que una simulacion cambiaria: es lo que la interfaz muestra antes de confirmar.
+ * `reversible`: true, false, o null si no deja ningun cambio duradero.
+ */
+export function planChange(moduleKey, action, reversible, extra) {
+  jobContext.getStore()?.stats?.plan?.push({ module: moduleKey, action, reversible, ...extra });
+}
+
+/**
+ * Devuelve `guard(descripcion, fn, meta, opciones)`:
+ *   - en dryRun registra la descripcion en el plan y NO ejecuta fn
  *   - si no, ejecuta fn y, cuando devuelve ok, anota el cambio en el diario
  *
  * `meta` describe el cambio para poder revertirlo: al menos { target } y,
  * cuando exista, { previousValue }. Sin previousValue el cambio se marca
  * como irreversible en vez de fingir que se puede deshacer.
+ *
+ * Opciones: `tolerate(resultado)` dice que un fallo no lo es; `transient`, que el cambio
+ * no dura; `preview`, el texto del plan si dice mas que la descripcion.
  */
 export function makeGuard(moduleKey, { dryRun, writeLog }) {
-  return async function guard(description, fn, meta = {}, { tolerate } = {}) {
+  return async function guard(description, fn, meta = {}, { tolerate, transient, preview = description } = {}) {
     if (dryRun) {
+      planChange(moduleKey, preview, transient ? null : meta.previousValue !== undefined);
       writeLog(`[SIMULACION] ${description}`);
       return { simulated: true, ok: true };
     }

@@ -3,7 +3,8 @@ import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
 import JobStatus, { BlockedBy } from './JobStatus';
 import { MODULES } from '../modules';
-import { isLive, start, useBlocker, useJob } from '../lib/jobs';
+import { launch } from '../lib/confirm';
+import { isLive, useBlocker, useJob } from '../lib/jobs';
 import { readFlag, SIMULATE_FIRST } from '../lib/prefs';
 
 const PROFILE_ACCENTS = {
@@ -60,7 +61,7 @@ export default function ProfilesSelector() {
   // dos perfiles a la vez, ni uno real mientras otra cosa cambia Windows.
   const blocker = useBlocker({ key: 'profile', mutates: !dryRun });
 
-  const handleApply = (p) => start('profile', `/profiles/${p.id}/apply`, { dryRun }, { meta: { profileId: p.id, name: p.name } });
+  const handleApply = (p) => launch('profile', `/profiles/${p.id}/apply`, { dryRun }, { profileId: p.id, name: p.name });
 
   if (loading) {
     return (
@@ -215,7 +216,7 @@ export default function ProfilesSelector() {
                 className={`btn ${dryRun ? 'btn-secondary' : 'btn-primary'}`}
                 style={{ width: '100%', fontSize: 'var(--text-xs)', padding: 'var(--space-2)' }}
               >
-                {isApplying ? 'Aplicando…' : dryRun ? 'Simular Perfil' : 'Activar Perfil'}
+                {isApplying ? job.dryRun ? 'Revisando…' : 'Aplicando…' : dryRun ? 'Simular Perfil' : 'Activar Perfil'}
               </button>
             </div>
           );

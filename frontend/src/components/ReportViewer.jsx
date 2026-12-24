@@ -8,7 +8,8 @@ import { actionBody, pickedIds, scanBody } from './panelConfig';
 import { API_BASE } from '../config';
 import { renderReport } from '../lib/markdown';
 import { MODULES } from '../modules';
-import { ack, isLive, latest, onJobFinished, start, startScan, useBlocker, usePick } from '../lib/jobs';
+import { launch } from '../lib/confirm';
+import { ack, isLive, latest, onJobFinished, startScan, useBlocker, usePick } from '../lib/jobs';
 import { useModuleItems } from '../hooks/useModuleItems';
 
 const CleanupBreakdownChart = lazy(() => import('./CleanupBreakdownChart'));
@@ -94,7 +95,7 @@ export default function ReportViewer({ module, update }) {
 
   // Lo que se lanza ocupa el lugar del resultado anterior, que ya no tendria donde verse.
   const replacing = () => { if (job && !isLive(job)) ack(job); };
-  const run = (body) => { replacing(); start(`action:${module}`, `/action/${module}`, body); };
+  const run = (body) => { replacing(); launch(`action:${module}`, `/action/${module}`, body); };
   const body = () => actionBody(module, groups, selection, options);
   // Sin la lista a la vista no se ejecuta lo que quedo elegido de antes.
   const listed = !panel.error && panel.raw !== undefined;
@@ -166,14 +167,10 @@ export default function ReportViewer({ module, update }) {
 
           {module !== 'power' && (
             <div className="run-actions">
-              {/* La simulacion va primero a proposito: es el camino por defecto
-                  para lo irreversible. */}
-              <button type="button" className="btn btn-secondary btn-block" onClick={() => run({ ...body(), dryRun: true })} disabled={!!scanBlocker || !canRun}>
-                Ver qué va a pasar (no toca nada)
-              </button>
               <button type="button" className="btn btn-primary btn-block" onClick={() => run(body())} disabled={!!applyBlocker || !canRun}>
-                {module === 'network' ? 'Limpiar caché DNS' : 'Ejecutar acciones'}
+                {module === 'network' ? 'Limpiar caché DNS' : 'Revisar y aplicar'}
               </button>
+              <p className="field-hint">Antes de cambiar nada verás qué se va a cambiar y podrás cancelar.</p>
               {listed && !canRun && !scanBlocker && <p className="field-hint">Selecciona al menos un elemento para habilitar la ejecución.</p>}
             </div>
           )}

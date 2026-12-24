@@ -162,9 +162,9 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
 
     // Leer el valor actual
     const check = await spawnCapture('reg', ['query', targetKey, '/ve']);
-    if (check.code !== 0 && !dryRun) {
+    if (check.code !== 0) {
       // Escribir sin conocer el valor actual lo perdia: no habia con que deshacer.
-      reportFailure(`Leer ${targetKey}`);
+      if (!dryRun) reportFailure(`Leer ${targetKey}`);
       writeLog(`- ${targetKey}: no se pudo leer su valor actual; no se toca.`);
       continue;
     }

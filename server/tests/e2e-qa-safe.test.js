@@ -136,6 +136,9 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
       assert.equal(job.status, 'done', job.error);
       assert.equal(job.mutates, false);
       assert.equal(job.changes, 0);
+      // La interfaz lo muestra antes de confirmar. Los demas prueban elementos que no existen.
+      if (['integrity', 'apps', 'network', 'smartdisk'].includes(mod)) assert.ok(job.plan.length > 0);
+      else assert.ok(Array.isArray(job.plan));
     });
   }
 

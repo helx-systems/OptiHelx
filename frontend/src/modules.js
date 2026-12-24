@@ -66,6 +66,17 @@ export const MODULES = {
       { label: 'Papelera', value: d.recycleBin?.error ? 'Sin datos' : `${d.recycleBin?.count ?? 0} elementos` },
     ],
   },
+  devspace: {
+    label: 'Desarrollo',
+    blurb: 'Cachés de uv, npm y Cargo, y compilados de tus proyectos',
+    description: 'Muestra cuánto ocupan las cachés de cada herramienta de programación y las carpetas de tus proyectos que se regeneran solas: target de Rust y node_modules. Eliges cuáles borrar, una por una.',
+    icon: ICONS.dev,
+    metrics: (d) => [
+      { label: 'Cachés', value: fmtSize(d.cacheMB) },
+      { label: 'Compilados y dependencias', value: fmtSize(d.buildMB), tone: tone(d.buildMB ?? 0, { warn: 10240 }) },
+      { label: 'Proyectos', value: d.buildCount ?? 0 },
+    ],
+  },
   ram: {
     label: 'Memoria RAM',
     blurb: 'Procesos por consumo, en 4 niveles de riesgo',

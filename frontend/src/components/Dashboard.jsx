@@ -8,51 +8,7 @@ import ProfilesSelector from './ProfilesSelector';
 import { API_BASE } from '../config';
 import JobStatus from './JobStatus';
 import { isLive, start, startScan, useBlocker, useJob, usePick } from '../lib/jobs';
-
-// ponytail: persistencia en localStorage, sin backend ni libreria de drag&drop
-function usePersistedModuleLayout() {
-  const [order, setOrder] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('moduleOrder'));
-      if (Array.isArray(saved)) {
-        const merged = saved.filter((id) => MODULE_KEYS.includes(id));
-        MODULE_KEYS.forEach((id) => { if (!merged.includes(id)) merged.push(id); });
-        return merged;
-      }
-    } catch { /* localStorage vacio o corrupto */ }
-    return MODULE_KEYS;
-  });
-
-  const [hidden, setHidden] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('hiddenModules'));
-      return Array.isArray(saved) ? saved : [];
-    } catch { return []; }
-  });
-
-  const persist = (nextOrder, nextHidden) => {
-    localStorage.setItem('moduleOrder', JSON.stringify(nextOrder));
-    localStorage.setItem('hiddenModules', JSON.stringify(nextHidden));
-  };
-
-  const moveModule = (id, delta) => {
-    const i = order.indexOf(id);
-    const j = i + delta;
-    if (i < 0 || j < 0 || j >= order.length) return;
-    const next = [...order];
-    [next[i], next[j]] = [next[j], next[i]];
-    persist(next, hidden);
-    setOrder(next);
-  };
-
-  const toggleHidden = (id) => {
-    const next = hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id];
-    persist(order, next);
-    setHidden(next);
-  };
-
-  return { order, hidden, moveModule, toggleHidden };
-}
+import { saveLayout, toggleModule, useLayout, visibleModules } from '../lib/prefs';
 
 // memo + useJob propio: el progreso de un escaneo re-renderiza solo su tarjeta.
 const ModuleCard = memo(function ModuleCard({ moduleKey, data, onOpen, style, revealIndex }) {
@@ -119,11 +75,19 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
   const navigate = useNavigate();
   const openModule = useCallback((k) => navigate(`/report/${k}`), [navigate]);
   const [customizing, setCustomizing] = useState(false);
-  const { order, hidden, moveModule, toggleHidden } = usePersistedModuleLayout();
+  const layout = useLayout();
+  const { order, hidden } = layout;
+  const visible = visibleModules(layout);
+  const moveModule = (id, delta) => {
+    const i = order.indexOf(id);
+    const next = [...order];
+    [next[i], next[i + delta]] = [next[i + delta], next[i]];
+    saveLayout({ order: next, hidden });
+  };
 
   const all = useJob('scan-all');
   const scanning = usePick((jobs) => jobs.some((j) => isLive(j) && j.key.startsWith('scan')));
-  const handleScanAll = () => start('scan-all', '/scan-all', { modules: order.filter((id) => !hidden.includes(id)) });
+  const handleScanAll = () => start('scan-all', '/scan-all', { modules: visible });
 
   if (loading) {
     return (
@@ -161,8 +125,6 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
     );
   }
 
-  const visible = order.filter((id) => !hidden.includes(id));
-
   return (
     <>
       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
@@ -175,7 +137,7 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
           </p>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" onClick={handleScanAll} disabled={scanning} title="Escanear todos los módulos visibles">
+          <button className="btn btn-primary" onClick={handleScanAll} disabled={scanning || visible.length === 0} title="Escanear todos los módulos visibles">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
               <path d="M21 3v5h-5" />
@@ -230,7 +192,7 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
               <label className="checkbox-item" style={{ flex: 1 }}>
-                <input type="checkbox" checked={!hidden.includes(id)} onChange={() => toggleHidden(id)} />
+                <input type="checkbox" checked={!hidden.includes(id)} onChange={() => toggleModule(id)} />
                 <span className="checkbox-label">{MODULES[id].label}</span>
               </label>
             </div>
@@ -262,6 +224,14 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
       <ProfilesSelector />
 
       <SystemTelemetry />
+
+      {visible.length === 0 && (
+        <div className="empty-wrapper glass-panel">
+          <h2>No hay módulos a la vista</h2>
+          <p style={{ margin: 0 }}>Los quitaste todos. Vuelve a poner los que quieras en Configuración.</p>
+          <button type="button" className="btn btn-secondary" onClick={() => navigate('/configuracion')}>Abrir Configuración</button>
+        </div>
+      )}
 
       <div className="dashboard-grid">
         {visible.map((key, i) => (

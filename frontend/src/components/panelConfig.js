@@ -19,7 +19,7 @@ export const CLEAN_CATEGORIES = [
   { key: 'temp', label: 'Archivos temporales', hint: '%TEMP% y Windows\\Temp. Lo de las últimas 24 horas no se toca', safety: 'SAFE' },
   { key: 'windowsUpdate', label: 'Windows Update Cache', hint: 'Instaladores descargados ya aplicados', safety: 'SAFE' },
   { key: 'crashDumps', label: 'Volcados de error y WER', hint: 'Crash dumps y reportes pasados', safety: 'SAFE' },
-  { key: 'devCache', label: 'Cachés de desarrollo', hint: 'npm, pip, yarn, nuget, vscode', safety: 'SAFE' },
+  { key: 'devCache', label: 'Cachés de desarrollo', hint: 'npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una', safety: 'SAFE' },
   { key: 'shaderCache', label: 'Caché de Shaders GPU', hint: 'DirectX, Vulkan, NVIDIA, AMD', safety: 'SAFE' },
   { key: 'browserCache', label: 'Caché de navegadores', hint: 'Chrome, Edge, Brave y Firefox (sin cookies)', safety: 'SAFE' },
   { key: 'thumbnails', label: 'Miniaturas de Explorer', hint: 'Caché de vistas previas de archivos', safety: 'SAFE' },
@@ -119,6 +119,29 @@ export const PANELS = {
       statusColor: item.isOptimized ? 'var(--color-success)' : 'var(--color-warning)',
     }),
   }],
+  devspace: [
+    {
+      label: 'Cachés de herramientas:',
+      hint: 'Se vuelven a descargar cuando hagan falta. Cierra antes lo que esté instalando o compilando.',
+      field: 'caches',
+      id: (it) => it.id,
+      from: (raw) => raw.caches,
+      renderItem: (it) => ({ title: it.name, subtitle: `${fmtSize(it.bytes / 1048576)} · ${it.paths.join(' · ')}` }),
+    },
+    {
+      label: 'Compilados y dependencias de proyectos:',
+      hint: 'Vuelven al compilar o instalar de nuevo, y eso puede tardar. Tu código no se toca.',
+      field: 'builds',
+      id: (it) => it.path,
+      from: (raw) => raw.builds,
+      renderItem: (it) => ({
+        prefix: it.tool,
+        title: it.project,
+        subtitle: `${fmtSize(it.bytes / 1048576)} · último cambio ${it.lastChange}${it.hasInstallers ? ' · contiene instaladores ya compilados' : ''} · ${it.path}`,
+        statusColor: it.hasInstallers ? 'var(--color-warning)' : undefined,
+      }),
+    },
+  ],
   smartdisk: [{
     label: 'Acciones de Optimización SSD:',
     hint: 'Seleccioná las tareas de mantenimiento de almacenamiento a ejecutar:',
@@ -253,7 +276,7 @@ const OPTION_FIELDS = { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRa
 const optionBody = (fields, options) => Object.fromEntries((fields ?? []).map((f) => [f, options[f]]));
 
 export const scanBody = (module, options) => optionBody(
-  { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRamMB'], network: ['bufferbloat'] }[module], options,
+  { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRamMB'], network: ['bufferbloat'], devspace: ['places'] }[module], options,
 );
 
 export function actionBody(module, groups, selection, options) {

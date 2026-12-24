@@ -2,9 +2,9 @@
 
 > Maintenance and optimization toolkit for Windows 10 and 11. Node.js and Express backend on 127.0.0.1:3001, React and Vite frontend, Tauri v2 or Electron desktop shell. See README.md for usage.
 
-## Modules (16)
+## Modules (17)
 - `updates`: winget, pip, npm and Chocolatey updates.
-- `cleanup`: temp files, caches, old downloads and the Recycle Bin, inside allowed folders only.
+- `cleanup`: temp files older than 24 hours, caches, old downloads and the Recycle Bin, inside allowed folders only. Old downloads go to the Recycle Bin.
 - `startup`: startup programs, auto-start services and logon tasks.
 - `ram`: memory use per process and closing the ones you pick.
 - `network`: connectivity, latency, adapters, DNS flush.
@@ -19,13 +19,14 @@
 - `searchindex`: Windows Search settings.
 - `smartdisk`: SMART health and TRIM.
 - `shadercache`: DirectX, NVIDIA, AMD and Intel shader caches.
+- `devspace`: tool caches (npm, uv, Cargo and others) and Rust `target` or `node_modules` folders that their project can rebuild. Scan accepts `places`: `home` and drive letters such as `C:`.
 
 ## HTTP API
 - `GET /api/status`: last known state of every module.
 - `GET /api/health-score`: score over the modules already scanned.
 - `GET /api/update`: installed version and the latest GitHub release. `POST /api/update`: downloads that installer, checks its SHA-256 and opens it.
 - `POST /api/scan/:module` and `POST /api/scan-all` (`{"modules": [...]}`): read-only scans.
-- `POST /api/action/:module`: applies the selected items. Accepts `dryRun: true`. Ids must come from the last scan.
+- `POST /api/action/:module`: applies the selected items. Accepts `dryRun: true`; the finished job then carries `plan`, a list of `{module, action, reversible}` (`null`: no lasting change). Ids must come from the last scan.
 - `POST /api/profiles/:id/apply`, `POST /api/quick-optimize`, `POST /api/restore/create`, `POST /api/large-files/search`: other long operations.
 - All of the above, undo and the scheduler answer `202 {"job": {...}}`, or `409 {"error", "job"}` when that job is in the way.
 - `GET /api/jobs`, `GET /api/jobs/:id` and `POST /api/jobs/:id/cancel`: state is `running`, `cancelling`, `done`, `error` or `cancelled`.

@@ -410,8 +410,14 @@ a { color: var(--color-accent); }
   transition: background var(--dur-fast) var(--ease-out);
 }
 .checkbox-item:hover { background: var(--color-paper-3); }
+.checkbox-item:hover .item-subtitle { color: var(--color-ink-2); }
 .checkbox-item input { accent-color: var(--color-accent); margin-top: 3px; flex-shrink: 0; }
 .checkbox-label { font-size: var(--text-sm); color: var(--color-ink-2); min-width: 0; }
+
+.place-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); margin-bottom: var(--space-2); }
+.place-panel { padding: var(--space-4) var(--space-5); margin-bottom: var(--space-5); }
+.module-note { margin: 0; padding: var(--space-4) var(--space-5) 0; color: var(--color-ink-3); font-size: var(--text-sm); }
+.module-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); padding: var(--space-3); }
 
 .item-group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .item-group:disabled { opacity: 0.6; }
@@ -564,6 +570,7 @@ label.setting .setting-control { flex-wrap: nowrap; }
 .log-viewer-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);

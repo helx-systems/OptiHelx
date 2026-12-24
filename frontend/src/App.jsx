@@ -12,12 +12,12 @@ import ActivityBar from './components/ActivityBar';
 import ConfirmRun from './components/ConfirmRun';
 import { UpdateShortcut } from './components/AppUpdate';
 import Settings from './components/Settings';
-import { MODULES, MODULE_KEYS } from './modules';
+import { MODULES } from './modules';
 import { ModuleIcon } from './components/ModuleIcon';
 import { API_BASE } from './config';
 import { connectJobs, describeJob, isLive, onJobFinished, useConnected, usePick } from './lib/jobs';
 import { useAppUpdate } from './hooks/useAppUpdate';
-import { resolveTheme } from './lib/prefs';
+import { resolveTheme, useLayout, visibleModules } from './lib/prefs';
 import { mergeStatus } from './lib/status';
 
 // `key`: cada modulo es una pantalla nueva. Reusar la anterior dejaba su lista y su
@@ -79,6 +79,8 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  const layout = useLayout();
 
   const isMountedRef = useRef(true);
   const hasDataRef = useRef(false);
@@ -197,8 +199,8 @@ export default function App() {
             <NavItem to="/archivos-grandes" icon="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z">Archivos Grandes</NavItem>
             <NavItem to="/scheduler" icon="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z">Programador</NavItem>
 
-            <span className="nav-section-title">Módulos de Optimización</span>
-            {MODULE_KEYS.map((key) => (
+            {visibleModules(layout).length > 0 && <span className="nav-section-title">Módulos de Optimización</span>}
+            {visibleModules(layout).map((key) => (
               <NavItem key={key} to={`/report/${key}`} icon={MODULES[key].icon}>{MODULES[key].label}</NavItem>
             ))}
           </div>

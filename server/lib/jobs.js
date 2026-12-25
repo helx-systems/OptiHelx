@@ -47,6 +47,7 @@ export function normalizeProgress(p) {
     ...(current > 0 && total > 0 ? { current, total } : {}),
     ...(raw.module ? { module: raw.module } : {}),
     ...(raw.message ? { message: String(raw.message).slice(0, MAX_LINE_CHARS) } : {}),
+    ...(raw.closing ? { closing: true } : {}), // la app esta por cerrarse para actualizarse
   };
 }
 
@@ -79,11 +80,14 @@ function persistRunning() {
   }
 }
 
-/** Se llama una vez, cuando el puerto ya es de este proceso. */
-export function recoverInterruptedJobs() {
-  const interrupted = loadJsonSafe(RUNNING_PATH, []);
-  if (!Array.isArray(interrupted) || interrupted.length === 0) return;
-  for (const { key, meta, startedAt } of interrupted) {
+/**
+ * Se llama una vez, cuando el puerto ya es de este proceso. `ended` son los trabajos que cerraron
+ * la app a proposito y dejaron dicho como terminaron.
+ */
+export function recoverInterruptedJobs(ended = []) {
+  const saved = loadJsonSafe(RUNNING_PATH, []);
+  const interrupted = Array.isArray(saved) ? saved : [];
+  for (const { key, meta, startedAt = Date.now(), ...how } of [...ended, ...interrupted]) {
     if (typeof key !== 'string' || records.has(key)) continue;
     records.set(key, {
       exclusive: false,
@@ -91,10 +95,11 @@ export function recoverInterruptedJobs() {
         id: randomUUID(), key, meta: meta ?? {}, modules: [], dryRun: false, mutates: true, status: 'error',
         startedAt, finishedAt: Date.now(), progress: null, result: null, changes: 0, dropped: 0, log: [],
         error: t('La aplicación se cerró mientras corría. Revisa en Historial qué alcanzó a aplicarse.'),
+        ...how,
       },
     });
   }
-  persistRunning();
+  if (interrupted.length) persistRunning();
 }
 
 /**

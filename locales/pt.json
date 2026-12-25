@@ -505,7 +505,6 @@
   "Cancelado. No quedó ningún cambio registrado.": "Cancelado. Nenhuma alteração ficou registrada.",
   "Cancelado. No se cambió nada.": "Cancelado. Nada foi alterado.",
   "{error} Antes del fallo: {applied}.": "{error} Antes da falha: {applied}.",
-  "Instalando. OptiHelx se cerrará y volverá a abrirse en la versión nueva.": "Instalando. O OptiHelx será fechado e aberto novamente na nova versão.",
   "Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.": "O instalador foi aberto. Siga as etapas: ele fechará o OptiHelx para atualizá-lo.",
   "Simulación completada: no se cambió nada.": "Simulação concluída: nada foi alterado.",
   "Completado: {applied}.": "Concluído: {applied}.",
@@ -1675,5 +1674,18 @@
   "Cambio de configuración": "Mudança de configuração",
   "Operación cancelada": "Operação cancelada",
   "Este reporte se escribió en {written}. Vuelve a escanear para verlo en {current}; \"Escanear Todo\", en el Dashboard, los renueva todos.": "Este relatório foi escrito em {written}. Escaneie novamente para vê-lo em {current}; \"Escanear Tudo\", no Painel, renova todos.",
-  "Volver a escanear": "Escanear novamente"
+  "Volver a escanear": "Escanear novamente",
+  "OptiHelx se actualizó a {version}.": "O OptiHelx foi atualizado para {version}.",
+  "Actualizando a {version}": "Atualizando para {version}",
+  "OptiHelx se va a cerrar y volverá a abrirse sola en la versión nueva, normalmente en menos de un minuto. No hace falta que la abras.": "O OptiHelx vai fechar e abrir de novo sozinho na nova versão, normalmente em menos de um minuto. Não é preciso abri-lo.",
+  "Si algo falla, vuelve la versión que tienes ahora.": "Se algo falhar, a versão que você tem agora volta.",
+  "OptiHelx se va a cerrar para actualizarse": "O OptiHelx vai fechar para se atualizar",
+  "No se pudo actualizar OptiHelx ni volver a la versión anterior. Reinicia el equipo: al iniciar sesión se intentará otra vez.\n\nSi sigue sin abrir, ejecuta este instalador:\n{path}": "Não foi possível atualizar o OptiHelx nem voltar à versão anterior. Reinicie o computador: ao entrar na sua conta, haverá uma nova tentativa.\n\nSe ainda não abrir, execute este instalador:\n{path}",
+  "No se pudo empezar la actualización: Windows no abrió el actualizador, quizá por un antivirus. No se cambió nada.": "Não foi possível iniciar a atualização: o Windows não abriu o atualizador, talvez por causa de um antivírus. Nada foi alterado.",
+  "No se actualizó: hay una tarea programada de OptiHelx en curso. Inténtalo cuando termine. Sigues en la versión {current}.": "Não foi atualizado: há uma tarefa agendada do OptiHelx em andamento. Tente de novo quando ela terminar. Você continua na versão {current}.",
+  "No se actualizó: Windows no dejó cerrar OptiHelx. Reinicia el equipo e inténtalo de nuevo. Sigues en la versión {current}.": "Não foi atualizado: o Windows não deixou fechar o OptiHelx. Reinicie o computador e tente de novo. Você continua na versão {current}.",
+  "No se actualizó: otro programa tiene abiertos archivos de OptiHelx. Reinicia el equipo e inténtalo de nuevo. Sigues en la versión {current}.": "Não foi atualizado: outro programa está com arquivos do OptiHelx abertos. Reinicie o computador e tente de novo. Você continua na versão {current}.",
+  "El instalador falló (código {code}), a menudo por falta de espacio en disco o por un antivirus. Se recuperó la versión {current}.": "O instalador falhou (código {code}), muitas vezes por falta de espaço em disco ou por um antivírus. A versão {current} foi recuperada.",
+  "El instalador no terminó a tiempo. Se recuperó la versión {current}.": "O instalador não terminou a tempo. A versão {current} foi recuperada.",
+  "La versión {version} se instaló, pero no llegó a abrirse. Se recuperó la versión {current}.": "A versão {version} foi instalada, mas não chegou a abrir. A versão {current} foi recuperada."
 }

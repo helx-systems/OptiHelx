@@ -40,7 +40,7 @@ import { calculateHealthScore } from './lib/healthscore.js';
 import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.js';
 import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
-import { checkUpdate, installUpdate } from './lib/appupdate.js';
+import { checkUpdate, endedUpdate, installUpdate, VERSION } from './lib/appupdate.js';
 import { followWindow, guessLanguage, isLanguage, reportLanguage, saveLanguage, startLanguage, translateItems } from './lib/language.js';
 import { t } from '../locales/i18n.js';
 import { generateSystemExport } from './lib/exportreport.js';
@@ -207,9 +207,10 @@ app.use('/api', (req, _res, next) => { guessLanguage(req.get('accept-language'))
 // GET /api/health — health check rapido
 // GET /api/system/metrics — telemetría en tiempo real (CPU, RAM, Discos)
 // ═══════════════════════════════════════════════════════
-// `busy` lo lee la ventana de escritorio (src-tauri/src/lib.rs) antes de cerrarse.
+// `busy` lo lee la ventana de escritorio (src-tauri/src/lib.rs) antes de cerrarse; actualizar no cuenta,
+// porque la cierra a proposito. Con `version` y `window`, el actualizador (update.rs) sabe que la nueva abrio.
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', ts: Date.now(), busy: listJobs().some((j) => j.mutates && !j.finishedAt) });
+  res.json({ status: 'ok', ts: Date.now(), busy: listJobs().some((j) => j.mutates && !j.finishedAt && j.key !== 'app-update'), version: VERSION, window: windows > 0 });
 });
 
 // Texto plano: lo muestra la ventana de escritorio al cerrarse con algo en curso.
@@ -253,13 +254,16 @@ const launch = (res, spec) => {
 // las demas peticiones de la app se quedarian esperando.
 const MAX_STREAMS = 4;
 let streams = 0;
+let windows = 0; // los de la app instalada: una pestaña del navegador llega con otro origen
 
 app.get('/api/jobs', (_req, res) => res.json({ jobs: listJobs() }));
 
 app.get('/api/jobs/events', (req, res) => {
   if (streams >= MAX_STREAMS) return res.status(503).json({ error: t('Demasiadas ventanas abiertas') });
   followWindow(req.query.language);
+  const fromApp = req.get('origin') === 'http://tauri.localhost' ? 1 : 0;
   streams++;
+  windows += fromApp;
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-store',
@@ -269,7 +273,7 @@ app.get('/api/jobs/events', (req, res) => {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   send('snapshot', { jobs: snapshotJobs() });
   const unsubscribe = subscribeJobs(send);
-  res.on('close', () => { unsubscribe(); streams--; });
+  res.on('close', () => { unsubscribe(); streams--; windows -= fromApp; });
 });
 
 app.get('/api/jobs/:id', (req, res) => {
@@ -1095,7 +1099,7 @@ export function stopServer() {
 
 if (process.env.CLI_MODE !== 'true') {
   serverInstance = app.listen(PORT, HOST, () => {
-    recoverInterruptedJobs();
+    recoverInterruptedJobs(endedUpdate());
     console.log(`OptiHelx Automation Server en http://${HOST}:${PORT}`);
     console.log(`Root: ${PROJECT_ROOT}`);
     console.log(`Modulos: ${VALID_MODULES.join(', ')}`);

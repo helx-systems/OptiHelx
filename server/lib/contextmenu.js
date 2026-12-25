@@ -179,10 +179,10 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     }
     const [, type = 'REG_SZ', value = ''] = defaultRow(check.stdout);
     // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
-    const shown = NO_VALUE.test(value.trim()) ? '' : value.trim();
+    const shown = NO_VALUE.test(value.trim()) ? '' : value;
     const currentClsid = isInexact(shown) ? await exactRegistryValue(targetKey, '') : shown;
 
-    if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid ?? '')) {
+    if (isMicrosoftHandler(targetKey.split('\\').pop(), (currentClsid ?? '').trim())) {
       writeLog(t('- {targetKey}: Es parte de Windows; no se toca.', { targetKey }));
       continue;
     }

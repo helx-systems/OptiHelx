@@ -40,6 +40,15 @@ it('si no se puede leer exacto, no se toca', async () => {
   assert.equal(readChanges('startup').length, before);
 });
 
+it('los espacios del final tambien son parte del valor', async () => {
+  windows('C:\\app.exe --a  ', () => assert.fail('no hacia falta'));
+  assert.deepEqual((await disable()).failures, []);
+  assert.equal(readChanges('startup').at(-1).previousValue, 'C:\\app.exe --a  ');
+  fakeWindows((cmd, args) => (cmd === 'reg' && args[0] === 'query' ? { stdout: '\r\nHKEY_CLASSES_ROOT\\x\r\n    (Default)    REG_SZ    Vendor \r\n' } : {}));
+  await runContextMenuActionNative({ HANDLERS: 'HKCR\\Drive\\shellex\\ContextMenuHandlers\\Vendor' }, () => {});
+  assert.equal(readChanges('contextmenu').at(-1).previousValue, 'Vendor ');
+});
+
 it('sin "?" no se lanza nada de mas', async () => {
   windows('C:\\app.exe', () => assert.fail('no hacia falta'));
   assert.deepEqual((await disable()).failures, []);

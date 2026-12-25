@@ -64,8 +64,8 @@ export const MODULES = {
     metrics: (d) => [
       { label: t('Temporales'), value: fmtSize(d.temp?.total_mb), tone: tone(d.temp?.total_mb ?? 0, { warn: 1024, danger: 10240 }) },
       { label: t('Caché de navegadores'), value: fmtSize(d.browserCache?.total_mb) },
-      { label: t('Descargas viejas'), value: t('{n} archivos', { n: d.downloads?.count ?? 0 }) },
-      { label: t('Papelera'), value: d.recycleBin?.error ? t('Sin datos') : t('{n} elementos', { n: d.recycleBin?.count ?? 0 }) },
+      { label: t('Descargas antiguas'), value: t('{n} archivos', { n: d.downloads?.count ?? 0 }) },
+      { label: t('Papelera de reciclaje'), value: d.recycleBin?.error ? t('Sin datos') : t('{n} elementos', { n: d.recycleBin?.count ?? 0 }) },
     ],
   },
   devspace: {

@@ -10,6 +10,7 @@
 //   ack        opcion que hay que aceptar para poder elegir en el grupo
 import { fmtSize } from '../modules.js';
 import { t } from '../lib/i18n.js';
+import { stateLabel } from '../lib/status.js';
 
 const programName = (it) => it.name;
 const process = (it) => ({ title: it.name, subtitle: `PID: ${it.pid} — ${it.memMB} MB` });
@@ -36,7 +37,7 @@ export const PANELS = {
     id: (it) => it.name,
     renderItem: (svc) => ({
       title: svc.displayName || svc.name,
-      subtitle: `${svc.name} — ${svc.state}`,
+      subtitle: `${svc.name} — ${stateLabel(svc.state)}`,
     }),
   }],
   apps: [{
@@ -105,7 +106,7 @@ export const PANELS = {
     renderItem: (item) => ({
       prefix: item.oem,
       title: item.name,
-      subtitle: `${item.desc} · Actual: ${item.startMode}`,
+      subtitle: `${item.desc} · ${t('Actual: {mode}', { mode: stateLabel(item.startMode) })}`,
     }),
   }],
   searchindex: [{
@@ -116,7 +117,7 @@ export const PANELS = {
     preselect: (it) => !it.isOptimized,
     renderItem: (item) => ({
       title: item.name,
-      subtitle: `${item.desc} (Estado: ${item.currentLabel})`,
+      subtitle: `${item.desc} (${t('Estado: {label}', { label: item.currentLabel })})`,
       statusColor: item.isOptimized ? 'var(--color-success)' : 'var(--color-warning)',
     }),
   }],

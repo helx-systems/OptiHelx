@@ -60,7 +60,7 @@ function LanguageSetting() {
   return (
     <>
       <label className="setting">
-        <span className="setting-text"><strong>{t('Idioma de OptiHelx')}</strong><small>{t('Al cambiarlo, la pantalla se recarga. Lo ya escrito en reportes e historial queda como está.')}</small></span>
+        <span className="setting-text"><strong>{t('Idioma de OptiHelx')}</strong><small>{t('Al cambiarlo, la pantalla se recarga. Cada reporte sigue en el idioma en que se escribió hasta que vuelvas a escanear.')}</small></span>
         <select className="input" value={language()} onChange={(e) => change(e.target.value)}>
           {languages().map((code) => <option key={code} value={code} lang={code}>{nativeName(code)}</option>)}
         </select>

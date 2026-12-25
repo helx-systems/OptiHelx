@@ -11,7 +11,9 @@ import { MODULES } from '../modules';
 import { launch } from '../lib/confirm';
 import { ack, isLive, latest, onJobFinished, startScan, useBlocker, usePick } from '../lib/jobs';
 import { useModuleItems } from '../hooks/useModuleItems';
-import { t } from '../lib/i18n.js';
+import { language, t } from '../lib/i18n.js';
+
+const languageName = (code) => new Intl.DisplayNames([language()], { type: 'language' }).of(code);
 
 const CleanupBreakdownChart = lazy(() => import('./CleanupBreakdownChart'));
 
@@ -97,6 +99,7 @@ export default function ReportViewer({ module, update }) {
 
   // Lo que se lanza ocupa el lugar del resultado anterior, que ya no tendria donde verse.
   const replacing = () => { if (job && !isLive(job)) ack(job); };
+  const scan = () => { replacing(); startScan(module, scanBody(module, options)); };
   const run = (body) => { replacing(); launch(`action:${module}`, `/action/${module}`, body); };
   const body = () => actionBody(module, groups, selection, options);
   // Sin la lista a la vista no se ejecuta lo que quedo elegido de antes.
@@ -135,6 +138,12 @@ export default function ReportViewer({ module, update }) {
             {report.status === 'ready' && (
               <>
                 {mod.description && <p className="report-intro">{mod.description}</p>}
+                {report.report.language && report.report.language !== language() && (
+                  <div className="inline-error is-note" role="status">
+                    <span>{t('Este reporte se escribió en {written}. Vuelve a escanear para verlo en {current}; "Escanear Todo", en el Dashboard, los renueva todos.', { written: languageName(report.report.language), current: languageName(language()) })}</span>
+                    <button type="button" className="btn btn-sm btn-secondary" onClick={scan} disabled={!!scanBlocker}>{t('Volver a escanear')}</button>
+                  </div>
+                )}
                 {module === 'cleanup' && groups[0] && (
                   <Suspense fallback={<div className="skeleton" style={{ height: 200 }} />}>
                     <CleanupBreakdownChart
@@ -159,7 +168,7 @@ export default function ReportViewer({ module, update }) {
 
         <div className="glass-panel options-panel">
           <h2 className="panel-title">{t('Acciones de Control')}</h2>
-          <button type="button" className="btn btn-secondary btn-block" onClick={() => { replacing(); startScan(module, scanBody(module, options)); }} disabled={!!scanBlocker}>
+          <button type="button" className="btn btn-secondary btn-block" onClick={scan} disabled={!!scanBlocker}>
             {t('Escanear módulo')}
           </button>
           {SCAN_HINTS[module] && <p className="field-hint">{SCAN_HINTS[module]}</p>}

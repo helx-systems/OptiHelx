@@ -32,6 +32,10 @@ describe('lo que se envia a cada modulo', () => {
     }
   });
 
+  it('una actualizacion ignorada no se ofrece ni viaja', () => {
+    assert.deepEqual(bodyFor('updates', [{ id: 'A.A' }, { id: 'B.B', ignored: true }], {}, { packages: ['A.A', 'B.B'] }), { packages: ['A.A'] });
+  });
+
   it('privacidad viaja por id: por posicion, la seleccion de otra lista elegia ajustes al azar', () => {
     const raw = [{ id: 'telemetry', safe: true }, { id: 'spotlight', safe: false }];
     assert.deepEqual(bodyFor('privacy', raw), { settings: ['spotlight'] });

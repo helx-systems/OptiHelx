@@ -4,8 +4,8 @@ import { t } from '../lib/i18n.js';
 
 const FILTER_FROM = 6; // con menos elementos se ven todos de un vistazo
 
-/** Un grupo de casillas de panelConfig.js. `selected` y `onSelect` van por id. */
-export default function ItemCheckboxList({ group, selected, onSelect, disabled }) {
+/** Un grupo de casillas de panelConfig.js. `selected` y `onSelect` van por id; `rowAction` agrega un boton a cada fila. */
+export default function ItemCheckboxList({ group, selected, onSelect, disabled, rowAction }) {
   const { label, hint, items, id, renderItem, bulk = true, bulkLabel = t('Todos') } = group;
   const [search, setSearch] = useState('');
 
@@ -39,15 +39,18 @@ export default function ItemCheckboxList({ group, selected, onSelect, disabled }
       <div className="checkbox-list">
         {visible.length === 0 && <p className="field-hint">{t('Nada coincide con "{search}".', { search })}</p>}
         {visible.map((r) => (
-          <label key={r.key} className="checkbox-item">
-            <input type="checkbox" checked={selected.includes(r.key)} onChange={() => toggle(r.key)} />
-            <span className="checkbox-label" title={r.title}>
-              {r.tag && <span className="item-tag" style={{ color: r.tag[1] }}>{r.tag[0]}</span>}
-              {r.prefix && <strong style={{ color: 'var(--color-brand)' }}>[{r.prefix}] </strong>}
-              {r.title}
-              {r.subtitle && <span className="item-subtitle" style={{ color: r.statusColor }}>{r.subtitle}</span>}
-            </span>
-          </label>
+          <div key={r.key} className="checkbox-row">
+            <label className="checkbox-item">
+              <input type="checkbox" checked={selected.includes(r.key)} onChange={() => toggle(r.key)} />
+              <span className="checkbox-label" title={r.title}>
+                {r.tag && <span className="item-tag" style={{ color: r.tag[1] }}>{r.tag[0]}</span>}
+                {r.prefix && <strong style={{ color: 'var(--color-brand)' }}>[{r.prefix}] </strong>}
+                {r.title}
+                {r.subtitle && <span className="item-subtitle" style={{ color: r.statusColor }}>{r.subtitle}</span>}
+              </span>
+            </label>
+            {rowAction && <button type="button" className="btn btn-sm btn-quiet" onClick={() => rowAction.run(r.key)} title={rowAction.hint} aria-label={`${rowAction.label}: ${r.title}`}>{rowAction.label}</button>}
+          </div>
         ))}
       </div>
     </fieldset>

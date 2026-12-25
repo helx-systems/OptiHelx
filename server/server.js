@@ -18,7 +18,7 @@ import {
 import { listAllChanges, findUndoable, undoChange } from './lib/changes.js';
 import { findDrift, keepAsIs, reapply } from './lib/drift.js';
 import { runCleanupScanNative, runCleanupActionNative } from './lib/cleanup.js';
-import { runUpdatesScanNative, runUpdatesActionNative } from './lib/updates.js';
+import { runUpdatesScanNative, runUpdatesActionNative, markIgnored, setIgnored } from './lib/updates.js';
 import { runStartupScanNative, runStartupActionNative } from './lib/startup.js';
 import { runRamScanNative, runRamActionNative } from './lib/ram.js';
 import { runNetworkScanNative, runNetworkActionNative } from './lib/network.js';
@@ -645,7 +645,8 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
 // capturado como fecha (y rechazado por validateDate) si fuera despues.
 app.get('/api/reports/:module/items', safeHandler((req, res) => {
   const mod = validateModule(req.params.module);
-  const items = loadItems(req.params.module);
+  const saved = loadItems(req.params.module);
+  const items = saved && req.params.module === 'updates' ? markIgnored(saved) : saved;
   if (!items) {
     return res.status(404).json({ error: t('Este modulo no tiene elementos seleccionables o no se ha escaneado') });
   }
@@ -653,6 +654,16 @@ app.get('/api/reports/:module/items', safeHandler((req, res) => {
   const reportPath = findLatestReport(mod.dir, mod.reportPrefix);
   const writtenIn = reportPath && reportLanguage(readFileSync(reportPath, 'utf-8'));
   res.json({ module: req.params.module, items: translateItems(req.params.module, items, writtenIn) });
+}));
+
+// Dejar de ofrecer una actualizacion, o volver a ofrecerla.
+app.put('/api/updates/ignored', safeHandler((req, res) => {
+  const { id } = req.body ?? {};
+  const ignored = validateBooleanField(req.body?.ignored, 'ignored');
+  if (typeof id !== 'string') return res.status(400).json({ error: t('id debe ser un texto') });
+  if (!(loadItems('updates') ?? []).some((it) => it.id === id)) return res.status(404).json({ error: t('Esa actualización no está en el último escaneo') });
+  setIgnored(id, ignored);
+  res.json({ ok: true });
 }));
 
 app.get('/api/reports/:module/:date', safeHandler((req, res) => {

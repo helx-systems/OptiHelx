@@ -1713,5 +1713,12 @@
   "Simulación: volver a aplicar ajustes": "Simulação: aplicar ajustes novamente",
   "Volver a aplicar ajustes": "Aplicar ajustes novamente",
   "El campo items debe ser una lista.": "O campo items deve ser uma lista.",
-  "Esos ajustes ya están como los dejaste.": "Esses ajustes já estão como você deixou."
+  "Esos ajustes ya están como los dejaste.": "Esses ajustes já estão como você deixou.",
+  "- Ignoradas: {ignored} (están en las tablas, pero no se ofrecen)": "- Ignoradas: {ignored} (estão nas tabelas, mas não são oferecidas)",
+  "id debe ser un texto": "id deve ser um texto",
+  "Esa actualización no está en el último escaneo": "Essa atualização não está no último escaneamento",
+  "Ignorar": "Ignorar",
+  "No volver a ofrecer esta actualización": "Não oferecer mais esta atualização",
+  "Ignoradas": "Ignoradas",
+  "Volver a ofrecer": "Oferecer novamente"
 }

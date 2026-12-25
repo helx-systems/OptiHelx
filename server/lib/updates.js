@@ -3,6 +3,7 @@ import { join } from 'path';
 import {
   spawnCapture, commandExists, padRight,
   makeLogger, makeGuard, prepareReport, finishReport, reportFailure, errText, LONG_COMMAND_MS, loadItems,
+  MODULES, loadJsonSafe, writeFileAtomic,
 } from './shared.js';
 import { parseWingetTable } from './winget.js';
 import { t } from '../../locales/i18n.js';
@@ -14,6 +15,20 @@ import { t } from '../../locales/i18n.js';
 // Ejecuta las instalaciones secuencialmente con flags silenciosos
 // para evitar superposición de diálogos UAC o instaladores concurrentes.
 // ═══════════════════════════════════════════════════════
+
+// Lo que la persona pidio no volver a ofrecer: ids del escaneo.
+const IGNORED_PATH = join(MODULES.updates.dir, 'reports', 'ignored-updates.json');
+const readIgnored = () => loadJsonSafe(IGNORED_PATH, []);
+
+export function markIgnored(items) {
+  const ignored = new Set(readIgnored());
+  return items.map((it) => (ignored.has(it.id) ? { ...it, ignored: true } : it));
+}
+
+export function setIgnored(id, ignored) {
+  const others = readIgnored().filter((other) => other !== id);
+  writeFileAtomic(IGNORED_PATH, JSON.stringify(ignored ? [...others, id] : others, null, 2));
+}
 
 const SYSTEM_SCOPE_PATTERNS = [
   /\.sdk\./i,
@@ -323,22 +338,24 @@ export async function runUpdatesScanNative(onOutput, onProgress) {
 
   const fmt = (label, r) => (r.error ? t('- {label}: error (ver detalle abajo)', { label }) : t('- {label}: {count} disponibles', { label, count: r.count }));
 
-  const lines = [
-    t('# Reporte de actualizaciones - {today}', { today }), '',
-    t('## Resumen'), '',
-    fmt('Winget', winget), fmt('Pip', pip), fmt('npm', npm), fmt('Choco', choco), '',
-    t('## Winget (apps y drivers)'), '', winget.block, '',
-    t('## Python (pip)'), '', pip.block, '',
-    t('## npm (paquetes globales)'), '', npm.block, '',
-    '## Chocolatey', '', choco.block, '',
-  ];
-
   const allItems = classifyAndFilterUpdates([
     ...(winget.items || []),
     ...(pip.items || []),
     ...(npm.items || []),
     ...(choco.items || []),
   ]);
+  const ignored = markIgnored(allItems).filter((it) => it.ignored).length;
+
+  const lines = [
+    t('# Reporte de actualizaciones - {today}', { today }), '',
+    t('## Resumen'), '',
+    fmt('Winget', winget), fmt('Pip', pip), fmt('npm', npm), fmt('Choco', choco),
+    ...(ignored ? [t('- Ignoradas: {ignored} (están en las tablas, pero no se ofrecen)', { ignored })] : []), '',
+    t('## Winget (apps y drivers)'), '', winget.block, '',
+    t('## Python (pip)'), '', pip.block, '',
+    t('## npm (paquetes globales)'), '', npm.block, '',
+    '## Chocolatey', '', choco.block, '',
+  ];
 
   finishReport(paths, lines, {
     date: today,
@@ -347,7 +364,7 @@ export async function runUpdatesScanNative(onOutput, onProgress) {
     pip: { count: pip.count, error: pip.error },
     npm: { count: npm.count, error: npm.error },
     choco: { count: choco.count, error: choco.error },
-    total: allItems.length,
+    total: allItems.length - ignored,
   }, onOutput, allItems);
 }
 
@@ -391,7 +408,7 @@ export async function runUpdatesActionNative(arg1, arg2, arg3) {
     const [w, p, n, c] = await Promise.all([
       checkWingetUpdates(), checkPipUpdates(), checkNpmUpdates(), checkChocoUpdates(),
     ]);
-    targetItems = [...(w.items || []), ...(p.items || []), ...(n.items || []), ...(c.items || [])];
+    targetItems = markIgnored([...(w.items || []), ...(p.items || []), ...(n.items || []), ...(c.items || [])]).filter((it) => !it.ignored);
   }
 
   if (targetItems.length === 0) {

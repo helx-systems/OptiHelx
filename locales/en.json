@@ -1713,5 +1713,12 @@
   "Simulación: volver a aplicar ajustes": "Simulation: apply settings again",
   "Volver a aplicar ajustes": "Apply settings again",
   "El campo items debe ser una lista.": "The items field must be a list.",
-  "Esos ajustes ya están como los dejaste.": "Those settings are already how you left them."
+  "Esos ajustes ya están como los dejaste.": "Those settings are already how you left them.",
+  "- Ignoradas: {ignored} (están en las tablas, pero no se ofrecen)": "- Ignored: {ignored} (listed in the tables, but not offered)",
+  "id debe ser un texto": "id must be text",
+  "Esa actualización no está en el último escaneo": "That update is not in the last scan",
+  "Ignorar": "Ignore",
+  "No volver a ofrecer esta actualización": "Stop offering this update",
+  "Ignoradas": "Ignored",
+  "Volver a ofrecer": "Offer again"
 }

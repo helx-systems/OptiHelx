@@ -173,9 +173,10 @@ export const PANELS = {
     hint: t('Selecciona las aplicaciones y paquetes a actualizar de forma individual y silenciosa:'),
     field: 'packages',
     id: (it) => it.id,
+    from: (raw) => raw.filter((it) => !it.ignored),
     preselect: (it) => it.recommendedUpdate !== false && !it.isUnknownVersion,
     renderItem: (item) => {
-      const srcTag = item.source === 'msstore' ? '[MSSTORE]' : `[${(item.manager || 'APP').toUpperCase()}]`;
+      const srcTag = item.source === 'msstore' ? 'MSSTORE' : (item.manager || 'APP').toUpperCase();
       const adminTag = item.isSystemScope ? ` · ${t('Requiere Admin')}` : '';
       const unknownTag = item.isUnknownVersion ? ` · ${t('[AVISO] Versión indefinida')}` : '';
 

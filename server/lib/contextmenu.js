@@ -77,8 +77,7 @@ export async function runContextMenuScanNative(onOutput) {
       const q = await spawnCapture('reg', ['query', sub, '/ve'], 3000);
       let clsid = '';
       if (q.code === 0 && q.stdout) {
-        const m = q.stdout.match(/REG_SZ\s+(.*)/);
-        if (m) clsid = m[1].trim();
+        clsid = defaultRow(q.stdout)[2]?.trim() ?? '';
       }
 
       const isSystem = isMicrosoftHandler(name, clsid);
@@ -133,6 +132,9 @@ export async function runContextMenuScanNative(onOutput) {
   }, onOutput, items);
 }
 
+/** [, tipo, valor] del predeterminado. La clave, que va en otra fila sin sangria, puede llevar cualquier texto. */
+const defaultRow = (stdout) => stdout.match(/^ +\S.*? {2,}(REG_[A-Z_]+)(?: +(.*))?$/m) ?? [];
+
 export function isAllowedContextLocation(targetKey) {
   if (!targetKey || typeof targetKey !== 'string') return false;
   const normalized = targetKey.toUpperCase().replace(/^HKEY_CLASSES_ROOT\\/, 'HKCR\\');
@@ -175,12 +177,9 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
       writeLog(t('- {targetKey}: no se pudo leer su valor actual; no se toca.', { targetKey }));
       continue;
     }
-    let currentClsid = '';
-    if (check.code === 0 && check.stdout) {
-      const m = check.stdout.match(/REG_SZ\s+(.*)/);
-      // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
-      if (m && !NO_VALUE.test(m[1].trim())) currentClsid = m[1].trim();
-    }
+    const [, type = 'REG_SZ', value = ''] = defaultRow(check.stdout);
+    // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
+    const currentClsid = NO_VALUE.test(value.trim()) ? '' : value.trim();
 
     if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {
       writeLog(t('- {targetKey}: Es parte de Windows; no se toca.', { targetKey }));
@@ -193,8 +192,7 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     }
 
     // De otro tipo, deshacer no lo devolveria igual.
-    const otherType = /^ +\S.*? {2,}REG_(?!SZ\s)/m.test(check.stdout);
-    if (otherType || isInexact(currentClsid)) {
+    if (type !== 'REG_SZ' || isInexact(currentClsid)) {
       if (!dryRun) reportFailure(`${targetKey}: ${inexactReason()}`);
       writeLog(t('- {targetKey}: {reason}; no se toca.', { targetKey, reason: inexactReason() }));
       continue;

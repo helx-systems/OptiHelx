@@ -1,7 +1,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MODULE_KEYS } from '../modules.js';
-import { CHECK_ON_OPEN, DEFAULT_LAYOUT, getLayout, isDefaultLayout, readFlag, resolveTheme, saveLayout, SIMULATE_FIRST, toggleModule, visibleModules } from './prefs.js';
+import { restorePointFlag, CHECK_ON_OPEN, DEFAULT_LAYOUT, getLayout, isDefaultLayout, readFlag, resolveTheme, saveLayout, SIMULATE_FIRST, toggleModule, visibleModules } from './prefs.js';
 
 let saved;
 beforeEach(() => {
@@ -27,6 +27,13 @@ describe('preferencias', () => {
     assert.equal(resolveTheme('light', true), 'light');
     assert.equal(resolveTheme('dark', false), 'dark');
   });
+});
+
+it('el punto de restauracion se propone si algo no tiene vuelta y Windows puede recuperarlo; despues manda lo elegido', () => {
+  const wanted = (module, reversible) => readFlag(restorePointFlag([{ module, reversible }]));
+  assert.deepEqual([wanted('apps', false), wanted('privacy', true), wanted('cleanup', false)], [true, false, false]);
+  saved.restorePoint = 'false';
+  assert.equal(wanted('apps', false), false);
 });
 
 describe('modulos a la vista', () => {

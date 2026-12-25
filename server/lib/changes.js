@@ -1,8 +1,9 @@
+import { existsSync } from 'fs';
 import { rename } from 'fs/promises';
 import {
-  journalModules, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
+  applying, journalModules, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
-import { NO_VALUE, isAllowedContextLocation } from './contextmenu.js';
+import { NO_VALUE, defaultRow, isAllowedContextLocation } from './contextmenu.js';
 import { RUN_KEY, isStartupShortcut, setDisabledRegistryEntry } from './startup.js';
 import { translateChange } from './language.js';
 import { t } from '../../locales/i18n.js';
@@ -67,8 +68,7 @@ const REVERTERS = {
     const [key, valueName] = splitRegTarget(change.target);
     if (change.previousValue === null || change.previousValue === undefined) {
       // No existia antes: borrar el valor es la restauracion correcta.
-      const r = await spawnCapture('reg', ['delete', key, '/v', valueName, '/f']);
-      return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
+      return deleteValue(change, key, ['/v', valueName]);
     }
     const r = await spawnCapture('reg', [
       'add', key, '/v', valueName, '/t', change.valueType || 'REG_DWORD',
@@ -85,9 +85,8 @@ const REVERTERS = {
     // La fila nombra "(Default)" al valor predeterminado; para reg es /ve.
     const [key] = splitRegTarget(change.target);
     // Las filas viejas guardaron ese aviso como si fuera el valor anterior.
-    const r = await spawnCapture('reg', change.previousValue === null || NO_VALUE.test(change.previousValue)
-      ? ['delete', key, '/ve', '/f']
-      : ['add', key, '/ve', '/t', change.valueType || 'REG_SZ', '/d', change.previousValue, '/f']);
+    if (change.previousValue === null || NO_VALUE.test(change.previousValue)) return deleteValue(change, key, ['/ve']);
+    const r = await spawnCapture('reg', ['add', key, '/ve', '/t', change.valueType || 'REG_SZ', '/d', change.previousValue, '/f']);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
 
@@ -146,6 +145,7 @@ const REVERTERS = {
         await rename(change.target, change.previousValue);
         return { ok: true, detail: null };
       } catch (err) {
+        if (change.unconfirmed && !existsSync(change.target) && existsSync(change.previousValue)) return { ok: true, detail: null };
         return { ok: false, detail: err.message };
       }
     }
@@ -154,6 +154,7 @@ const REVERTERS = {
       // Se habia reactivado: se quita otra vez y vuelve a la lista de deshabilitados.
       // El tipo se lee antes de borrar porque las filas viejas no lo guardaron.
       const current = await spawnCapture('reg', ['query', key, '/v', valueName]);
+      if (change.unconfirmed && current.code !== 0 && await isAbsent(key, valueName)) return { ok: true, detail: null };
       // La accion lo nombra; el del registro puede ser el que dejo un deshacer de la 1.6.0.
       const valueType = change.action?.match(/\((REG_[A-Z_]+)\)$/)?.[1] || current.stdout.match(/\s{2,}(REG_[A-Z_]+)\s{2,}/)?.[1] || change.valueType || 'REG_SZ';
       const r = await spawnCapture('reg', ['delete', key, '/v', valueName, '/f']);
@@ -175,6 +176,30 @@ const REVERTERS = {
 // El bloqueo de anuncios escribia el archivo hosts con un permiso y un script que ya no existen.
 const adblockNote = () => t('El bloqueo de anuncios se retiró de la app. Para quitarlo, abre el archivo hosts como administrador y borra lo que hay entre las dos líneas "OPTIMIZADOR ADBLOCK".');
 
+/** Que `reg` no lo lea puede ser falta de permiso: solo no existe si lo que lo contiene se lee y no esta. */
+async function isAbsent(key, valueName) {
+  const r = await spawnCapture('reg', ['query', key, ...(valueName ? [] : ['/ve'])]);
+  if (r.code !== 0) return isKeyMissing(key);
+  if (!valueName) return NO_VALUE.test(defaultRow(r.stdout)[2]?.trim() ?? '');
+  return !r.stdout.split(/\r?\n/).some((line) => line.trim().toLowerCase().startsWith(`${valueName}    REG_`.toLowerCase()));
+}
+
+async function isKeyMissing(key) {
+  const [parent, name] = splitRegTarget(key);
+  if (!name) return false;
+  const r = await spawnCapture('reg', ['query', parent]);
+  if (r.code !== 0) return isKeyMissing(parent);
+  return !r.stdout.split(/\r?\n/).some((line) => line.trim().toLowerCase().endsWith(`\\${name}`.toLowerCase()));
+}
+
+/** Quita un valor que antes no existia. Si el cambio quedo a la mitad y no llego a escribirlo, ya esta como antes. */
+async function deleteValue(change, key, which) {
+  const r = await spawnCapture('reg', ['delete', key, ...which, '/f']);
+  if (r.code === 0) return { ok: true, detail: null };
+  if (change.unconfirmed && await isAbsent(key, which[1])) return { ok: true, detail: null };
+  return { ok: false, detail: errText(r) };
+}
+
 /** `HKLM\Ruta\Larga\NombreDelValor` → [clave, nombre]. */
 function splitRegTarget(target) {
   const s = String(target);
@@ -195,6 +220,7 @@ export function listAllChanges() {
         action: translateChange(c),
         ...(undoneInVain(c) && { undoneAt: undefined }),
         reversible: c.reversible && !!REVERTERS[key],
+        ...(c.unconfirmed && !applying.has(`${key}:${c.id}`) && { detail: t('Se cortó a la mitad y no se sabe si llegó a aplicarse. Deshacer lo deja como estaba.') }),
         ...(key === 'adblock' && { detail: adblockNote() }),
       })));
     } catch (err) {
@@ -240,6 +266,7 @@ export async function undoChange(moduleKey, id) {
   const freshChange = freshJournal.find((c) => c.id === id) || change;
   freshChange.undoneAt = new Date().toISOString();
   freshChange.undoVersion = 2;
+  delete freshChange.unconfirmed;
   writeChanges(moduleKey, freshJournal);
   return freshChange;
 }

@@ -649,6 +649,17 @@ export function writeChanges(moduleKey, journal) {
 }
 
 export function appendChange(moduleKey, entry) {
+  const id = saveRow(moduleKey, entry);
+  countChange();
+  return id;
+}
+
+function countChange() {
+  const stats = jobContext.getStore()?.stats;
+  if (stats) stats.changes++;
+}
+
+function saveRow(moduleKey, entry) {
   let journal;
   try {
     journal = readChanges(moduleKey);
@@ -668,9 +679,14 @@ export function appendChange(moduleKey, entry) {
     reversible: entry.previousValue !== undefined,
   });
   writeChanges(moduleKey, journal);
-  const stats = jobContext.getStore()?.stats;
-  if (stats) stats.changes++;
   return newId;
+}
+
+/** Ya se sabe como termino: aplicado, la fila queda firme; rechazado, se quita. */
+function settleRow(moduleKey, id, applied) {
+  const journal = readChanges(moduleKey);
+  if (applied) delete journal.find((c) => c.id === id).unconfirmed;
+  writeChanges(moduleKey, applied ? journal : journal.filter((c) => c.id !== id));
 }
 
 /**
@@ -685,6 +701,8 @@ export function planChange(moduleKey, action, reversible, extra) {
  * Devuelve `guard(descripcion, fn, meta, opciones)`:
  *   - en dryRun registra la descripcion en el plan y NO ejecuta fn
  *   - si no, ejecuta fn y, cuando devuelve ok, anota el cambio en el diario
+ *   - si hay un valor anterior, lo guarda ANTES de ejecutar fn, y sin poder guardarlo no la
+ *     ejecuta: la fila queda `unconfirmed` hasta saber como termino
  *
  * `meta` describe el cambio para poder revertirlo: al menos { target } y,
  * cuando exista, { previousValue }. Sin previousValue el cambio se marca
@@ -693,6 +711,9 @@ export function planChange(moduleKey, action, reversible, extra) {
  * Opciones: `tolerate(resultado)` dice que un fallo no lo es; `transient`, que el cambio
  * no dura; `preview`, el texto del plan si dice mas que la descripcion.
  */
+/** `modulo:id` de la fila que se esta aplicando ahora: todavia no es un corte. */
+export const applying = new Set();
+
 export function makeGuard(moduleKey, { dryRun, writeLog }) {
   return async function guard(description, fn, meta = {}, { tolerate, transient, preview = description } = {}) {
     if (dryRun) {
@@ -702,10 +723,31 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
     }
     // No lanza: startup guarda al final el manifiesto de lo que ya deshabilito.
     if (isCancelled()) return { code: -1, stdout: '', stderr: t('Cancelado'), aborted: true, ok: false, simulated: false };
-    const result = await fn();
+    let saved;
+    if (meta.previousValue !== undefined) {
+      try {
+        saved = saveRow(moduleKey, { action: description, ...meta, unconfirmed: true });
+      } catch (err) {
+        reportFailure(t('{description}: no se aplicó porque no se pudo guardar cómo estaba', { description }));
+        writeLog(t('[ERROR] {description}: no se aplicó porque no se pudo guardar cómo estaba: {message}', { description, message: err.message }));
+        return { code: -1, stdout: '', stderr: err.message, ok: false, simulated: false };
+      }
+    }
+    const row = `${moduleKey}:${saved}`;
+    applying.add(row);
+    let result;
+    try { result = await fn(); } finally { applying.delete(row); }
     // 3010 y 1641 son exito de Windows que pide o inicia un reinicio.
     const ok = result?.ok ?? [0, 3010, 1641].includes(result?.code);
-    if (ok) {
+    if (saved !== undefined) {
+      if (ok) countChange();
+      // Lo que se corto a medias pudo aplicarse: su fila se queda como esta.
+      try {
+        if (ok || !(result?.aborted || result?.timedOut)) settleRow(moduleKey, saved, ok);
+      } catch (err) {
+        console.warn(`${moduleKey}: ${err.message}`); // la fila ya permite deshacer
+      }
+    } else if (ok) {
       try {
         appendChange(moduleKey, { action: description, ...meta });
       } catch (err) {
@@ -713,9 +755,8 @@ export function makeGuard(moduleKey, { dryRun, writeLog }) {
         reportFailure(t('{description}: se aplicó, pero no se pudo anotar para deshacerlo', { description }));
         writeLog(t('[ERROR] {description}: se aplicó, pero no se pudo anotar: {message}', { description, message: err.message }));
       }
-    } else if (!tolerate?.(result)) {
-      reportFailure(description);
     }
+    if (!ok && !tolerate?.(result)) reportFailure(description);
     return { ...result, ok, simulated: false };
   };
 }

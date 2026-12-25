@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { JobLog } from './JobStatus';
 import { MODULES } from '../modules';
 import { describeJob, useJobs } from '../lib/jobs';
-import { apply, dismiss, review, useAsk } from '../lib/confirm';
+import { RESTORABLE, apply, dismiss, review, useAsk } from '../lib/confirm';
+import { restorePointFlag, useFlag } from '../lib/prefs';
 import { t } from '../lib/i18n.js';
 
 const TITLES = {
@@ -14,17 +15,18 @@ const TITLES = {
 // Lo que no tiene vuelta va primero.
 const GROUPS = [
   { reversible: false, title: t('No se puede deshacer'), tone: 'is-final' },
-  { reversible: true, title: t('Se puede deshacer') },
+  { reversible: true, title: t('Se puede deshacer'), note: t('Antes de cada cambio se guarda cómo está ahora. Se deshace desde Historial.') },
   { reversible: null, title: t('Sin efecto permanente') },
 ];
 
 function Plan({ plan }) {
   const mixed = new Set(plan.map((p) => p.module)).size > 1;
-  return GROUPS.map(({ reversible, title, tone = '' }) => {
+  return GROUPS.map(({ reversible, title, note, tone = '' }) => {
     const items = plan.filter((p) => p.reversible === reversible);
     return items.length > 0 && (
       <section key={title} className={`plan-group ${tone}`}>
         <h3>{title} <span className="plan-count">{items.length}</span></h3>
+        {note && <p className="confirm-note">{note}</p>}
         <ul>
           {items.map((p, i) => (
             <li key={i}>
@@ -55,6 +57,32 @@ function Body({ ask, status, job, error }) {
   );
 }
 
+/** Los botones con el plan a la vista. Se monta con el, para proponer el punto de restauracion segun lo que trae. */
+function Ready({ job }) {
+  const { plan, result } = job;
+  const [wanted, setWanted] = useFlag(restorePointFlag(plan));
+  const offer = plan.some((p) => RESTORABLE.has(p.module));
+  const final = plan.some((p) => p.reversible === false);
+  return (
+    <>
+      {offer && (
+        <div className="confirm-restore">
+          <label>
+            <input type="checkbox" checked={wanted && result?.canRestore === true} disabled={!result?.canRestore} onChange={(e) => setWanted(e.target.checked)} aria-describedby="confirm-restore-note" />
+            {t('Crear antes un punto de restauración de Windows')}
+          </label>
+          <p id="confirm-restore-note" className="confirm-note">
+            {result?.canRestore
+              ? t('Puede tardar un minuto y Windows puede pedirte permiso. Recupera ajustes y programas, no tus archivos.')
+              : t('La protección del sistema está apagada en Windows. Enciéndela en Propiedades del sistema > Protección del sistema.')}
+          </p>
+        </div>
+      )}
+      <button type="button" className={`btn ${final ? 'btn-danger' : 'btn-primary'}`} onClick={() => apply(offer && wanted && result?.canRestore === true)}>{t('Aplicar cambios')}</button>
+    </>
+  );
+}
+
 /** La unica confirmacion de la app: que va a cambiar, y si tiene vuelta, antes de aplicarlo. */
 export default function ConfirmRun() {
   const ask = useAsk();
@@ -72,7 +100,6 @@ export default function ConfirmRun() {
   }, [open]);
 
   const { status, job, error } = ask ? review(ask, jobs) : {};
-  const final = job?.plan?.some((p) => p.reversible === false);
 
   return (
     <dialog ref={dialog} className="confirm" aria-labelledby="confirm-title" onCancel={(e) => { e.preventDefault(); dismiss(); }}>
@@ -82,9 +109,8 @@ export default function ConfirmRun() {
           <Body ask={ask} status={status} job={job} error={error} />
           <div className="confirm-actions">
             <button type="button" className="btn btn-secondary" ref={cancelButton} onClick={dismiss}>{status === 'empty' || status === 'failed' ? t('Cerrar') : t('Cancelar')}</button>
-            {(status === 'ready' || status === 'waiting') && (
-              <button type="button" className={`btn ${final ? 'btn-danger' : 'btn-primary'}`} disabled={status !== 'ready'} onClick={apply}>{t('Aplicar cambios')}</button>
-            )}
+            {status === 'waiting' && <button type="button" className="btn btn-primary" disabled>{t('Aplicar cambios')}</button>}
+            {status === 'ready' && <Ready job={job} />}
           </div>
         </>
       )}

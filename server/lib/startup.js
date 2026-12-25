@@ -192,7 +192,7 @@ async function getRegistryStartupEntries() {
       // siempre REG_SZ: una entrada REG_EXPAND_SZ (`%ProgramFiles%\App\app.exe`,
       // muy comun) volvia sin expansion de variables y el programa no arrancaba.
       if (m) entries.push({
-        name: m[1].trim(), valueType: m[2], command: m[3].trim(),
+        name: m[1].trim(), valueType: m[2], command: m[3],
         source: rp.label, keyPath: rp.hive, type: 'registry',
       });
     }

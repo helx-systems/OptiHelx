@@ -8,7 +8,13 @@ import { calls, fakeWindows } from './support/fake-spawn.js';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'optihelx-cli-'));
 process.env.OPTIHELX_DATA_DIR = dataDir;
-after(() => rmSync(dataDir, { recursive: true, force: true }));
+// La CLI sigue corriendo al terminar la prueba: hasta que suelta el turno, su carpeta no se deja borrar.
+after(async () => {
+  for (let tries = 0; ; tries++) {
+    try { return rmSync(dataDir, { recursive: true, force: true }); } catch (err) { if (tries > 250) throw err; }
+    await new Promise((r) => setTimeout(r, 20));
+  }
+});
 
 it('`optihelx ram` no cierra ningun proceso', async () => {
   // El PID 1234 existe y es de los que se pueden cerrar.

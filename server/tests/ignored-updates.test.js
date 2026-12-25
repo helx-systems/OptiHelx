@@ -40,6 +40,7 @@ it('sigue ignorado despues de escanear, y el conteo del escaneo lo descuenta', a
 });
 
 it('actualizar todo no lo instala; elegirlo a mano, si', async () => {
+  assert.equal(await put({ id: 'Vendor.Fijada', ignored: true }), 200);
   const installed = async (env) => { calls.length = 0; await runUpdatesActionNative({ ...env, _MOCK_ACTIVE_PROCESSES: [] }, () => {}); return calls.map((c) => c.match(/--id (\S+)/)?.[1]).filter(Boolean); };
   assert.deepEqual(await installed({}), ['Obsidian.Obsidian']);
   assert.deepEqual(await installed({ PACKAGES: 'Vendor.Fijada' }), ['Vendor.Fijada']);

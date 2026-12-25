@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import { readFileSync, existsSync, writeFileSync, statSync, renameSync } from 'fs';
+import { readFileSync, existsSync, writeFileSync, statSync, renameSync, rmSync } from 'fs';
 import { join, dirname, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -72,9 +72,7 @@ const PORT = process.env.PORT || 3001;
 // Access-Control-Allow-Origin: * en todas las rutas, incluidas las destructivas.
 //
 // La defensa son dos headers que el JS de una pagina NO puede falsificar ni
-// omitir: `Origin` y `Sec-Fetch-Site`. Un token de sesion no agregaria nada
-// contra este atacante, y solo cubriria a un proceso local que ya corre con
-// los privilegios del usuario.
+// omitir: `Origin` y `Sec-Fetch-Site`. Un programa si puede: contra eso esta KEY.
 const ALLOWED_ORIGINS = new Set([
   `http://127.0.0.1:${PORT}`,
   `http://localhost:${PORT}`,
@@ -84,6 +82,17 @@ const ALLOWED_ORIGINS = new Set([
   'http://tauri.localhost',
   'https://tauri.localhost',
 ]);
+
+// 127.0.0.1 lo comparten todas las sesiones de Windows: sin esta clave, que la ventana lleva en cada
+// ruta (src-tauri/src/lib.rs), otro usuario del equipo podria dar ordenes a la app.
+const KEY = process.env.OPTIHELX_KEY;
+delete process.env.OPTIHELX_KEY;
+app.use((req, res, next) => {
+  if (!KEY || (req.method === 'GET' && ['/api/health', '/api/close-question'].includes(req.url))) return next();
+  if (!req.url.startsWith(`/${KEY}/`)) return res.status(403).json({ error: t('Origen no permitido') });
+  req.url = req.url.slice(KEY.length + 1);
+  next();
+});
 
 // Con DNS rebinding una web ajena llega aca con su propio nombre en Host y el
 // navegador la trata como mismo origen: podria leer reportes, archivos y trabajos.
@@ -167,7 +176,7 @@ app.use((_req, res, next) => {
 // El frontend dispara varios requests por vista, de ahi el global holgado.
 // Los escaneos spawnean winget/pip/npm/choco; las acciones modifican el sistema.
 const onLimit = (req, res, _next, options) => {
-  console.warn(`[seguridad] rate limit excedido: ${req.method} ${req.originalUrl}`);
+  console.warn(`[seguridad] rate limit excedido: ${req.method} ${req.baseUrl}${req.path}`);
   res.status(options.statusCode).json({ error: t('Demasiadas peticiones. Espera {retryMin} minutos e intenta de nuevo.', { retryMin: 15 }) });
 };
 
@@ -1098,6 +1107,9 @@ export function stopServer() {
 
 if (process.env.CLI_MODE !== 'true') {
   serverInstance = app.listen(PORT, HOST, () => {
+    // Para las tareas programadas (scripts/Notify.ps1): en los datos del usuario, que otro no puede leer.
+    const keyFile = join(PROJECT_ROOT, 'session.key');
+    if (KEY) writeFileSync(keyFile, KEY); else rmSync(keyFile, { force: true });
     recoverInterruptedJobs(endedUpdate());
     console.log(`OptiHelx Automation Server en http://${HOST}:${PORT}`);
     console.log(`Root: ${PROJECT_ROOT}`);

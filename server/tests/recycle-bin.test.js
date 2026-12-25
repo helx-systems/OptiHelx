@@ -53,7 +53,7 @@ describe('papelera', () => {
   // Otro disco: una carpeta falsa con su Papelera, que es lo que contesta Windows al listarlos.
   const second = join(root, 'otro');
   const theirs = join(second, '$Recycle.Bin', 'S-1-5-21-1-2-3-1001');
-  const twoDisks = (cmd) => (cmd === 'powershell.exe' ? { stdout: JSON.stringify([join(root, 'drive'), second].map((DeviceID) => ({ DeviceID, Size: 100, FreeSpace: 50 }))) } : cmd === 'wmic' ? { code: 1 } : whoami(cmd));
+  const twoDisks = (cmd) => (cmd === 'powershell.exe' ? { stdout: JSON.stringify([join(root, 'drive'), second].map((DeviceID) => ({ DeviceID, Size: 100, FreeSpace: 50 }))) } : whoami(cmd));
   const fill = () => { mkdirSync(theirs, { recursive: true }); writeFileSync(join(theirs, '$RB.bin'), Buffer.alloc(2 * 1024 * 1024)); };
 
   it('cada disco sale con lo suyo, y el total los suma', async () => {

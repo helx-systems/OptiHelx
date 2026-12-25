@@ -69,6 +69,20 @@ export async function getDirSizeMB(dirPath) {
 const unreadable = (err) => (err.code === 'ENOENT' ? 0 : 1);
 
 /**
+ * Si `realDirPath` se puede vaciar cuando se pidio `dirPath`. Un enlace a otro disco vale (hay quien
+ * mueve ahi sus caches); uno que acaba en Windows, en los programas o en el perfil entero, no.
+ */
+export async function isSafeToEmpty(dirPath, realDirPath) {
+  const inside = (path, folder) => `${path}\\`.toLowerCase().startsWith(`${folder}\\`.toLowerCase());
+  const real = (path) => realpath(path).catch(() => path);
+  if (process.env.USERPROFILE && inside(await real(process.env.USERPROFILE), realDirPath)) return false;
+  for (const folder of [WINDIR, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)) {
+    if (inside(realDirPath, await real(folder)) && !inside(dirPath, folder)) return false;
+  }
+  return true;
+}
+
+/**
  * Borra el contenido (archivos y subcarpetas) de dirPath sin borrar dirPath en sí.
  * Antes de tocar nada, resuelve symlinks/junctions reales y rechaza si el resultado
  * es una raíz de disco o está a profundidad <= 1 (ej. "C:\", "C:\Windows", "C:\Program Files").
@@ -93,6 +107,7 @@ export async function removeDirContents(dirPath, { dryRun = false, minAgeMs = 0 
   if (depth <= 1) {
     return { deleted, errors, freedBytes };
   }
+  if (!(await isSafeToEmpty(dirPath, realDirPath))) return { deleted, errors: 1, freedBytes };
 
   let entries;
   try {
@@ -373,7 +388,6 @@ export function getDevCaches() {
 
 export function getSafeTargets() {
   const localAppData = process.env.LOCALAPPDATA || '';
-  const appData = process.env.APPDATA || '';
   const userProfile = process.env.USERPROFILE || '';
   const programData = process.env.ProgramData || 'C:\\ProgramData';
 
@@ -441,7 +455,7 @@ export function getSafeTargets() {
         let errors = 0;
         let freedBytes = 0;
         try {
-          const ffRoot = join(appData, 'Mozilla', 'Firefox', 'Profiles');
+          const ffRoot = join(localAppData, 'Mozilla', 'Firefox', 'Profiles');
           const profiles = await readdir(ffRoot);
           for (const profile of profiles) {
             for (const sub of ['cache2', 'startupCache']) {

@@ -119,7 +119,8 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
             dev la app vive en el 5173 con proxy. `new URL` resuelve tanto el
             API_BASE relativo actual como uno absoluto si algun dia cambia. */}
         <p style={{ margin: 0 }}>
-          {t('El servidor local en {url} no está respondiendo.', { url: new URL(API_BASE, window.location.origin).origin })}
+          {t('El servidor local en {url} no está respondiendo.', { url: new URL(API_BASE, window.location.origin).origin })}{' '}
+          {t('Si acabas de abrir OptiHelx, puede que otro programa esté usando ese puerto: ciérralo y vuelve a abrir OptiHelx.')}
         </p>
         <button className="btn btn-secondary" onClick={onRefreshStatus}>{t('Reintentar')}</button>
       </div>

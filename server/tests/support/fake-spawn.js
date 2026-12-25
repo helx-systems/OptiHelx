@@ -2,6 +2,10 @@
 // `respond(cmd, args)` devuelve { code, stdout, stderr }, o { hang: true } si nunca termina; `calls` guarda lo que se pidio.
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
+
+// Con el Windows de verdad, la app lanzaria rutas completas: aqui cada comando queda con el nombre que se pidio.
+if (existsSync(`${process.env.WINDIR}\\System32\\reg.exe`)) process.env.WINDIR = 'C:\\sin-windows';
 
 export const calls = [];
 let respond = () => ({});

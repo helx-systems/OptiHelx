@@ -92,30 +92,9 @@ export function isOptimized(setting, currentValue) {
 }
 
 /**
- * Detecta la tarjeta gráfica activa mediante wmic.
+ * Detecta la tarjeta gráfica activa.
  */
 async function detectActiveGPU() {
-  try {
-    const { stdout, code } = await spawnCapture('wmic', [
-      'path', 'win32_VideoController', 'get', 'Name,DriverVersion', '/format:csv',
-    ], 3000);
-
-    if (code === 0 && stdout) {
-      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
-      for (const line of lines.slice(1)) {
-        const parts = line.split(',').map((s) => s.trim());
-        if (parts.length >= 3 && parts[1] && parts[2]) {
-          return {
-            name: parts[2] || parts[1],
-            driverVersion: parts[1] || 'N/A',
-          };
-        }
-      }
-    }
-  } catch {
-    // Fallback
-  }
-
   try {
     const ps = await spawnCapture('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-Command',

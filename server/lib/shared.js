@@ -40,6 +40,8 @@ function getUserPath() {
 
 // Aplicar al arrancar (puramente filesystem, sin spawn de nada)
 process.env.PATH = getUserPath();
+// winget, pip, npm y choco no estan en Windows: que al menos no se busquen en la carpeta actual.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
 
 export const WINDIR = process.env.WINDIR || 'C:\\WINDOWS';
 
@@ -774,10 +776,18 @@ export function failureMessage(failures) {
     + t('Revisa el log; algunas requieren ejecutar como administrador.');
 }
 
+const SYSTEM_DIRS = [join(WINDIR, 'System32'), join(WINDIR, 'System32', 'WindowsPowerShell', 'v1.0'), WINDIR];
+
+/** La ruta completa de un comando de Windows: por su nombre, otro igual en la carpeta actual o en el PATH iria antes. */
+export function systemPath(cmd) {
+  const file = /\.exe$/i.test(cmd) ? cmd : `${cmd}.exe`;
+  return SYSTEM_DIRS.map((dir) => join(dir, file)).find((path) => existsSync(path)) ?? cmd;
+}
+
 function killTree(proc) {
   if (!proc?.pid) return;
   try {
-    const child = spawn('taskkill', ['/T', '/F', '/PID', String(proc.pid)], {
+    const child = spawn(systemPath('taskkill'), ['/T', '/F', '/PID', String(proc.pid)], {
       windowsHide: true, shell: false, stdio: 'ignore',
     });
     child.on('error', () => {
@@ -927,7 +937,7 @@ export function spawnCapture(cmd, args, timeoutMs = 120000, env) {
       resolve({ code: -1, ...text(), timedOut: true });
     }, timeoutMs);
     try {
-      proc = spawn(cmd, args, { windowsHide: true, shell: false, ...(env && { env: { ...process.env, ...env } }) });
+      proc = spawn(systemPath(cmd), args, { windowsHide: true, shell: false, ...(env && { env: { ...process.env, ...env } }) });
     } catch (err) {
       clearTimeout(timer);
       resolve({ code: -1, stdout: '', stderr: err.message });

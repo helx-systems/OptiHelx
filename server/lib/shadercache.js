@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   makeLogger, makeGuard, prepareReport, finishReport, isCancelled, reportFailure,
 } from './shared.js';
+import { isSafeToEmpty } from './cleanup.js';
 import { language, t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
@@ -107,6 +108,7 @@ export async function inspectDirectory(dirPath) {
 
 export async function deleteDirectoryContents(dirPath, isDryRun, log) {
   try {
+    if (!(await isSafeToEmpty(dirPath, await fs.realpath(dirPath)))) return { ok: false, deletedCount: 0, deletedBytes: 0, errors: 1 };
     const entries = await fs.readdir(dirPath, { withFileTypes: true });
     let deletedCount = 0;
     let deletedBytes = 0;

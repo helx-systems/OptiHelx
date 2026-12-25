@@ -48,7 +48,7 @@ export async function runAppsScanNative(onOutput) {
   // lista de paquetes criticos para poder deshabilitar el checkbox.
   apps.map((a) => ({
     id: a.id, name: a.name, version: a.version, source: a.source,
-    protected: isProtectedApp(a.id),
+    protected: isProtectedApp(a.id, a.name),
   })));
 }
 
@@ -68,10 +68,13 @@ const PROTECTED_APP_PATTERNS = [
   'microsoft.windows', 'microsoft.storeexperiencehost',
 ];
 
-/** Un paquete esta protegido si su ID empieza con o contiene un patron de la lista. */
-export function isProtectedApp(id) {
+// Lo instalado por fuera de winget llega con un id ARP\...\{GUID}: solo el nombre dice que es.
+const PROTECTED_NAMES = /visual c\+\+|microsoft (asp)?\.net|(windows desktop|windows app|webview2|asp\.net core) runtime|^(nvidia|intel|amd|realtek)\b.*driver/i;
+
+/** Un paquete esta protegido si su ID contiene un patron de la lista, o por su nombre. */
+export function isProtectedApp(id, name = '') {
   const s = String(id || '').toLowerCase();
-  if (!s) return true;
+  if (!s || PROTECTED_NAMES.test(name)) return true;
   return PROTECTED_APP_PATTERNS.some((p) => s.includes(p));
 }
 
@@ -103,7 +106,7 @@ export async function runAppsActionNative(envVars, onOutput, onProgress) {
       percentage: Math.round(((i + 1) / ids.length) * 100),
     });
 
-    if (isProtectedApp(id)) {
+    if (isProtectedApp(id, names.get(id))) {
       skipped++;
       if (!dryRun) reportFailure(t('{id}: paquete protegido del sistema', { id }));
       writeLog(t('OMITIDO (paquete protegido del sistema): {id}', { id }));

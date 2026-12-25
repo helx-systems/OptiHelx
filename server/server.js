@@ -41,7 +41,7 @@ import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.j
 import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
 import { checkUpdate, installUpdate } from './lib/appupdate.js';
-import { followWindow, guessLanguage, isLanguage, saveLanguage, startLanguage } from './lib/language.js';
+import { followWindow, guessLanguage, isLanguage, reportLanguage, saveLanguage, startLanguage, translateItems } from './lib/language.js';
 import { t } from '../locales/i18n.js';
 import { generateSystemExport } from './lib/exportreport.js';
 import {
@@ -543,7 +543,7 @@ app.get('/api/reports/:module/latest', safeHandler((req, res) => {
 
   const content = readFileSync(reportPath, 'utf-8');
   const dateMatch = reportPath.match(/(\d{4}-\d{2}-\d{2})/);
-  res.json({ module: req.params.module, date: dateMatch ? dateMatch[0] : null, content });
+  res.json({ module: req.params.module, date: dateMatch ? dateMatch[0] : null, language: reportLanguage(content), content });
 }));
 
 // ═══════════════════════════════════════════════════════
@@ -581,12 +581,15 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
 // Va ANTES de /:date a proposito: Express matchea en orden y 'items' seria
 // capturado como fecha (y rechazado por validateDate) si fuera despues.
 app.get('/api/reports/:module/items', safeHandler((req, res) => {
-  validateModule(req.params.module);
+  const mod = validateModule(req.params.module);
   const items = loadItems(req.params.module);
   if (!items) {
     return res.status(404).json({ error: t('Este modulo no tiene elementos seleccionables o no se ha escaneado') });
   }
-  res.json({ module: req.params.module, items });
+  // Los escribe el mismo escaneo que el reporte.
+  const reportPath = findLatestReport(mod.dir, mod.reportPrefix);
+  const writtenIn = reportPath && reportLanguage(readFileSync(reportPath, 'utf-8'));
+  res.json({ module: req.params.module, items: translateItems(req.params.module, items, writtenIn) });
 }));
 
 app.get('/api/reports/:module/:date', safeHandler((req, res) => {

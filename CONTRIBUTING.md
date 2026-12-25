@@ -53,6 +53,7 @@ El texto en español es la clave y vive en el código: `t('Escanear módulo')`, 
 - **Agregar un idioma**: copia `locales/en.json` a `locales/<código>.json` (`fr`, `de`…), traduce los valores y deja las claves y los huecos `{así}` como están. No hay que registrarlo en ningún otro sitio: aparece solo en Configuración.
 - **Agregar o cambiar un texto**: escríbelo en español dentro de `t()` y añade su traducción a cada archivo de `locales/`.
 - **En el servidor**, una constante de módulo con `t()` se quedaría en el idioma del arranque: usa un getter, `get name() { return t('…'); }`.
+- **Lo que se guarda en disco** queda en el idioma en que se escribió y se traduce al leerlo, en `server/lib/language.js`. Si un escaneo guarda un campo nuevo con `t()`, añádelo a `APP_TEXTS`: `saved-language.test.js` falla si falta.
 - No se traduce lo que se compara, se guarda como código o sale de Windows.
 
 `npm test --prefix frontend` falla si un texto no pasa por `t()`, si falta o sobra una traducción, o si no coinciden los huecos.

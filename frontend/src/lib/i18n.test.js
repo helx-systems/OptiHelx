@@ -40,7 +40,7 @@ export function readTexts(code, server = false, cli = false) {
     if (!node || typeof node.type !== 'string' || node.type.startsWith('Import')) return;
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 't') {
       const key = text(node.arguments[0]);
-      if (key === null) { if (!/^(dismStatus|sfcStatus|status\.integrity\.(dism|sfc)Status \|\| 'sin revisar'|d\.(dism|sfc)Status \|\| 'DESCONOCIDO')$/.test(code.slice(...node.arguments[0].range))) loose.push(`${node.loc.start.line}: t() necesita un texto literal`); }
+      if (key === null) { if (!/^(savedKey|dismStatus|sfcStatus|status\.integrity\.(dism|sfc)Status \|\| 'sin revisar'|d\.(dism|sfc)Status \|\| 'DESCONOCIDO')$/.test(code.slice(...node.arguments[0].range))) loose.push(`${node.loc.start.line}: t() necesita un texto literal`); }
       else {
         const given = node.arguments[1]?.properties?.map((p) => p.key.name) ?? [];
         keys.push({ key, given, line: node.loc.start.line });

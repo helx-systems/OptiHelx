@@ -75,12 +75,23 @@ describe('deshacer lo que quedo a la mitad', () => {
   });
 
   it('un valor que no existia y sigue sin existir ya esta como antes', async () => {
-    const missing = () => ({ code: 1, stderr: 'no existe' });
+    // La clave se lee y el valor no esta entre los suyos.
+    const missing = (_c, args) => (args[0] === 'query' && !args.includes('/v') ? { stdout: `\r\n${args[1]}\r\n    Otro    REG_SZ    x\r\n` } : { code: 1, stderr: 'no existe' });
     await cutShort('gaming', { ...META, previousValue: null });
     assert.ok((await undoLast('gaming', missing)).undoneAt);
     const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\App';
     await cutShort('startup', { target: RUN, previousValue: null, newValue: 'a.exe' });
     assert.ok((await undoLast('startup', missing)).undoneAt);
+    // Tampoco existe la clave: no aparece en la que la contiene.
+    await cutShort('gaming', { ...META, previousValue: null });
+    const noKey = (_c, args) => (args[1] === 'HKCU\\Software\\Microsoft' ? { stdout: '\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Otra\r\n' } : { code: 1 });
+    assert.ok((await undoLast('gaming', noKey)).undoneAt);
+    // No poder leer nada no prueba que no exista.
+    for (const [module, target] of [['gaming', META.target], ['startup', RUN]]) {
+      await cutShort(module, { target, previousValue: null, newValue: 'a.exe' });
+      await assert.rejects(undoLast(module, () => ({ code: 1, stderr: 'Acceso denegado' })), /No se pudo deshacer/, module);
+      assert.equal(last(module).unconfirmed, true);
+    }
     // Aplicado de verdad y que ahora no se deja borrar: eso si es un fallo.
     await guard('x', async () => ({ code: 0 }), { ...META, previousValue: null });
     await assert.rejects(undoLast('gaming', missing), /No se pudo deshacer/);

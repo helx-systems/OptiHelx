@@ -154,7 +154,7 @@ const REVERTERS = {
       // Se habia reactivado: se quita otra vez y vuelve a la lista de deshabilitados.
       // El tipo se lee antes de borrar porque las filas viejas no lo guardaron.
       const current = await spawnCapture('reg', ['query', key, '/v', valueName]);
-      if (change.unconfirmed && current.code !== 0) return { ok: true, detail: null };
+      if (change.unconfirmed && current.code !== 0 && await isAbsent(key, valueName)) return { ok: true, detail: null };
       // La accion lo nombra; el del registro puede ser el que dejo un deshacer de la 1.6.0.
       const valueType = change.action?.match(/\((REG_[A-Z_]+)\)$/)?.[1] || current.stdout.match(/\s{2,}(REG_[A-Z_]+)\s{2,}/)?.[1] || change.valueType || 'REG_SZ';
       const r = await spawnCapture('reg', ['delete', key, '/v', valueName, '/f']);
@@ -176,14 +176,27 @@ const REVERTERS = {
 // El bloqueo de anuncios escribia el archivo hosts con un permiso y un script que ya no existen.
 const adblockNote = () => t('El bloqueo de anuncios se retiró de la app. Para quitarlo, abre el archivo hosts como administrador y borra lo que hay entre las dos líneas "OPTIMIZADOR ADBLOCK".');
 
+/** Que `reg` no lo lea puede ser falta de permiso: solo no existe si lo que lo contiene se lee y no esta. */
+async function isAbsent(key, valueName) {
+  const r = await spawnCapture('reg', ['query', key, ...(valueName ? [] : ['/ve'])]);
+  if (r.code !== 0) return isKeyMissing(key);
+  if (!valueName) return NO_VALUE.test(defaultRow(r.stdout)[2]?.trim() ?? '');
+  return !r.stdout.split(/\r?\n/).some((line) => line.trim().toLowerCase().startsWith(`${valueName}    REG_`.toLowerCase()));
+}
+
+async function isKeyMissing(key) {
+  const [parent, name] = splitRegTarget(key);
+  if (!name) return false;
+  const r = await spawnCapture('reg', ['query', parent]);
+  if (r.code !== 0) return isKeyMissing(parent);
+  return !r.stdout.split(/\r?\n/).some((line) => line.trim().toLowerCase().endsWith(`\\${name}`.toLowerCase()));
+}
+
 /** Quita un valor que antes no existia. Si el cambio quedo a la mitad y no llego a escribirlo, ya esta como antes. */
 async function deleteValue(change, key, which) {
   const r = await spawnCapture('reg', ['delete', key, ...which, '/f']);
   if (r.code === 0) return { ok: true, detail: null };
-  if (change.unconfirmed) {
-    const now = await spawnCapture('reg', ['query', key, ...which]);
-    if (now.code !== 0 || NO_VALUE.test(defaultRow(now.stdout)[2]?.trim() ?? '')) return { ok: true, detail: null };
-  }
+  if (change.unconfirmed && await isAbsent(key, which[1])) return { ok: true, detail: null };
   return { ok: false, detail: errText(r) };
 }
 

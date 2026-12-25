@@ -90,6 +90,8 @@ if ($s.TargetPath -ne $env:UPDATE_EXE) { exit 1 }`;
  * esta app: si todo va bien, no llega a volver. A disco solo llega si la huella coincide.
  */
 export async function installUpdate(installer, io) {
+  const pending = unfinished();
+  if (pending) throw new Error(pending.error);
   const file = await download(installer, io).catch((err) => { throwIfCancelled(); throw err; });
   throwIfCancelled();
 
@@ -157,17 +159,22 @@ const CAUSES = {
   opens: ({ version, current }) => t('La versión {version} se instaló, pero no llegó a abrirse. Se recuperó la versión {current}.', { version, current }),
 };
 
+const read = (name) => { const file = join(DIR, name); return existsSync(file) ? readFileSync(file, 'utf-8').split('\n') : null; };
+
+/** Con los dos archivos, la vuelta atras no pudo terminar: el actualizador los necesita para retomarla. */
+function unfinished() {
+  const version = existsSync(RUNNING) && read('result.txt')?.[1];
+  return version ? { version, error: t('La actualización a {version} falló y quedó a medias. Reinicia el equipo para que termine de volver a la versión anterior.', { version }) } : null;
+}
+
 /** Como termino la actualizacion que cerro la app, para contarlo al volver a abrir. */
 export function endedUpdate() {
-  const read = (name) => { const file = join(DIR, name); return existsSync(file) ? readFileSync(file, 'utf-8').split('\n') : null; };
   const failed = read('result.txt');
   if (failed) {
     const [cause, code] = failed[0].split(' ');
     const version = failed[1];
-    // Con los dos archivos, la vuelta atras no pudo terminar: el actualizador los necesita para retomarla.
-    if (existsSync(RUNNING)) {
-      return [{ key: 'app-update', meta: { version }, error: t('La actualización a {version} falló y quedó a medias. Reinicia el equipo para que termine de volver a la versión anterior.', { version }) }];
-    }
+    const pending = unfinished();
+    if (pending) return [{ key: 'app-update', meta: { version }, error: pending.error }];
     rmSync(join(DIR, 'result.txt'), { force: true });
     const error = (CAUSES[cause] ?? CAUSES.opens)({ version, code, current: VERSION });
     return [{ key: 'app-update', meta: { version }, error }];

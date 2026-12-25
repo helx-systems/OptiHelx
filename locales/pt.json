@@ -287,16 +287,13 @@
   "Simular Perfil": "Simular perfil",
   "Activar Perfil": "Ativar perfil",
   "Busca actualizaciones de winget, pip, npm y Chocolatey. No instala nada sin tu confirmación.": "Procura atualizações do winget, pip, npm e Chocolatey. Não instala nada sem a sua confirmação.",
-  "Mide espacio recuperable en temporales, caché de navegadores, descargas y papelera. Solo lectura.": "Mede o espaço recuperável em arquivos temporários, cache dos navegadores, downloads e Lixeira. Somente leitura.",
   "Mide las cachés y busca proyectos donde marques abajo. Solo lectura. Un disco entero puede tardar uno o dos minutos.": "Mede os caches e procura projetos nos locais que você marcar abaixo. Somente leitura. Um disco inteiro pode levar um ou dois minutos.",
   "Revisa el almacén de componentes (DISM) y los archivos protegidos (SFC). Puede tardar hasta 15 minutos; \"Escanear Todo\" omite SFC.": "Verifica o repositório de componentes (DISM) e os arquivos protegidos (SFC). Pode levar até 15 minutos; \"Escanear Tudo\" ignora o SFC.",
   "Analiza programas, servicios y tareas que se inician con tu sesión. Deshabilitar es reversible.": "Analisa programas, serviços e tarefas que iniciam com a sua sessão. A desativação é reversível.",
   "Escanea procesos por consumo de RAM, los clasifica por riesgo (seguro, riesgoso, crítico) y te permite liberar memoria de forma selectiva.": "Escaneia os processos por consumo de RAM, classifica-os por risco (seguro, arriscado, crítico) e permite liberar memória de forma seletiva.",
   "Mide jitter, pérdida, latencia por salto, MTU y DNS. La acción solo limpia la caché DNS: no reduce la latencia.": "Mede jitter, perda de pacotes, latência por salto, MTU e DNS. A ação só limpa o cache DNS: não reduz a latência.",
-  "Lista servicios con inicio automático y separa los de terceros. Permite detener y deshabilitar los que no necesites.": "Lista os serviços com inicialização automática e separa os de terceiros. Permite parar e desativar os que você não precisa.",
   "Muestra el plan de energía activo, estado de batería y consumo estimado. Permite cambiar de plan al instante.": "Mostra o plano de energia ativo, o estado da bateria e o consumo estimado. Permite trocar de plano na hora.",
   "Lista aplicaciones instaladas vía winget y permite desinstalar varias a la vez de forma silenciosa.": "Lista os aplicativos instalados via winget e permite desinstalar vários de uma vez, silenciosamente.",
-  "Revisa 16 ajustes de privacidad (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Verifica 16 configurações de privacidade (telemetria, Cortana, localização etc.) e protege as que você escolher.",
   "Copiar Markdown": "Copiar Markdown",
   "Copiado": "Copiado",
   "No se pudo copiar": "Não foi possível copiar",
@@ -1621,5 +1618,8 @@
   "  En manual: {name}": "  Em manual: {name}",
   "  ERROR pasando a manual {name}: {error}": "  ERRO ao passar {name} para manual: {error}",
   "Resumen: {stopped} detenidos, {disabled} deshabilitados, {manual} en manual, {skipped} omitidos, {errors} errores": "Resumo: {stopped} parados, {disabled} desativados, {manual} em manual, {skipped} ignorados, {errors} erros",
-  "Sin datos: no se pudieron consultar los servicios de Windows.": "Sem dados: não foi possível consultar os serviços do Windows."
+  "Sin datos: no se pudieron consultar los servicios de Windows.": "Sem dados: não foi possível consultar os serviços do Windows.",
+  "Mide espacio recuperable en temporales, cachés de navegadores y shaders, descargas y papelera. Solo lectura.": "Mede o espaço que dá para liberar em temporários, caches de navegadores e shaders, downloads e Lixeira. Somente leitura.",
+  "Lista los servicios de terceros que inician con Windows y señala los de fabricantes. Permite pasarlos a manual o deshabilitarlos.": "Lista os serviços de terceiros que iniciam com o Windows e indica os de fabricantes. Permite passá-los para manual ou desativá-los.",
+  "Revisa 20 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Verifica 20 ajustes de privacidade e pesquisa (telemetria, Cortana, localização, etc.) e protege os que você escolher."
 }

@@ -287,16 +287,13 @@
   "Simular Perfil": "Simulate profile",
   "Activar Perfil": "Apply profile",
   "Busca actualizaciones de winget, pip, npm y Chocolatey. No instala nada sin tu confirmación.": "Looks for winget, pip, npm and Chocolatey updates. Installs nothing without your confirmation.",
-  "Mide espacio recuperable en temporales, caché de navegadores, descargas y papelera. Solo lectura.": "Measures recoverable space in temp files, browser caches, downloads and the Recycle Bin. Read-only.",
   "Mide las cachés y busca proyectos donde marques abajo. Solo lectura. Un disco entero puede tardar uno o dos minutos.": "Measures the caches and looks for projects in the places you check below. Read-only. A whole drive can take a minute or two.",
   "Revisa el almacén de componentes (DISM) y los archivos protegidos (SFC). Puede tardar hasta 15 minutos; \"Escanear Todo\" omite SFC.": "Checks the component store (DISM) and protected files (SFC). It can take up to 15 minutes; \"Scan all\" skips SFC.",
   "Analiza programas, servicios y tareas que se inician con tu sesión. Deshabilitar es reversible.": "Analyzes the programs, services and tasks that start when you sign in. Disabling them is reversible.",
   "Escanea procesos por consumo de RAM, los clasifica por riesgo (seguro, riesgoso, crítico) y te permite liberar memoria de forma selectiva.": "Scans processes by RAM use, sorts them by risk (safe, risky, critical) and lets you free memory selectively.",
   "Mide jitter, pérdida, latencia por salto, MTU y DNS. La acción solo limpia la caché DNS: no reduce la latencia.": "Measures jitter, packet loss, latency per hop, MTU and DNS. The action only clears the DNS cache: it does not lower latency.",
-  "Lista servicios con inicio automático y separa los de terceros. Permite detener y deshabilitar los que no necesites.": "Lists services that start automatically and separates third-party ones. You can stop and disable the ones you do not need.",
   "Muestra el plan de energía activo, estado de batería y consumo estimado. Permite cambiar de plan al instante.": "Shows the active power plan, battery state and estimated draw. You can switch plans instantly.",
   "Lista aplicaciones instaladas vía winget y permite desinstalar varias a la vez de forma silenciosa.": "Lists applications installed through winget and can uninstall several at once, silently.",
-  "Revisa 16 ajustes de privacidad (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Checks 16 privacy settings (telemetry, Cortana, location and more) and hardens the ones you choose.",
   "Copiar Markdown": "Copy Markdown",
   "Copiado": "Copied",
   "No se pudo copiar": "Could not copy",
@@ -1621,5 +1618,8 @@
   "  En manual: {name}": "  Set to manual: {name}",
   "  ERROR pasando a manual {name}: {error}": "  ERROR setting {name} to manual: {error}",
   "Resumen: {stopped} detenidos, {disabled} deshabilitados, {manual} en manual, {skipped} omitidos, {errors} errores": "Summary: {stopped} stopped, {disabled} disabled, {manual} set to manual, {skipped} skipped, {errors} errors",
-  "Sin datos: no se pudieron consultar los servicios de Windows.": "No data: the Windows services could not be queried."
+  "Sin datos: no se pudieron consultar los servicios de Windows.": "No data: the Windows services could not be queried.",
+  "Mide espacio recuperable en temporales, cachés de navegadores y shaders, descargas y papelera. Solo lectura.": "Measures the space you can free from temp files, browser and shader caches, downloads and the Recycle Bin. Read-only.",
+  "Lista los servicios de terceros que inician con Windows y señala los de fabricantes. Permite pasarlos a manual o deshabilitarlos.": "Lists the third-party services that start with Windows and points out the ones from PC makers. You can set them to manual or disable them.",
+  "Revisa 20 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Checks 20 privacy and search settings (telemetry, Cortana, location, etc.) and hardens the ones you choose."
 }

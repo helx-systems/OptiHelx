@@ -19,16 +19,16 @@ const CleanupBreakdownChart = lazy(() => import('./CleanupBreakdownChart'));
 
 const SCAN_HINTS = {
   updates: t('Busca actualizaciones de winget, pip, npm y Chocolatey. No instala nada sin tu confirmación.'),
-  cleanup: t('Mide espacio recuperable en temporales, caché de navegadores, descargas y papelera. Solo lectura.'),
+  cleanup: t('Mide espacio recuperable en temporales, cachés de navegadores y shaders, descargas y papelera. Solo lectura.'),
   devspace: t('Mide las cachés y busca proyectos donde marques abajo. Solo lectura. Un disco entero puede tardar uno o dos minutos.'),
   integrity: t('Revisa el almacén de componentes (DISM) y los archivos protegidos (SFC). Puede tardar hasta 15 minutos; "Escanear Todo" omite SFC.'),
   startup: t('Analiza programas, servicios y tareas que se inician con tu sesión. Deshabilitar es reversible.'),
   ram: t('Escanea procesos por consumo de RAM, los clasifica por riesgo (seguro, riesgoso, crítico) y te permite liberar memoria de forma selectiva.'),
   network: t('Mide jitter, pérdida, latencia por salto, MTU y DNS. La acción solo limpia la caché DNS: no reduce la latencia.'),
-  services: t('Lista servicios con inicio automático y separa los de terceros. Permite detener y deshabilitar los que no necesites.'),
+  services: t('Lista los servicios de terceros que inician con Windows y señala los de fabricantes. Permite pasarlos a manual o deshabilitarlos.'),
   power: t('Muestra el plan de energía activo, estado de batería y consumo estimado. Permite cambiar de plan al instante.'),
   apps: t('Lista aplicaciones instaladas vía winget y permite desinstalar varias a la vez de forma silenciosa.'),
-  privacy: t('Revisa 16 ajustes de privacidad (telemetría, Cortana, ubicación, etc.) y protege los que elijas.'),
+  privacy: t('Revisa 20 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.'),
 };
 
 /** Ultimo reporte del modulo. Al recargar conserva el que ya se ve. */

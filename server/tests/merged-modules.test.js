@@ -29,7 +29,7 @@ describe('servicios de fabricante, dentro de Servicios', () => {
     service('VendorSvc', 'Auto', 'C:\\Vendor\\svc.exe'),
     service('VendorManual', 'Manual', 'C:\\Vendor\\manual.exe'),
     service('Spooler', 'Auto', 'C:\\Windows\\System32\\spoolsv.exe'),
-    service('WinDefend', 'Auto', 'C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe'),
+    service('WinDefend', 'Auto', 'C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe', 'Dell SupportAssist Agent'), // protegido aunque se llame como uno de fabricante
   ];
 
   it('el escaneo ofrece tambien los que viven en la carpeta de Windows y los que ya estan en manual', async () => {

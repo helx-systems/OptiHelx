@@ -13,7 +13,7 @@ import { t } from '../../locales/i18n.js';
 
 export function parseSfcVerify(stdout) {
   if (!stdout || typeof stdout !== 'string') return 'DESCONOCIDO';
-  const text = stdout.toLowerCase();
+  const text = stdout.toLowerCase().replace(/\s+/g, ' '); // SFC corta las lineas al ancho de la consola
 
   // Dice que no encontro nada, pero que los datos con que compara estan dañados.
   if (/cannot guarantee|no puede garantizar/.test(text)) return 'DESCONOCIDO';

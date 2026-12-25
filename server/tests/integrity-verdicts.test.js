@@ -17,6 +17,12 @@ it('SFC: reconoce lo que dice /verifyonly, no solo lo que dice /scannow', () => 
   for (const [verdict, texts] of Object.entries(verdicts)) for (const text of texts) assert.equal(parseSfcVerify(`\r\n${text}\r\n`), verdict, text);
 });
 
+it('SFC: la frase llega partida al ancho de la consola', () => {
+  // Copiado de un Windows 11 en español.
+  assert.equal(parseSfcVerify('Se completó la comprobación de 100%.\r\n\r\r\n\r\r\nProtección de recursos de Windows no encontró ninguna infracción\r\r\n\r\nde integridad.\r\r\n'), 'INTEGRO');
+  assert.equal(parseSfcVerify('Protección de recursos de Windows encontró infracciones de\r\r\n\r\nintegridad. Para las reparaciones'), 'ARCHIVOS_CORRUPTOS');
+});
+
 it('DISM: el estado llega como codigo, igual en cualquier idioma', async () => {
   for (const [said, verdict] of [['Healthy', 'SALUDABLE'], ['Repairable', 'REPARABLE'], ['NonRepairable', 'CORRUPTO'], ['', 'DESCONOCIDO'], ['otra cosa', 'DESCONOCIDO']]) {
     fakeWindows(() => ({ stdout: `${said}\r\n` }));

@@ -51,14 +51,14 @@ it('el escaneo programado corre con la app cerrada, y dice por que fallo', { ski
   const said = join(root, 'said.txt');
   const script = join(app, 'scripts', 'Notify.ps1');
   const text = readFileSync(script, 'utf-8');
-  const quiet = text.replace(/\[System\.Windows\.Forms\.MessageBox\]::Show\(\$text, \$title\) \| Out-Null/, `Set-Content -LiteralPath '${said}' -Value $text -Encoding UTF8`);
+  const quiet = text.replace(/\[System\.Windows\.Forms\.MessageBox\]::Show\(\$text, \$title\) \| Out-Null/, `Set-Content -LiteralPath $env:OHX_SAID -Value $text -Encoding UTF8`);
   assert.notEqual(quiet, text);
   writeFileSync(script, quiet);
   const { OPTIHELX_DATA_DIR: _a, OPTIMIZADOR_DATA_DIR: _b, ...env } = process.env;
   const scan = (cli) => {
     rmSync(said, { force: true });
     writeFileSync(join(app, 'server', 'cli.js'), cli);
-    const run = spawnSync('pwsh', ['-ep', 'Bypass', '-nop', '-w', 'Hidden', '-File', script, '-Module', 'privacy', '-Port', '59999'], { env: { ...env, APPDATA: appData }, encoding: 'utf-8', timeout: 30000 });
+    const run = spawnSync('pwsh', ['-ep', 'Bypass', '-nop', '-w', 'Hidden', '-File', script, '-Module', 'privacy', '-Port', '59999'], { env: { ...env, APPDATA: appData, OHX_SAID: said }, encoding: 'utf-8', timeout: 30000 });
     return { code: run.status, said: existsSync(said) ? readFileSync(said, 'utf-8') : run.stderr + run.stdout };
   };
   const ok = scan(`if (process.argv.slice(2).join(' ') !== 'scan privacy --json' || !process.env.OPTIHELX_DATA_DIR) process.exit(9); console.log(JSON.stringify({ lastScan: 'x', total: 16, hardened: 3 }));`);

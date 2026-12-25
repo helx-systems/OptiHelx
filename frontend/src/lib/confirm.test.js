@@ -37,6 +37,13 @@ describe('confirmar antes de aplicar', () => {
     assert.equal(getAsk(), null);
   });
 
+  it('el punto de restauracion solo se pide si se eligio', async () => {
+    await start();
+    receive('job', job('j1', 'done', { plan: PLAN }));
+    await apply(true);
+    assert.deepEqual(sent[1], ['/action/ram', { processes: '7', restorePoint: true }]);
+  });
+
   it('cancelar no ejecuta nada', async () => {
     await start();
     receive('job', job('j1', 'done', { plan: PLAN }));

@@ -163,7 +163,7 @@ const read = (name) => { const file = join(DIR, name); return existsSync(file) ?
 
 /** Con los dos archivos, la vuelta atras no pudo terminar: el actualizador los necesita para retomarla. */
 function unfinished() {
-  const version = existsSync(RUNNING) && read('result.txt')?.[1];
+  const version = existsSync(join(DIR, 'result.txt')) && read('running.txt')?.[1];
   return version ? { version, error: t('La actualización a {version} falló y quedó a medias. Reinicia el equipo para que termine de volver a la versión anterior.', { version }) } : null;
 }
 
@@ -174,7 +174,7 @@ export function endedUpdate() {
     const [cause, code] = failed[0].split(' ');
     const version = failed[1];
     const pending = unfinished();
-    if (pending) return [{ key: 'app-update', meta: { version }, error: pending.error }];
+    if (pending) return [{ key: 'app-update', meta: { version: pending.version }, error: pending.error }];
     rmSync(join(DIR, 'result.txt'), { force: true });
     const error = (CAUSES[cause] ?? CAUSES.opens)({ version, code, current: VERSION });
     return [{ key: 'app-update', meta: { version }, error }];

@@ -138,7 +138,9 @@ describe('actualizar la app', () => {
   it('con una vuelta atras a medias no empieza otra: borraria la copia buena', async () => {
     const files = [join(dataDir, 'updates', 'running.txt'), join(dataDir, 'updates', 'result.txt'), join(installed, '_optihelx_previous', 'OptiHelx.exe')];
     mkdirSync(join(dataDir, 'updates'), { recursive: true });
-    for (const file of files) writeFileSync(file, 'opens\n98.0.0');
+    for (const file of files) writeFileSync(file, 'C:\\x.exe\n98.0.0');
+    writeFileSync(files[1], ''); // con el disco lleno se crea, pero vacio
+    assert.match(endedUpdate()[0].error, /98\.0\.0.*quedó a medias/);
     await assert.rejects(installUpdate({ name: NAME }, {}), /98\.0\.0.*quedó a medias.*Reinicia/);
     assert.deepEqual(files.map(existsSync), [true, true, true]);
     assert.deepEqual(calls, []);

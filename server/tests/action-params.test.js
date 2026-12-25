@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { runGamingActionNative } from '../lib/gaming.js';
 import { runIntegrityActionNative } from '../lib/integrity.js';
 import { runContextMenuActionNative } from '../lib/contextmenu.js';
-import { runOemDebloatActionNative } from '../lib/oemdebloat.js';
-import { runSearchIndexActionNative } from '../lib/searchindex.js';
 import { runStartupActionNative } from '../lib/startup.js';
 import { runServicesActionNative } from '../lib/services.js';
 import { runAppsActionNative } from '../lib/apps.js';
@@ -39,28 +37,6 @@ describe('Validación de ejecución de acciones con parámetros (Módulos activo
 
     await assert.rejects(
       async () => runContextMenuActionNative({ DRY_RUN: 'true', HANDLERS: '' }, () => {}),
-      { statusCode: 400 },
-    );
-  });
-
-  it('oemdebloat: ejecuta en dryRun con SERVICES seleccionados y MODE', async () => {
-    const logs = [];
-    await runOemDebloatActionNative({ DRY_RUN: 'true', SERVICES: 'TestOemService', MODE: 'demand' }, (msg) => logs.push(msg));
-    assert.ok(logs.some((l) => l.includes('Iniciando optimización de servicios OEM')));
-
-    await assert.rejects(
-      async () => runOemDebloatActionNative({ DRY_RUN: 'true', SERVICES: '' }, () => {}),
-      { statusCode: 400 },
-    );
-  });
-
-  it('searchindex: ejecuta en dryRun con SETTINGS seleccionados válidos', async () => {
-    const logs = [];
-    await runSearchIndexActionNative({ DRY_RUN: 'true', SETTINGS: 'disablewebsearch' }, (msg) => logs.push(msg));
-    assert.ok(logs.some((l) => l.includes('Iniciando optimización de directivas de Windows Search')));
-
-    await assert.rejects(
-      async () => runSearchIndexActionNative({ DRY_RUN: 'true', SETTINGS: '' }, () => {}),
       { statusCode: 400 },
     );
   });

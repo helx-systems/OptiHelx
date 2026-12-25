@@ -15,8 +15,7 @@ const { app, SCAN_HANDLERS, ACTION_HANDLERS } = await import('../server.js');
 const jobs = await import('../lib/jobs.js');
 const shared = await import('../lib/shared.js');
 const { STEP_HANDLERS } = await import('../lib/profiles.js');
-const { deleteDirectoryContents } = await import('../lib/shadercache.js');
-const { deleteOldDownloads } = await import('../lib/cleanup.js');
+const { deleteOldDownloads, removeDirContents } = await import('../lib/cleanup.js');
 const { runSmartDiskActionNative } = await import('../lib/smartdisk.js');
 const { startJob, cancelJob, normalizeProgress } = jobs;
 const { makeGuard, finishReport, prepareReport, loadItems, spawnCapture, isCancelled, readChanges } = shared;
@@ -175,7 +174,7 @@ describe('resultado honesto', () => {
     const dir = join(dataDir, 'cache');
     mkdirSync(dir, { recursive: true });
     for (let i = 0; i < 5; i++) writeFileSync(join(dir, `${i}.bin`), 'x');
-    const { job, done } = startJob({ key: 'x', run: async (io) => { await untilAborted(io); await deleteDirectoryContents(dir, false, () => {}); } });
+    const { job, done } = startJob({ key: 'x', run: async (io) => { await untilAborted(io); await removeDirContents(dir); } });
     cancelJob(job.id);
     await done;
     assert.ok(existsSync(join(dir, '0.bin')) && existsSync(join(dir, '4.bin')));

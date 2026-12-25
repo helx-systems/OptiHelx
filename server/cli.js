@@ -9,7 +9,6 @@ import { releaseLock, waitForLock } from './lib/lock.js';
 import { runCleanupActionNative } from './lib/cleanup.js';
 import { runRamActionNative } from './lib/ram.js';
 import { runSmartDiskActionNative } from './lib/smartdisk.js';
-import { runShaderCacheActionNative } from './lib/shadercache.js';
 import { runNetworkActionNative } from './lib/network.js';
 import { startLanguage } from './lib/language.js';
 import { t } from '../locales/i18n.js';
@@ -159,8 +158,8 @@ async function main() {
 
   if (command === 'shaders') {
     logProgress(t('Purgando caché de sombreadores GPU (dryRun: {isDryRun})...', { isDryRun }));
-    const res = await runShaderCacheActionNative(
-      { DRY_RUN: isDryRun ? 'true' : 'false' },
+    const res = await runCleanupActionNative(
+      { DRY_RUN: isDryRun ? 'true' : 'false', CLEAN_CATEGORIES: 'shaderCache' },
       (line) => logProgress(`  ${line}`),
     );
     if (isJson) {

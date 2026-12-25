@@ -402,6 +402,7 @@ function getBrowsers() {
 
 export function getSafeTargets() {
   const localAppData = process.env.LOCALAPPDATA || '';
+  const appData = process.env.APPDATA || '';
   const userProfile = process.env.USERPROFILE || '';
   const programData = process.env.ProgramData || 'C:\\ProgramData';
 
@@ -446,6 +447,8 @@ export function getSafeTargets() {
         join(localAppData, 'D3DSCache'),
         join(localAppData, 'NVIDIA', 'DXCache'),
         join(localAppData, 'NVIDIA', 'GLCache'),
+        join(appData, 'NVIDIA', 'ComputeCache'),
+        join(localAppData, 'AMD', 'DxcCache'),
         join(localAppData, 'AMD', 'DxCache'),
         join(localAppData, 'Intel', 'ShaderCache'),
       ],
@@ -573,7 +576,10 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
   summary.shader_cache = { total_mb: shaderMB, error: false };
   grandTotalMB += shaderMB;
   lines.push(line(t('## Cachés de Shaders GPU ({shaderMB} MB)', { shaderMB })));
-  lines.push(line(`- DirectX / Vulkan / NVIDIA / AMD / Intel: ${shaderMB} MB`));
+  for (const p of targets.shaderCache.paths) {
+    const size = await getDirSizeMB(p);
+    if (size > 0) lines.push(line(`- \`${p}\`: ${size} MB`));
+  }
   lines.push(line(''));
 
   // 6. Navegadores
@@ -721,14 +727,14 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
     if (LOG_LABELS[cat]) {
       const r = await cleanTarget(targets[cat], dryRun);
       const size = `${toMB(r.freedBytes).toFixed(1)} MB (${countOf(r.deleted)})`;
+      totalFreedBytes += r.freedBytes;
+      totalDeletedFiles += r.deleted;
       if (dryRun) {
         writeLog(t('[SIMULACION] {category}: se liberarian ~{size}', { category: LOG_LABELS[cat], size }));
         if (r.errors) writeLog(t('  {items} sin permiso de lectura: se quedan como están.', { items: countOf(r.errors) }));
         if (r.deleted) planChange('cleanup', t('{name}: borrar {size}', { name: targets[cat].name, size }), false);
       } else {
-        totalFreedBytes += r.freedBytes;
         totalErrors += r.errors;
-        totalDeletedFiles += r.deleted;
         writeLog(t('{category}: liberados {size}', { category: LOG_LABELS[cat], size }));
       }
     }
@@ -739,6 +745,8 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
         writeLog(reportRecycle({ ok: false, error: t('el disco {drive} no está conectado', { drive: cat.slice(8) }) }));
       } else if (dryRun) {
         const rb = await measureRecycleBin(drive);
+        totalFreedBytes += rb.bytes;
+        totalDeletedFiles += rb.count;
         if (!rb.ok) writeLog(`${drive} ${reportRecycle(rb)}`);
         else writeLog(`${drive} ` + t('[SIMULACION] Papelera: se vaciarian {count} elementos (~{mb} MB). ESTO NO SE PUEDE DESHACER.', { count: rb.count, mb: rb.mb }));
         if (rb.count) planChange('cleanup', t('Vaciar la Papelera del disco {drive} ({mb} MB, {items})', { drive, mb: rb.mb.toFixed(1), items: countOf(rb.count) }), false);
@@ -755,6 +763,7 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
       const ageDays = envVars.DOWNLOADS_AGE_DAYS ? Number(envVars.DOWNLOADS_AGE_DAYS) : 30;
       if (dryRun) {
         const r = await deleteOldDownloads(ageDays, { dryRun: true });
+        totalDeletedFiles += r.files.length;
         if (r.error) writeLog(reportDownloads(r));
         else writeLog(t('[SIMULACION] Descargas antiguas (> {ageDays} dias): {length} archivos detectados', { ageDays, length: r.files.length }));
         for (const f of r.files.slice(0, 20)) writeLog(`  - ${f.name} (${f.mb} MB)`);
@@ -785,4 +794,5 @@ export async function runCleanupActionNative(envVars, onOutput, onProgress) {
   if (totalErrors > 0 && totalDeletedFiles === 0) reportFailure(t('Limpieza: no se borró nada; {totalErrors} elemento(s) en uso o sin permiso', { totalErrors }));
   const errorSuffix = totalErrors > 0 ? t(' | {totalErrors} elemento(s) quedaron sin borrar porque están en uso o sin permiso', { totalErrors }) : '';
   writeLog(t('=== Limpieza de Disco - Fin ({result}{errorSuffix}) ===', { result: dryRun ? t('Simulacion completada') : t('Liberados {totalFreedMB} MB en total', { totalFreedMB }), errorSuffix }));
+  return { ok: totalErrors === 0 || totalDeletedFiles > 0, dryRun, freedMB: totalFreedMB, deletedFiles: totalDeletedFiles, errors: totalErrors };
 }

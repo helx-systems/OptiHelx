@@ -102,7 +102,6 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
 
   // Estos modulos solo aceptan lo que ofrecio el ultimo escaneo.
   const SCANNED = {
-    oemdebloat: [{ serviceName: 'TestService' }],
     contextmenu: [{ regPath: 'HKCR\\*\\shellex\\ContextMenuHandlers\\Test' }],
     services: [{ name: 'Spooler' }],
     apps: [{ id: 'FakeApp.FakeApp' }],
@@ -112,9 +111,7 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
   };
   const testModules = [
     { mod: 'gaming', body: { dryRun: true, settings: 'gamemode' } },
-    { mod: 'searchindex', body: { dryRun: true, settings: 'disablewebsearch' } },
     { mod: 'integrity', body: { dryRun: true, actions: 'winsxs_cleanup' } },
-    { mod: 'oemdebloat', body: { dryRun: true, services: 'TestService', mode: 'demand' } },
     { mod: 'contextmenu', body: { dryRun: true, handlers: 'HKCR\\*\\shellex\\ContextMenuHandlers\\Test' } },
     { mod: 'services', body: { dryRun: true, services: 'Spooler' } },
     { mod: 'apps', body: { dryRun: true, apps: 'FakeApp.FakeApp' } },
@@ -124,7 +121,6 @@ describe('E2E QA Suite — Verificación Segura (Zero Destructive Changes / dryR
     { mod: 'startup', body: { dryRun: true, programs: ['TestProg'] } },
     { mod: 'ram', body: { dryRun: true, processes: '1234', cleanMode: 'soft', minRamMB: 50 } },
     { mod: 'smartdisk', body: { dryRun: true, actions: 'trim_all' } },
-    { mod: 'shadercache', body: { dryRun: true, caches: 'directx' } },
     { mod: 'updates', body: { dryRun: true, packages: 'Obsidian.Obsidian' } },
     { mod: 'devspace', body: { dryRun: true, builds: ['C:\\no-existe\\target'] } },
   ];

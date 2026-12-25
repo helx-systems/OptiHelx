@@ -12,7 +12,8 @@
 
 .PARAMETER Module
     Clave del modulo: updates, cleanup, startup, ram, network, services, power,
-    apps o privacy.
+    apps o privacy. Una tarea creada antes de la 1.17.0 puede traer un nombre que
+    se unio a otro.
 
 .PARAMETER Port
     Puerto del backend local. Por defecto 3001.
@@ -27,6 +28,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$merged = @{ searchindex = 'privacy'; shadercache = 'cleanup'; oemdebloat = 'services' }
+if ($merged[$Module]) { $Module = $merged[$Module] }
 $base = "http://127.0.0.1:$Port"
 . (Join-Path $PSScriptRoot 'Language.ps1')
 . (Join-Path $PSScriptRoot 'Cli.ps1')

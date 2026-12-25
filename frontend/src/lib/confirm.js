@@ -37,7 +37,7 @@ export function review(current, jobs) {
 }
 
 // Lo que recupera un punto de restauracion: ajustes y programas, no archivos borrados ni procesos.
-export const RESTORABLE = new Set(['apps', 'updates', 'startup', 'services', 'privacy', 'gaming', 'integrity', 'contextmenu', 'oemdebloat', 'searchindex']);
+export const RESTORABLE = new Set(['apps', 'updates', 'startup', 'services', 'privacy', 'gaming', 'integrity', 'contextmenu']);
 
 export function apply(restorePoint = false) {
   if (!ask || review(ask, getJobs()).status !== 'ready') return undefined;

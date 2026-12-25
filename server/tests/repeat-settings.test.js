@@ -8,11 +8,10 @@ import assert from 'node:assert/strict';
 
 const { runPrivacyActionNative } = await import('../lib/privacy.js');
 const { runGamingActionNative } = await import('../lib/gaming.js');
-const { runSearchIndexActionNative, runSearchIndexScanNative } = await import('../lib/searchindex.js');
 const { runServicesActionNative } = await import('../lib/services.js');
 const { runPowerActionNative } = await import('../lib/power.js');
 const { runSmartDiskActionNative } = await import('../lib/smartdisk.js');
-const { collectFailures, MODULES, loadJsonSafe, readChanges } = await import('../lib/shared.js');
+const { collectFailures, readChanges } = await import('../lib/shared.js');
 
 const dword = (args, n) => ({ stdout: `\r\nHKEY\\x\r\n    ${args[3]}    REG_DWORD    0x${n.toString(16)}\r\n` });
 const run = (fn, env) => collectFailures(() => (env ? fn(env, () => {}) : fn(() => {})));
@@ -21,7 +20,7 @@ const writes = () => calls.filter((c) => /^(reg add|sc\.exe config|powercfg \/se
 const SETTINGS = [
   ['privacy', runPrivacyActionNative, { SETTINGS: 'telemetry' }, 0],
   ['gaming', runGamingActionNative, { SETTINGS: 'hags' }, 2],
-  ['searchindex', runSearchIndexActionNative, { SETTINGS: 'preventlowdisk' }, 5000],
+  ['privacy', runPrivacyActionNative, { SETTINGS: 'preventlowdisk' }, 5000],
 ];
 
 describe('ajustes de registro', () => {
@@ -53,13 +52,6 @@ describe('ajustes de registro', () => {
 });
 
 describe('el resto de lo que guarda un valor anterior', () => {
-  it('busqueda: lo ya aplicado se ve aplicado al escanear', async () => {
-    fakeWindows((_c, args) => (args[0] !== 'query' || !args[3] ? {} : dword(args, { PreventIndexingLowDiskSpaceMB: 5000, AllowIndexingEncryptedStoresOrItems: 0 }[args[3]] ?? 7)));
-    await run(runSearchIndexScanNative);
-    const { optimizedCount, pendingCount } = loadJsonSafe(join(MODULES.searchindex.dir, 'reports', MODULES.searchindex.countsFile));
-    assert.deepEqual([optimizedCount, pendingCount], [2, 2]);
-  });
-
   it('servicio con inicio retrasado: deshacer lo devuelve retrasado', async () => {
     fakeWindows((_c, args) => (args[0] === 'qc' ? { stdout: scQc('VendorSvc', 'Vendor', '2   AUTO_START  (DELAYED)') } : {}));
     await run(runServicesActionNative, { SERVICES: 'VendorSvc' });

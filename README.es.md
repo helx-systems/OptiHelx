@@ -2,7 +2,7 @@
 
 [English](README.md) · **Español**
 
-OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 17 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2) o en el navegador.
+OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 14 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2) o en el navegador.
 
 > Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red para buscar una versión nueva en GitHub al abrirse (se puede apagar en Configuración), para usar los gestores de paquetes oficiales y para medir tu conexión cuando escaneas Red. [PRIVACY.md](PRIVACY.md) (en inglés) enumera cada conexión.
 
@@ -11,21 +11,18 @@ OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Wi
 | Módulo | Qué hace |
 |---|---|
 | Update Checker | Busca actualizaciones en winget (apps y drivers), pip, npm global y Chocolatey en paralelo. |
-| Disk Cleanup | Escanea y limpia archivos temporales de más de 24 horas, la papelera de reciclaje del usuario actual, cachés de desarrollo (`uv`, `pnpm`, `cargo`) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
+| Disk Cleanup | Escanea y limpia archivos temporales de más de 24 horas, la papelera de reciclaje del usuario actual, cachés de desarrollo (`uv`, `pnpm`, `cargo`), de shaders de la GPU (DirectX, NVIDIA, AMD, Intel) y de navegadores (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Los archivos antiguos de Descargas se envían a la Papelera, no se borran. |
 | Startup Optimizer | Audita y deshabilita programas de inicio, servicios automáticos y tareas de inicio de sesión. Guarda un manifiesto para reactivarlos y admite `dryRun`. |
 | RAM Optimizer | Muestra el consumo de memoria por proceso y clasifica los procesos por riesgo: seguro, riesgoso o crítico para el sistema. |
 | Network Optimizer | Revisa conectividad, latencia, tamaño de la caché DNS y adaptadores de red. Permite purgar y volver a registrar. |
-| Services Optimizer | Lista los servicios automáticos y separa los de Microsoft de los de terceros. Permite detener y deshabilitar los que elijas. |
+| Services Optimizer | Lista los servicios automáticos y separa los de Microsoft de los de terceros, y señala los de fabricantes (Dell, HP, Lenovo, ASUS, Razer, Corsair). Permite pasar a manual los que elijas, o detenerlos y deshabilitarlos. |
 | Power Optimizer | Muestra el plan de energía activo, la batería y el consumo estimado. Cambia de plan y registra el cambio para poder deshacerlo. |
 | App Manager | Lista las aplicaciones instaladas con winget y las desinstala en silencio por lotes. |
-| Privacy Optimizer | Audita y endurece las directivas de privacidad de Windows (telemetría, ID de publicidad, Cortana, sensores, diagnósticos). |
+| Privacy Optimizer | Audita y endurece las directivas de privacidad de Windows (telemetría, ID de publicidad, Cortana, sensores, diagnósticos) y la búsqueda de Windows: límites de indexación y resultados web en el menú Inicio. |
 | Gaming Mode | Ajusta el sistema para juegos: HAGS, GameDVR, optimizaciones de pantalla completa, DirectStorage y prioridad de GPU. |
 | System Integrity | Ejecuta verificaciones y reparaciones del almacén de componentes de Windows con SFC y DISM, con progreso en vivo. |
 | Context Menu | Quita entradas residuales e innecesarias del menú contextual de Windows sin tocar las del sistema. |
-| OEM Debloat | Detecta y desactiva software preinstalado de fabricantes (Dell, HP, Lenovo, ASUS, Acer) sin tocar controladores. |
-| Search Indexer | Ajusta el servicio Windows Search y desactiva los resultados web y de Bing en el menú Inicio. |
 | SSD Health & TRIM | Lee la salud SMART de las unidades físicas, verifica que TRIM esté activo y ejecuta `defrag.exe /O /C`. |
-| GPU Shader Cache | Busca y purga las cachés de sombreadores de DirectX, NVIDIA, AMD e Intel, útil contra los tirones después de actualizar drivers. |
 | Desarrollo | Muestra cuánto ocupa la caché de cada herramienta (npm, pnpm, Yarn, pip, uv, Cargo, Go, Gradle, NuGet, VS Code) y busca carpetas `target` de Rust y `node_modules` en los discos que elijas. Solo ofrece las que su proyecto puede rehacer, y eliges cuáles borrar. |
 
 Todos los módulos siguen el mismo patrón:
@@ -89,19 +86,18 @@ OptiHelx/
 ├── server/
 │   ├── server.js            # Express: rutas, seguridad, rate limiting
 │   ├── cli.js               # CLI sin interfaz
-│   ├── lib/                 # Lógica de los 17 módulos, en Node.js
+│   ├── lib/                 # Lógica de los 14 módulos, en Node.js
 │   │   ├── shared.js        # Whitelist de módulos, validadores, helpers de spawn, historial
 │   │   ├── jobs.js          # Operaciones en curso: avance, cancelación, exclusión
 │   │   ├── changes.js       # Deshacer cambios aplicados
 │   │   ├── status.js        # Estado consolidado
 │   │   ├── profiles.js      # Perfiles de optimización
 │   │   ├── smartdisk.js     # Módulo SMART y TRIM
-│   │   ├── shadercache.js   # Módulo de caché de sombreadores de GPU
 │   │   ├── devspace.js      # Módulo Desarrollo: cachés y compilados de proyectos
 │   │   └── <modulo>.js      # Un archivo por módulo: escaneo + acción
 │   └── tests/               # Pruebas unitarias y de integración
 ├── frontend/                # React + Vite
-│   ├── src/modules.js       # Registro declarativo de los 17 módulos
+│   ├── src/modules.js       # Registro declarativo de los 14 módulos
 │   ├── src/lib/jobs.js      # Espejo de los trabajos del servidor, por un único stream
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
@@ -161,8 +157,8 @@ El instalador todavía no está firmado, así que Windows SmartScreen puede avis
 
 1. El servidor Express escucha solo en `127.0.0.1`, así que otras máquinas de la LAN o de internet no pueden alcanzarlo.
 2. Los comandos se ejecutan con `spawn()`, arrays de argumentos y sin shell, incluidas las actualizaciones de npm. Los nombres de paquetes npm se validan antes de usarlos.
-3. Solo pueden ejecutarse los 17 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
+3. Solo pueden ejecutarse los 14 módulos registrados en `MODULES`. Cualquier otro nombre de módulo recibe un HTTP 404.
 4. Todo borrado en disco resuelve la ruta con `realpath` y verifica que quede dentro de una carpeta permitida (`%TEMP%`, cachés y similares).
 5. Las acciones de los módulos, los perfiles y Quick Optimize aceptan el flag `dryRun`, que muestra qué cambiaría sin cambiarlo. La app siempre lo corre primero y te pide confirmar el resultado; la línea de comandos aplica directamente, salvo con `--dry-run`. Deshacer un cambio, activar o desactivar una tarea programada, reprogramarla y borrar un registro no tienen simulación.
-6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes. Los cambios anotados por versiones anteriores se siguen pudiendo deshacer, también los de módulos que quitó la 1.6.0 (salvo el bloqueo de anuncios: Historial explica cómo limpiar el archivo hosts).
+6. Los cambios reversibles guardan su valor anterior en `changes.json` y se pueden deshacer uno por uno. Los archivos borrados, las aplicaciones desinstaladas, las actualizaciones y los procesos cerrados no se pueden deshacer; crea un punto de restauración antes de cambios grandes. Los cambios anotados por versiones anteriores se siguen pudiendo deshacer, también los de módulos que quitó la 1.6.0 o unió a otros la 1.17.0 (salvo el bloqueo de anuncios: Historial explica cómo limpiar el archivo hosts).
 7. Los endpoints usan `express-rate-limit` y los headers de seguridad de `helmet`.

@@ -20,10 +20,7 @@ export const ICONS = {
   gaming: 'M6 11h4M8 9v4M15 11h.01M18 11h.01M2 12a5 5 0 0 0 5 5h1a2 2 0 0 1 2 2 3 3 0 0 0 6 0 2 2 0 0 1 2-2h1a5 5 0 0 0 5-5V9a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v3z',
   integrity: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4',
   contextmenu: 'M4 6h16M4 12h16M4 18h10',
-  oemdebloat: 'M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55A1 1 0 0 1 20.38 20H3.62a1 1 0 0 1-.9-1.45L4 16',
-  searchindex: 'M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
   smartdisk: 'M22 12A10 10 0 0 0 12 2v10zM12 22a10 10 0 1 0 0-20v10l7.07 7.07A10 10 0 0 0 12 22z',
-  shadercache: 'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
   // Símbolos específicos para perfiles de optimización
   work: 'M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M12 12v3m-4-3h8',
   battery: 'M5 18H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2m14 0h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2M11 7l-3 5h4l-1 5 4-5h-4l1-5z',
@@ -58,8 +55,8 @@ export const MODULES = {
   },
   cleanup: {
     label: t('Limpieza de disco'),
-    blurb: t('Temporales, caché, descargas y papelera'),
-    description: t('Mide espacio recuperable en archivos temporales, caché de navegadores, descargas antiguas y papelera de reciclaje.'),
+    blurb: t('Temporales, cachés, shaders, descargas y papelera'),
+    description: t('Mide espacio recuperable en archivos temporales, caché de navegadores, shaders de la GPU, descargas antiguas y papelera de reciclaje.'),
     icon: ICONS.cleanup,
     metrics: (d) => [
       { label: t('Temporales'), value: fmtSize(d.temp?.total_mb), tone: tone(d.temp?.total_mb ?? 0, { warn: 1024, danger: 10240 }) },
@@ -110,8 +107,8 @@ export const MODULES = {
   },
   services: {
     label: t('Servicios'),
-    blurb: t('Automáticos, separando Microsoft de terceros'),
-    description: t('Lista servicios con inicio automático separando Microsoft de terceros por ruta de archivo. Permite detener y deshabilitar servicios de terceros que no necesites.'),
+    blurb: t('De terceros y de fabricantes: Dell, HP, Lenovo, ASUS'),
+    description: t('Lista los servicios de terceros que inician con Windows y señala los de fabricantes (Dell, HP, Lenovo, ASUS, Razer, Corsair). Permite pasarlos a manual o detenerlos y deshabilitarlos.'),
     icon: ICONS.services,
     metrics: (d) => [
       { label: t('De terceros'), value: d.thirdPartyTotal ?? 0 },
@@ -157,12 +154,12 @@ export const MODULES = {
   },
   privacy: {
     label: t('Privacidad Integral'),
-    blurb: t('16 ajustes de telemetría, red, permisos y WER'),
-    description: t('Revisa y protege 16 directivas de privacidad de Windows: telemetría, WiFi Sense, Spotlight, apps promocionadas, pre-carga de Edge, diálogos WER, cámara y micrófono.'),
+    blurb: t('19 ajustes de telemetría, búsqueda, red, permisos y WER'),
+    description: t('Revisa y protege 20 directivas de Windows: telemetría, WiFi Sense, Spotlight, apps promocionadas, pre-carga de Edge, diálogos WER, cámara, micrófono, y la indexación y la búsqueda web del menú Inicio.'),
     icon: ICONS.privacy,
     metrics: (d) => [
-      { label: t('Protegidos'), value: `${d.hardenedCount ?? 0} / ${d.totalSettings ?? 16}`,
-        tone: (d.hardenedCount ?? 0) < (d.totalSettings ?? 16) ? 'is-warning' : 'is-success' },
+      { label: t('Protegidos'), value: `${d.hardenedCount ?? 0} / ${d.totalSettings ?? 19}`,
+        tone: (d.hardenedCount ?? 0) < (d.totalSettings ?? 19) ? 'is-warning' : 'is-success' },
     ],
   },
   gaming: {
@@ -203,28 +200,6 @@ export const MODULES = {
       { label: t('Total registradas'), value: d.totalHandlers ?? 0 },
     ],
   },
-  oemdebloat: {
-    label: t('Debloat Fabricantes (OEM)'),
-    blurb: t('Servicios de Dell, HP, Lenovo, ASUS, Razer'),
-    description: t('Identifica y optimiza servicios pesados de telemetría de fabricantes (Dell, HP, Lenovo, ASUS, Razer, Corsair) cambiándolos a inicio manual o desactivándolos.'),
-    icon: ICONS.oemdebloat,
-    metrics: (d) => [
-      { label: t('En inicio automático'), value: d.autoCount ?? 0,
-        tone: tone(d.autoCount ?? 0, { warn: 1, danger: 4 }) },
-      { label: t('Servicios detectados'), value: d.detectedCount ?? 0 },
-    ],
-  },
-  searchindex: {
-    label: t('Indexador & Búsqueda Windows'),
-    blurb: t('Políticas de I/O y CPU de Windows Search'),
-    description: t('Audita y optimiza el consumo de disco y CPU de Windows Search, restringe la indexación de archivos cifrados y desactiva la búsqueda web en el menú inicio.'),
-    icon: ICONS.searchindex,
-    metrics: (d) => [
-      { label: t('Optimizados'), value: `${d.optimizedCount ?? 0}/${d.total ?? 4}`,
-        tone: (d.optimizedCount ?? 0) === (d.total ?? 4) ? 'is-success' : 'is-warning' },
-      { label: t('Pendientes'), value: d.pendingCount ?? 0 },
-    ],
-  },
   smartdisk: {
     label: t('Salud SSD & TRIM'),
     blurb: t('Diagnóstico SMART y Re-Trim Seguro'),
@@ -236,27 +211,19 @@ export const MODULES = {
       { label: t('Saludables'), value: d.healthyCount ?? 0, tone: 'is-success' },
     ],
   },
-  shadercache: {
-    label: t('Caché de Shaders GPU'),
-    blurb: t('DirectX, NVIDIA, AMD e Intel'),
-    description: t('Detecta y purga las cachés de sombreadores GPU acumuladas para recuperar gigabytes de almacenamiento y reducir micro-stuttering en juegos.'),
-    icon: ICONS.shadercache,
-    metrics: (d) => [
-      { label: t('Espacio shaders'), value: `${d.totalMB ?? '0.00'} MB`, tone: tone(Number(d.totalMB ?? 0), { warn: 1024, danger: 4096 }) },
-      { label: t('Archivos'), value: d.totalFiles ?? 0 },
-      { label: t('Ubicaciones'), value: d.locationsFound ?? 0 },
-    ],
-  },
 };
 
 export const MODULE_KEYS = Object.keys(MODULES);
 
-// Los quito la 1.6.0; sus cambios se siguen viendo y deshaciendo en Historial.
+// Los quito la 1.6.0, y la 1.17.0 los unio a otro; sus cambios se siguen viendo y deshaciendo en Historial.
 const RETIRED = {
   adblock: t('Bloqueo de anuncios'),
   networkprivacy: t('Privacidad de red'),
   pagefile: t('Memoria virtual'),
   timers: t('Temporizadores'),
   werfault: t('Informes de errores'),
+  oemdebloat: t('Debloat Fabricantes (OEM)'),
+  searchindex: t('Indexador & Búsqueda Windows'),
+  shadercache: t('Caché de Shaders GPU'),
 };
 export const moduleLabel = (key) => MODULES[key]?.label ?? RETIRED[key] ?? key;

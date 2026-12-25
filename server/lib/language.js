@@ -101,14 +101,13 @@ const APP_TEXTS = {
   cleanup: ['label', 'hint'],
   startup: ['source', 'command'],
   ram: ['desc'],
+  services: ['desc'],
   privacy: ['name', 'desc', 'status'],
   gaming: ['name', 'desc', 'currentLabel'],
   integrity: ['name', 'desc'],
   contextmenu: ['location'],
-  oemdebloat: ['desc'],
-  searchindex: ['name', 'desc', 'currentValue', 'currentLabel'],
   smartdisk: ['name', 'desc'],
-  shadercache: ['name', 'desc'],
+  searchindex: ['name'], // se unio a Privacidad: solo queda su historial
 };
 
 /** Los elementos de un escaneo (una lista, o listas por grupo) en el idioma actual. */

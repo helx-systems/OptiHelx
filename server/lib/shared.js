@@ -133,32 +133,11 @@ export const MODULES = Object.freeze({
     taskName: 'ContextMenu_Monthly',
     logFile: 'optimize-log.txt',
   }),
-  oemdebloat: Object.freeze({
-    dir: join(PROJECT_ROOT, 'oemdebloat-optimizer'),
-    countsFile: 'oemdebloat-counts.json',
-    reportPrefix: 'oemdebloat-report',
-    taskName: 'OemDebloat_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  searchindex: Object.freeze({
-    dir: join(PROJECT_ROOT, 'searchindex-optimizer'),
-    countsFile: 'searchindex-counts.json',
-    reportPrefix: 'searchindex-report',
-    taskName: 'SearchIndex_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
   smartdisk: Object.freeze({
     dir: join(PROJECT_ROOT, 'smartdisk-optimizer'),
     countsFile: 'smartdisk-counts.json',
     reportPrefix: 'smartdisk-report',
     taskName: 'SmartDisk_Monthly',
-    logFile: 'optimize-log.txt',
-  }),
-  shadercache: Object.freeze({
-    dir: join(PROJECT_ROOT, 'shadercache-optimizer'),
-    countsFile: 'shadercache-counts.json',
-    reportPrefix: 'shadercache-report',
-    taskName: 'ShaderCache_Monthly',
     logFile: 'optimize-log.txt',
   }),
   devspace: Object.freeze({
@@ -170,20 +149,19 @@ export const MODULES = Object.freeze({
   }),
 });
 
-export const TASK_TO_MODULE = Object.fromEntries(
-  Object.entries(MODULES).map(([key, mod]) => [mod.taskName, mod]),
-);
-
 export const VALID_MODULES = Object.keys(MODULES);
 
-// Los quito la 1.6.0: ya no escanean ni aplican nada, pero lo que cambiaron sigue en
-// Windows y su diario sigue en disco.
+// Los quito la 1.6.0, y la 1.17.0 los que dicen `into`, que se unieron a otro: ya no escanean ni
+// aplican nada, pero lo que cambiaron sigue en Windows y su diario sigue en disco.
 const RETIRED_MODULES = Object.freeze({
   adblock: Object.freeze({ dir: join(PROJECT_ROOT, 'adblock') }),
   networkprivacy: Object.freeze({ dir: join(PROJECT_ROOT, 'networkprivacy-optimizer') }),
   pagefile: Object.freeze({ dir: join(PROJECT_ROOT, 'pagefile-optimizer') }),
   timers: Object.freeze({ dir: join(PROJECT_ROOT, 'timers-optimizer') }),
   werfault: Object.freeze({ dir: join(PROJECT_ROOT, 'werfault-optimizer') }),
+  oemdebloat: Object.freeze({ dir: join(PROJECT_ROOT, 'oemdebloat-optimizer'), taskName: 'OemDebloat_Monthly', into: 'services' }),
+  searchindex: Object.freeze({ dir: join(PROJECT_ROOT, 'searchindex-optimizer'), taskName: 'SearchIndex_Monthly', into: 'privacy' }),
+  shadercache: Object.freeze({ dir: join(PROJECT_ROOT, 'shadercache-optimizer'), taskName: 'ShaderCache_Monthly', into: 'cleanup' }),
 });
 
 /** Modulos con diario de cambios: los actuales y los retirados que dejaron uno. */
@@ -191,7 +169,12 @@ export const journalModules = () => [
   ...VALID_MODULES,
   ...Object.keys(RETIRED_MODULES).filter((m) => existsSync(join(RETIRED_MODULES[m].dir, 'reports', 'changes.json'))),
 ];
-export const VALID_TASKS = Object.values(MODULES).map((m) => m.taskName);
+
+/** Que modulo escanea cada tarea programada. Las de un modulo que se unio a otro siguen en Windows. */
+export const TASK_MODULE = Object.fromEntries([
+  ...Object.entries(MODULES).map(([key, m]) => [m.taskName, key]),
+  ...Object.values(RETIRED_MODULES).filter((m) => m.into).map((m) => [m.taskName, m.into]),
+]);
 
 // ═══════════════════════════════════════════════════════
 // Security helpers
@@ -233,7 +216,7 @@ export function validateDate(dateStr) {
 
 /** Valida que el parametro :task exista en la whitelist. */
 export function validateTask(task) {
-  if (!VALID_TASKS.includes(task)) {
+  if (!Object.hasOwn(TASK_MODULE, task)) {
     const err = new Error(t('Tarea no permitida'));
     err.statusCode = 404;
     throw err;

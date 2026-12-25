@@ -5,13 +5,12 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.CLI_MODE = 'true';
-const { MODULES, readChanges, writeChanges } = await import('../lib/shared.js');
-const { findDrift } = await import('../lib/drift.js');
+const { readChanges, writeChanges } = await import('../lib/shared.js');
+const { findDrift, reapply } = await import('../lib/drift.js');
 const { undoChange } = await import('../lib/changes.js');
 const { runPrivacyActionNative, PRIVACY_SETTINGS } = await import('../lib/privacy.js');
 const { runGamingActionNative } = await import('../lib/gaming.js');
 const { runServicesActionNative } = await import('../lib/services.js');
-const { runOemDebloatActionNative } = await import('../lib/oemdebloat.js');
 const { app } = await import('../server.js');
 
 const quiet = () => {};
@@ -109,14 +108,27 @@ describe('que ajustes cambiaron', () => {
   it('servicios: compara el tipo de inicio, no si esta detenido, e ignora los desinstalados', async () => {
     svc.set('VendorSvc', 'auto').set('OtroSvc', 'auto').set('ArmouryCrateControlInterface', 'auto');
     await runServicesActionNative({ SERVICES: 'VendorSvc,OtroSvc' }, quiet);
-    await runOemDebloatActionNative({ SERVICES: 'ArmouryCrateControlInterface' }, quiet);
+    await runServicesActionNative({ SERVICES: 'ArmouryCrateControlInterface', MODE: 'demand' }, quiet);
     assert.deepEqual(await names(), []);
     svc.set('VendorSvc', 'delayed-auto').set('ArmouryCrateControlInterface', 'auto');
     svc.delete('OtroSvc');
     const { items, unread } = await findDrift();
-    assert.deepEqual(items.map((i) => [i.module, i.setting, i.expected, i.current]).sort(), [['oemdebloat', 'ArmouryCrateControlInterface', 'demand', 'auto'], ['services', 'VendorSvc', 'disabled', 'delayed-auto']]);
+    assert.deepEqual(items.map((i) => [i.module, i.setting, i.expected, i.current]).sort(), [['services', 'ArmouryCrateControlInterface', 'demand', 'auto'], ['services', 'VendorSvc', 'disabled', 'delayed-auto']]);
     assert.equal(unread, 0);
   });
+});
+
+it('lo que aplico un modulo que se unio a otro se compara, y lo vuelve a aplicar el que lo absorbio', async () => {
+  const web = PRIVACY_SETTINGS.find((s) => s.id === 'disablewebsearch');
+  const row = { id: 0, at: '2026-12-01T00:00:00.000Z', action: 'x', previousValue: null };
+  writeChanges('searchindex', [{ ...row, module: 'searchindex', target: `${web.key}\\${web.value}`, valueType: 'REG_DWORD', newValue: '1' }]);
+  writeChanges('oemdebloat', [{ ...row, module: 'oemdebloat', target: 'Service\\RazerCentralService', previousValue: 'auto', newValue: 'demand' }]);
+  svc.set('RazerCentralService', 'auto');
+  const { items } = await findDrift();
+  assert.deepEqual(items.map((i) => [i.key, i.module, i.setting]).sort(), [['oemdebloat:0', 'services', 'RazerCentralService'], ['searchindex:0', 'privacy', 'disablewebsearch']]);
+  await reapply(items, false, quiet, quiet);
+  assert.deepEqual([svc.get('RazerCentralService'), reg.get(`${web.key}\\${web.value}`.toUpperCase())], ['demand', ['REG_DWORD', '1']]);
+  assert.deepEqual((await findDrift()).items, []);
 });
 
 describe('rutas', () => {
@@ -133,7 +145,7 @@ describe('rutas', () => {
     await protect('ads,location');
     await runGamingActionNative({ SETTINGS: 'gamemode' }, quiet);
     svc.set('ArmouryCrateControlInterface', 'auto');
-    await runOemDebloatActionNative({ SERVICES: 'ArmouryCrateControlInterface', MODE: 'disable' }, quiet);
+    await runServicesActionNative({ SERVICES: 'ArmouryCrateControlInterface', MODE: 'disable' }, quiet);
     reg.clear();
     svc.set('ArmouryCrateControlInterface', 'auto');
     return (await (await fetch(`${base}/changes/drift`)).json()).items;
@@ -156,7 +168,7 @@ describe('rutas', () => {
     assert.equal(job.changes, 2);
     assert.deepEqual([...reg], [[ADS, ['REG_DWORD', '0']]]);
     assert.equal(svc.get('ArmouryCrateControlInterface'), 'disabled');
-    assert.equal(readChanges('oemdebloat').at(-1).previousValue, 'auto');
+    assert.equal(readChanges('services').at(-1).previousValue, 'auto');
     assert.deepEqual((await names()).sort(), ['gamemode', 'location']);
   });
 
@@ -181,8 +193,6 @@ describe('rutas', () => {
 
 it('cada ajuste de registro que se compara es unico entre modulos', async () => {
   const { GAMING_SETTINGS } = await import('../lib/gaming.js');
-  const { SEARCH_SETTINGS } = await import('../lib/searchindex.js');
-  const targets = [...PRIVACY_SETTINGS, ...GAMING_SETTINGS, ...SEARCH_SETTINGS].map((s) => `${s.key}\\${s.value}`.toUpperCase());
+  const targets = [...PRIVACY_SETTINGS, ...GAMING_SETTINGS].map((s) => `${s.key}\\${s.value}`.toUpperCase());
   assert.equal(new Set(targets).size, targets.length);
-  assert.ok(MODULES.searchindex);
 });

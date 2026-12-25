@@ -9,10 +9,8 @@ import assert from 'node:assert/strict';
 const { runRamActionNative, runRamScanNative } = await import('../lib/ram.js');
 const { isMicrosoftHandler, runContextMenuActionNative } = await import('../lib/contextmenu.js');
 const { runStartupActionNative, runStartupScanNative } = await import('../lib/startup.js');
-const { runOemDebloatActionNative } = await import('../lib/oemdebloat.js');
 const { isProtectedApp } = await import('../lib/apps.js');
 const { getSafeTargets, removeDirContents } = await import('../lib/cleanup.js');
-const { deleteDirectoryContents } = await import('../lib/shadercache.js');
 const { undoChange } = await import('../lib/changes.js');
 const { appendChange, collectFailures, loadItems, readChanges, systemPath } = await import('../lib/shared.js');
 
@@ -89,12 +87,6 @@ describe('inicio', () => {
   });
 });
 
-it('servicio de fabricante con inicio retrasado: deshacer lo devuelve retrasado', async () => {
-  fakeWindows((_c, args) => (args[0] === 'qc' ? { stdout: scQc('RazerCentralService', 'Razer Central', '2   AUTO_START  (DELAYED)') } : {}));
-  await run(runOemDebloatActionNative, { SERVICES: 'RazerCentralService' });
-  assert.equal(readChanges('oemdebloat').at(-1).previousValue, 'delayed-auto');
-});
-
 it('un componente compartido se protege por su nombre cuando winget no sabe su id', () => {
   const id = 'ARP\\Machine\\X64\\{0D3E9E15-DE7A-300B-96F1-B4AF12B96488}';
   for (const name of ['Microsoft Visual C++ 2022 X64 Minimum Runtime - 14.38', 'Microsoft Windows Desktop Runtime - 8.0.1 (x64)', 'Microsoft .NET Host - 8.0.1 (x64)', 'NVIDIA Graphics Driver 560.94']) {
@@ -138,7 +130,6 @@ describe('limpieza', () => {
     writeFileSync(join(root, 'user', 'mio.txt'), 'x');
     const toProgram = link('D3DSCache', vendor);
     assert.deepEqual(await removeDirContents(toProgram), { deleted: 0, errors: 1, freedBytes: 0 });
-    assert.equal((await deleteDirectoryContents(toProgram, false, () => {})).ok, false);
     assert.equal((await removeDirContents(join(root, 'user'))).deleted, 0);
     assert.equal(existsSync(join(vendor, 'app.exe')) && existsSync(join(root, 'user', 'mio.txt')), true);
   });

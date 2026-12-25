@@ -4,6 +4,7 @@ import {
   MODULES, spawnCapture, loadJsonSafe, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
+import { matchOemService } from './oem.js';
 import { t } from '../../locales/i18n.js';
 
 export async function runServicesScanNative(onOutput) {
@@ -15,7 +16,7 @@ export async function runServicesScanNative(onOutput) {
   const psResult = await spawnCapture('powershell', [
     '-NoProfile', '-NonInteractive',
     '-Command',
-    'Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq "Auto" } | Select-Object Name,DisplayName,State,ProcessId,PathName | ConvertTo-Json -Compress',
+    'Get-CimInstance Win32_Service | Where-Object { $_.StartMode -ne "Disabled" } | Select-Object Name,DisplayName,State,StartMode,ProcessId,PathName | ConvertTo-Json -Compress',
   ]);
 
   let thirdParty = [], system = [];
@@ -24,10 +25,12 @@ export async function runServicesScanNative(onOutput) {
       const raw = JSON.parse(psResult.stdout.trim());
       const services = Array.isArray(raw) ? raw : [raw];
       for (const s of services) {
+        const oem = matchOemService(s.Name, s.DisplayName ?? '');
+        if (s.StartMode !== 'Auto' && !oem) continue;
         // Misma funcion que usa la accion: si el scan y la accion clasificaran
         // distinto, el reporte volveria a ofrecer algo que la accion rechaza.
-        const entry = { name: s.Name, displayName: s.DisplayName || s.Name, state: s.State, pid: s.ProcessId };
-        if (isSystemServicePath(s.PathName, s.Name)) system.push(entry);
+        const entry = { name: s.Name, displayName: s.DisplayName || s.Name, state: s.State, pid: s.ProcessId, startMode: s.StartMode, oem: oem?.oem, desc: oem?.desc };
+        if (isSystemServicePath(s.PathName, s.Name, s.DisplayName ?? '')) system.push(entry);
         else thirdParty.push(entry);
       }
     } catch (e) {
@@ -69,20 +72,22 @@ export async function runServicesScanNative(onOutput) {
 
   const total3rdMem = running3rd.reduce((acc, s) => acc + s.memMB, 0);
 
+  // Windows siempre tiene servicios: ninguno es que no se pudo consultar.
+  const none = (text) => (allServices.length ? text : t('Sin datos: no se pudieron consultar los servicios de Windows.'));
   const lines = [
     t('# Reporte de Servicios - {today}', { today }), '',
-    t('## Servicios de Terceros (Auto) — {length}', { length: thirdParty.length }), '',
+    t('## Servicios de Terceros — {length}', { length: thirdParty.length }), '',
   ];
 
   if (thirdParty.length > 0) {
     lines.push('```');
     thirdParty.forEach((s, i) => {
       const state = s.state === 'Running' ? `${s.memMB} MB` : t('Detenido');
-      lines.push(`[${i + 1}] ${s.name} — ${s.displayName} — ${state}`);
+      lines.push(`[${i + 1}] ${s.oem ? `[${s.oem}] ` : ''}${s.name} — ${s.displayName} — ${state}${s.startMode === 'Auto' ? '' : ` — ${t('Manual')}`}`);
     });
     lines.push('```');
   } else {
-    lines.push(t('No hay servicios de terceros con inicio automatico.'));
+    lines.push(none(t('No hay servicios de terceros con inicio automatico.')));
   }
   lines.push('');
 
@@ -95,12 +100,12 @@ export async function runServicesScanNative(onOutput) {
     });
     lines.push('```');
   } else {
-    lines.push(t('No hay servicios del sistema con inicio automatico.'));
+    lines.push(none(t('No hay servicios del sistema con inicio automatico.')));
   }
   lines.push('');
 
   lines.push(t('## Resumen'), '');
-  lines.push(t('- Servicios de terceros (Auto): {thirdParty} ({running3rd} ejecutandose, ~{total3rdMem} MB)', { thirdParty: thirdParty.length, running3rd: running3rd.length, total3rdMem }));
+  lines.push(t('- Servicios de terceros: {thirdParty} ({running3rd} ejecutandose, ~{total3rdMem} MB)', { thirdParty: thirdParty.length, running3rd: running3rd.length, total3rdMem }));
   lines.push(t('- Servicios del sistema (Auto): {system} ({runningSys} ejecutandose)', { system: system.length, runningSys: runningSys.length }));
   lines.push('');
 
@@ -115,7 +120,7 @@ export async function runServicesScanNative(onOutput) {
   }, onOutput,
   // La accion selecciona por nombre, asi que el nombre es lo que viaja.
   thirdParty.map((s) => ({
-    name: s.name, displayName: s.displayName, state: s.state, memMB: s.memMB,
+    name: s.name, displayName: s.displayName, state: s.state, memMB: s.memMB, startMode: s.startMode, oem: s.oem, desc: s.desc,
   })));
 }
 
@@ -160,9 +165,11 @@ const PROTECTED_SERVICES = new Set([
 /**
  * Un servicio se considera intocable si esta en la lista de protegidos o si su
  * binario vive en el arbol de Windows. Ante la duda (ruta vacia), protege.
+ * Los de fabricante no: HP y Lenovo instalan los suyos dentro de C:\Windows.
  */
-export function isSystemServicePath(binaryPath, serviceName = '') {
+export function isSystemServicePath(binaryPath, serviceName = '', displayName = '') {
   if (PROTECTED_SERVICES.has(String(serviceName).toLowerCase())) return true;
+  if (matchOemService(String(serviceName), displayName)) return false;
   const p = String(binaryPath || '').toLowerCase();
   if (p === '') return true;
   return p.includes('\\windows\\')
@@ -179,6 +186,7 @@ export const startTypeOf = (info) => (/\(DELAYED\)/.test(info.startTypeLabel) ? 
 export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('services', onOutput);
   const dryRun = envVars.DRY_RUN === 'true';
+  const toManual = envVars.MODE === 'demand'; // si no, detener y deshabilitar
   const guard = makeGuard('services', { dryRun, writeLog });
 
   writeLog(t('=== Optimizacion de Servicios - inicio{mode} ===', { mode: dryRun ? t(' (SIMULACION)') : '' }));
@@ -202,7 +210,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const manifestPath = join(MODULES.services.dir, 'reports', 'disabled-services.json');
   const manifest = loadJsonSafe(manifestPath, []);
 
-  let stopped = 0, disabled = 0, errors = 0, skipped = 0;
+  let stopped = 0, disabled = 0, manual = 0, errors = 0, skipped = 0;
 
   for (const [idx, name] of names.entries()) {
     onProgress?.({
@@ -226,7 +234,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     // Salvaguarda: el scan clasifica por ruta, pero la accion se vuelve a
     // asegurar antes de tocar nada. Deshabilitar un servicio de Windows por un
     // payload manipulado no deberia ser posible.
-    if (isSystemServicePath(info.binaryPath, info.name)) {
+    if (isSystemServicePath(info.binaryPath, info.name, info.displayName)) {
       skipped++;
       if (!dryRun) reportFailure(t('{name}: es un servicio del sistema', { name: info.name }));
       writeLog(t('Omitido (servicio del sistema): {name} — {binaryPath}', { name: info.name, binaryPath: info.binaryPath }));
@@ -234,6 +242,24 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     }
 
     writeLog(t('Procesando: {name} ({displayName})', { name: info.name, displayName: info.displayName }));
+
+    const previousStartType = startTypeOf(info);
+    if (toManual) {
+      if (previousStartType === 'demand') {
+        writeLog(t('  Ya estaba en manual: {name}', { name: info.name }));
+        continue;
+      }
+      const r = await guard(
+        t('Pasar a manual el servicio {name} (era {previousStartType})', { name: info.name, previousStartType }),
+        () => spawnCapture('sc.exe', ['config', info.name, 'start=', 'demand']),
+        { target: info.name, previousValue: previousStartType, newValue: 'demand' },
+      );
+      if (r.simulated) continue;
+      if (r.ok) manual++;
+      else errors++;
+      writeLog(r.ok ? t('  En manual: {name}', { name: info.name }) : t('  ERROR pasando a manual {name}: {error}', { name: info.name, error: errText(r) }));
+      continue;
+    }
 
     const queryResult = await spawnCapture('sc.exe', ['query', info.name]);
     const isRunning = queryResult.code === 0 && /:\s*4\s+RUNNING/.test(queryResult.stdout);
@@ -268,7 +294,6 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
       continue;
     }
 
-    const previousStartType = startTypeOf(info);
     const configResult = await guard(
       t('Deshabilitar servicio {name} (era {previousStartType})', { name: info.name, previousStartType }),
       () => spawnCapture('sc.exe', ['config', info.name, 'start=', 'disabled']),
@@ -298,6 +323,6 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
   }
 
-  writeLog(t('Resumen: {stopped} detenidos, {disabled} deshabilitados, {skipped} omitidos, {errors} errores', { stopped, disabled, skipped, errors }));
+  writeLog(t('Resumen: {stopped} detenidos, {disabled} deshabilitados, {manual} en manual, {skipped} omitidos, {errors} errores', { stopped, disabled, manual, skipped, errors }));
   writeLog(t('=== Optimizacion de Servicios - fin ==='));
 }

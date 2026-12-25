@@ -5,7 +5,7 @@ import { readFileSync, existsSync, writeFileSync, statSync, renameSync, rmSync }
 import { join, dirname, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
 import {
-  PROJECT_ROOT, MODULES, VALID_MODULES, VALID_TASKS, journalModules,
+  PROJECT_ROOT, MODULES, VALID_MODULES, TASK_MODULE, journalModules,
   validateModule, validateDate, validateTask, validateTime, validateFrequency,
   validateWeekdays, validateIntervalDays, validateBooleanField, validateIndexList,
   validateDays, validateMinRamMB, normalizeSchTaskStatus,
@@ -31,10 +31,7 @@ import { quickOptimizeEnv, quickFixResult } from './lib/quickoptimize.js';
 import { runGamingActionNative } from './lib/gaming.js';
 import { runIntegrityActionNative } from './lib/integrity.js';
 import { runContextMenuActionNative } from './lib/contextmenu.js';
-import { runOemDebloatActionNative } from './lib/oemdebloat.js';
-import { runSearchIndexActionNative } from './lib/searchindex.js';
 import { runSmartDiskActionNative } from './lib/smartdisk.js';
-import { runShaderCacheActionNative } from './lib/shadercache.js';
 import { getSystemTelemetry } from './lib/system.js';
 import {
   RESTORE_TIMEOUT_MS, createRestorePoint, getRestorePoints, isProtectionOn, requireRestorePoint, validateRestoreDescription,
@@ -434,10 +431,7 @@ const ACTION_HANDLERS = {
   gaming: runGamingActionNative,
   integrity: runIntegrityActionNative,
   contextmenu: runContextMenuActionNative,
-  oemdebloat: runOemDebloatActionNative,
-  searchindex: runSearchIndexActionNative,
   smartdisk: runSmartDiskActionNative,
-  shadercache: runShaderCacheActionNative,
   devspace: runDevSpaceActionNative,
 };
 
@@ -822,7 +816,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     if (!/^[\da-fA-F]{8}(-[\da-fA-F]{4}){3}-[\da-fA-F]{12}$/.test(guid)) throw badRequest(t('planGuid debe ser un GUID valido'));
     envVars.PLAN_GUID = guid;
   }
-  // Modo de oemdebloat
+  // Inicio que se deja a los servicios
   if (req.body?.mode !== undefined) {
     const mode = String(req.body.mode).trim().toLowerCase();
     if (mode !== 'demand' && mode !== 'disable') throw badRequest(t('mode: debe ser demand o disable'));
@@ -851,10 +845,7 @@ app.post('/api/action/:module', safeHandler((req, res) => {
     gaming: ['SETTINGS'],
     integrity: ['ACTIONS'],
     contextmenu: ['HANDLERS'],
-    oemdebloat: ['SERVICES', 'OPTIMIZE_SERVICES'],
-    searchindex: ['SETTINGS'],
     smartdisk: ['ACTIONS', 'DISKS'],
-    shadercache: ['CACHES'],
     devspace: ['CACHES', 'BUILDS'],
     updates: ['PACKAGES', 'ITEMS'],
   };
@@ -899,7 +890,7 @@ app.get('/api/scheduler', safeHandler(async (_req, res) => {
     if (cols.length < 3) continue;
 
     const name = cols[0].trim().replace(/^\\/, '');
-    if (!VALID_TASKS.includes(name)) continue;
+    if (!Object.hasOwn(TASK_MODULE, name)) continue;
 
     const nextRun = cols[1].trim() || 'N/A';
     const status = normalizeSchTaskStatus(cols[2]);
@@ -909,7 +900,7 @@ app.get('/api/scheduler', safeHandler(async (_req, res) => {
   }
 
   // Tareas en whitelist que no aparecieron en schtasks
-  for (const tn of VALID_TASKS) {
+  for (const { taskName: tn } of Object.values(MODULES)) {
     if (!tasks[tn]) {
       tasks[tn] = { name: tn, nextRun: 'N/A', status: 'Not Found', schedule: '' };
     }
@@ -953,7 +944,7 @@ app.post('/api/scheduler/:task/toggle', safeHandler((req, res) => {
 // ═══════════════════════════════════════════════════════
 app.post('/api/scheduler/:task/reschedule', safeHandler((req, res) => {
   const task = validateTask(req.params.task);
-  const moduleKey = VALID_MODULES.find((k) => MODULES[k].taskName === task);
+  const moduleKey = TASK_MODULE[task];
   const frequency = validateFrequency(req.body?.frequency);
   const time = validateTime(req.body?.time);
 

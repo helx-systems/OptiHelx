@@ -21,11 +21,9 @@ function lock() {
 }
 
 const { runCleanupActionNative } = await import('../lib/cleanup.js');
-const { runShaderCacheActionNative } = await import('../lib/shadercache.js');
 const { collectFailures, readChanges } = await import('../lib/shared.js');
 
 const temp = join(root, 'temp');
-const shaders = join(root, 'local', 'D3DSCache');
 const put = (dir, name) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), 'x'); };
 const run = async (fn, env) => {
   const out = [];
@@ -42,7 +40,7 @@ const changes = (module) => readChanges(module).length;
 
 beforeEach(() => {
   fakeWindows();
-  for (const dir of [temp, shaders]) rmSync(dir, { recursive: true, force: true });
+  rmSync(temp, { recursive: true, force: true });
   mkdirSync(temp);
   lock();
 });
@@ -75,25 +73,6 @@ describe('limpieza', () => {
     put(temp, 'locked.tmp');
     put(temp, 'libre.tmp');
     const { failures, log } = await clean();
-    assert.deepEqual(failures, []);
-    assert.match(log, /1 elemento\(s\) quedaron sin borrar/);
-  });
-});
-
-describe('shaders', () => {
-  const purge = () => run(runShaderCacheActionNative, { CACHES: 'directx' });
-
-  it('todo en uso: fallo y sin historial', async () => {
-    put(shaders, 'locked.bin');
-    const before = changes('shadercache');
-    assert.equal((await purge()).failures.length, 1);
-    assert.equal(changes('shadercache'), before);
-  });
-
-  it('parcial: termina bien y dice cuantos quedaron', async () => {
-    put(shaders, 'locked.bin');
-    put(shaders, 'libre.bin');
-    const { failures, log } = await purge();
     assert.deepEqual(failures, []);
     assert.match(log, /1 elemento\(s\) quedaron sin borrar/);
   });

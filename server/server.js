@@ -16,8 +16,9 @@ import {
   startJob, cancelJob, cancelAllJobs, getJob, listJobs, snapshotJobs, subscribeJobs, recoverInterruptedJobs,
 } from './lib/jobs.js';
 import { listAllChanges, findUndoable, undoChange } from './lib/changes.js';
+import { findDrift, keepAsIs, reapply } from './lib/drift.js';
 import { runCleanupScanNative, runCleanupActionNative } from './lib/cleanup.js';
-import { runUpdatesScanNative, runUpdatesActionNative } from './lib/updates.js';
+import { runUpdatesScanNative, runUpdatesActionNative, markIgnored, setIgnored } from './lib/updates.js';
 import { runStartupScanNative, runStartupActionNative } from './lib/startup.js';
 import { runRamScanNative, runRamActionNative } from './lib/ram.js';
 import { runNetworkScanNative, runNetworkActionNative } from './lib/network.js';
@@ -579,20 +580,52 @@ app.get('/api/reports/:module/latest', safeHandler((req, res) => {
 // ═══════════════════════════════════════════════════════
 // GET  /api/changes            — diario de todo lo que la app cambio
 // POST /api/changes/:module/:id/undo — revertir un cambio
+// GET  /api/changes/drift      — ajustes aplicados que ya no estan como quedaron
+// POST /api/changes/reapply    — volver a aplicar los que se elijan de esa lista
+// POST /api/changes/:module/:id/keep — dejar uno como esta y no avisar mas
 // ═══════════════════════════════════════════════════════
 app.get('/api/changes', safeHandler((_req, res) => {
   res.json(listAllChanges());
 }));
 
+app.get('/api/changes/drift', safeHandler(async (_req, res) => {
+  res.json(await findDrift());
+}));
+
+app.post('/api/changes/reapply', safeHandler(async (req, res) => {
+  const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
+  const keys = req.body?.items;
+  if (!Array.isArray(keys) || !keys.length || !keys.every((k) => typeof k === 'string')) return res.status(400).json({ error: t('El campo items debe ser una lista.') });
+  const items = (await findDrift()).items.filter((i) => keys.includes(i.key));
+  if (!items.length) return res.status(409).json({ error: t('Esos ajustes ya están como los dejaste.') });
+  const modules = [...new Set(items.map((i) => i.module))];
+  launchChange(req, res, {
+    key: 'reapply',
+    dryRun,
+    modules,
+    run: async ({ onOutput, onProgress }) => {
+      await reapply(items, dryRun, onOutput, onProgress);
+      if (!dryRun) for (const m of modules) await resyncModule(m, onOutput);
+    },
+  });
+}));
+
+/** El cambio que nombra la ruta, ya validado. */
+const changeParams = ({ params }) => {
+  if (!journalModules().includes(params.module)) validateModule(params.module);
+  const id = Number(params.id);
+  if (!Number.isInteger(id) || id < 0) throw Object.assign(new Error(t('id de cambio invalido')), { statusCode: 400 });
+  return { module: params.module, id };
+};
+
+app.post('/api/changes/:module/:id/keep', safeHandler((req, res) => {
+  const { module, id } = changeParams(req);
+  keepAsIs(module, id);
+  res.json({ ok: true });
+}));
+
 app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
-  if (!journalModules().includes(req.params.module)) validateModule(req.params.module);
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 0) {
-    const err = new Error(t('id de cambio invalido'));
-    err.statusCode = 400;
-    throw err;
-  }
-  const { module } = req.params;
+  const { module, id } = changeParams(req);
   const change = findUndoable(module, id);
   launch(res, {
     key: `undo:${module}`,
@@ -612,7 +645,8 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
 // capturado como fecha (y rechazado por validateDate) si fuera despues.
 app.get('/api/reports/:module/items', safeHandler((req, res) => {
   const mod = validateModule(req.params.module);
-  const items = loadItems(req.params.module);
+  const saved = loadItems(req.params.module);
+  const items = saved && req.params.module === 'updates' ? markIgnored(saved) : saved;
   if (!items) {
     return res.status(404).json({ error: t('Este modulo no tiene elementos seleccionables o no se ha escaneado') });
   }
@@ -620,6 +654,16 @@ app.get('/api/reports/:module/items', safeHandler((req, res) => {
   const reportPath = findLatestReport(mod.dir, mod.reportPrefix);
   const writtenIn = reportPath && reportLanguage(readFileSync(reportPath, 'utf-8'));
   res.json({ module: req.params.module, items: translateItems(req.params.module, items, writtenIn) });
+}));
+
+// Dejar de ofrecer una actualizacion, o volver a ofrecerla.
+app.put('/api/updates/ignored', safeHandler((req, res) => {
+  const { id } = req.body ?? {};
+  const ignored = validateBooleanField(req.body?.ignored, 'ignored');
+  if (typeof id !== 'string') return res.status(400).json({ error: t('id debe ser un texto') });
+  if (!(loadItems('updates') ?? []).some((it) => it.id === id)) return res.status(404).json({ error: t('Esa actualización no está en el último escaneo') });
+  setIgnored(id, ignored);
+  res.json({ ok: true });
 }));
 
 app.get('/api/reports/:module/:date', safeHandler((req, res) => {

@@ -6,6 +6,7 @@ import SystemTelemetry from './SystemTelemetry';
 import HealthScoreCard from './HealthScoreCard';
 import ProfilesSelector from './ProfilesSelector';
 import { API_BASE } from '../config';
+import { DriftNotice } from './Drift';
 import JobStatus from './JobStatus';
 import { isLive, start, startScan, useBlocker, useJob, usePick } from '../lib/jobs';
 import { saveLayout, toggleModule, useLayout, visibleModules } from '../lib/prefs';
@@ -218,6 +219,8 @@ export default function Dashboard({ systemStatus, loading, error, refreshFailed,
           <button type="button" className="btn btn-sm btn-secondary" onClick={onRefreshStatus}>{t('Reintentar')}</button>
         </div>
       )}
+
+      <DriftNotice />
 
       <HealthScoreCard />
 

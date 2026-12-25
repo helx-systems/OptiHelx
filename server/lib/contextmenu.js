@@ -193,7 +193,7 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     }
 
     // De otro tipo, deshacer no lo devolveria igual.
-    const otherType = /REG_(?!SZ\s)[A-Z_]+/.test(check.stdout);
+    const otherType = /^ +\S.*? {2,}REG_(?!SZ\s)/m.test(check.stdout);
     if (otherType || isInexact(currentClsid)) {
       if (!dryRun) reportFailure(`${targetKey}: ${inexactReason()}`);
       writeLog(t('- {targetKey}: {reason}; no se toca.', { targetKey, reason: inexactReason() }));

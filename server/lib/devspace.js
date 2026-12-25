@@ -144,7 +144,12 @@ export async function runDevSpaceScanNative(places, onOutput, onProgress = () =>
 }
 
 async function clear(dir, dryRun) {
-  const hasContent = (await readdir(dir).catch(() => [])).length > 0; // si no se deja leer, lo cuenta removeDirContents
+  let hasContent = false;
+  try {
+    hasContent = (await readdir(dir)).length > 0;
+  } catch (err) {
+    if (err.code !== 'ENOENT') return { deleted: 0, errors: 1, freedBytes: 0 };
+  }
   if (dryRun) return { deleted: hasContent ? 1 : 0, errors: 0, freedBytes: hasContent ? await sizeOf(dir) : 0 };
   const r = await removeDirContents(dir);
   // removeDirContents no vacia lo que cuelga de la raiz de un disco: que se sepa.

@@ -89,6 +89,8 @@ async function request(path, options) {
   return { res, body: await res.json().catch(() => null) };
 }
 
+const asked = new Map(); // el ultimo pedido de cada clave
+
 /**
  * Pide un trabajo. No lanza: si no se pudo iniciar, el motivo queda como error en
  * la misma clave, que es donde la pantalla ya lo esta mirando.
@@ -102,6 +104,7 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
   };
   // Desde ya, para que un doble clic no llegue a pedirlo dos veces.
   put({ ...local, status: 'running' });
+  asked.set(key, local);
   notify();
 
   let failure;
@@ -109,7 +112,8 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
     const { res, body: data } = await request(path, { method, body: JSON.stringify(body) });
     if (res.status === 202 || (res.status === 409 && data?.job?.key === key)) {
       // Los eventos pueden haber llegado antes que esta respuesta: no retroceder.
-      if (jobs.get(key).id !== data.job.id) put({ ...data.job, log: [] });
+      // Ni pisar un pedido posterior, si este ya termino y la respuesta llega tarde.
+      if (asked.get(key) === local && jobs.get(key).id !== data.job.id) put({ ...data.job, log: [] });
       notify();
       return res.status === 202 ? data.job.id : undefined;
     }

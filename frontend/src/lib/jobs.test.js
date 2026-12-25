@@ -85,6 +85,17 @@ describe('pedir un trabajo', () => {
     assert.equal(one().id, 'nuevo');
   });
 
+  it('la respuesta tardia de un trabajo terminado no pisa el que se pidio despues', async () => {
+    const answers = [];
+    globalThis.fetch = () => new Promise((resolve) => { answers.push((id) => resolve(new Response(JSON.stringify({ job: job({ id }) }), { status: 202 }))); });
+    const first = start('scan:ram', '/scan/ram');
+    receive('job', job({ id: 'uno', status: 'done' }));
+    const second = start('scan:ram', '/scan/ram');
+    answers[1]('dos'); await second;
+    answers[0]('uno'); await first;
+    assert.equal(one().id, 'dos');
+  });
+
   it('si la respuesta se pierde pero el stream ya lo mostro, no lo da por fallido', async () => {
     globalThis.fetch = async () => { receive('job', job()); throw new TypeError('fetch failed'); };
     await start('scan:ram', '/scan/ram');

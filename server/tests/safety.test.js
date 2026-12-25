@@ -60,6 +60,12 @@ describe('menu contextual', () => {
     assert.equal(failures.length, 1);
     assert.deepEqual(wrote(/^reg add/), []);
   });
+
+  it('el tipo se mira en el valor, no en el nombre de la extension', async () => {
+    fakeWindows((_c, args) => (args[0] === 'query' ? { stdout: `\r\n${args[1]}\r\n    (Default)    REG_SZ    {1111}\r\n` } : {}));
+    await run(runContextMenuActionNative, { HANDLERS: 'HKCR\\Drive\\shellex\\ContextMenuHandlers\\My  REG_TOOL' });
+    assert.equal(wrote(/^reg add/).length, 1);
+  });
 });
 
 describe('inicio', () => {

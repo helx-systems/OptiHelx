@@ -111,7 +111,7 @@ export default function RestoreManager() {
         </form>
 
         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)', marginTop: 'var(--space-2)' }}>
-          {t('Nota: Requiere que el servidor esté ejecutándose con privilegios de Administrador en Windows.')}
+          {t('Si OptiHelx no se abrió como administrador, Windows te pedirá permiso para crearlo.')}
         </div>
 
         {!creating && <BlockedBy job={blocker} />}

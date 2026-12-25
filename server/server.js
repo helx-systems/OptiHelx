@@ -34,7 +34,9 @@ import { runSearchIndexScanNative, runSearchIndexActionNative } from './lib/sear
 import { runSmartDiskScanNative, runSmartDiskActionNative } from './lib/smartdisk.js';
 import { runShaderCacheScanNative, runShaderCacheActionNative } from './lib/shadercache.js';
 import { getSystemTelemetry } from './lib/system.js';
-import { getRestorePoints, createRestorePoint, validateRestoreDescription } from './lib/restore.js';
+import {
+  RESTORE_TIMEOUT_MS, createRestorePoint, getRestorePoints, isProtectionOn, requireRestorePoint, validateRestoreDescription,
+} from './lib/restore.js';
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
 import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.js';
@@ -258,6 +260,24 @@ const launch = (res, spec) => {
   res.status(202).json({ job });
 };
 
+/**
+ * Lo que cambia Windows. La simulacion dice ademas si se puede crear un punto de restauracion; al
+ * aplicar con `restorePoint`, se crea antes, y si no se puede no se toca nada.
+ */
+const launchChange = (req, res, { dryRun, run, ...spec }) => {
+  const restorePoint = validateBooleanField(req.body?.restorePoint ?? false, 'restorePoint');
+  launch(res, {
+    ...spec,
+    dryRun,
+    exclusive: !dryRun,
+    run: async (io) => {
+      if (dryRun) return { ...(await run(io)), canRestore: await isProtectionOn() };
+      if (restorePoint) await requireRestorePoint(io.onOutput);
+      return run(io);
+    },
+  });
+};
+
 // Un navegador no abre mas de 6 conexiones por origen: con mas streams que estos
 // las demas peticiones de la app se quedarian esperando.
 const MAX_STREAMS = 4;
@@ -309,7 +329,7 @@ app.post('/api/restore/create', safeHandler((req, res) => {
     key: 'restore',
     meta: { description },
     exclusive: true,
-    timeoutMs: QUICK_TIMEOUT_MS,
+    timeoutMs: RESTORE_TIMEOUT_MS + 10000,
     run: async () => {
       const result = await createRestorePoint(description);
       if (!result.ok) throw new Error(result.error);
@@ -458,12 +478,11 @@ app.post('/api/profiles/:id/apply', safeHandler((req, res) => {
   if (!profile) return res.status(404).json({ error: t('Ese perfil no existe') });
   const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
   const modules = profile.steps.map((s) => s.module);
-  launch(res, {
+  launchChange(req, res, {
     key: 'profile',
     meta: { profileId: profile.id, name: profile.name },
     dryRun,
     modules,
-    exclusive: !dryRun,
     run: async ({ onOutput, onProgress }) => {
       const { results } = await applyProfile(profile.id, { dryRun }, onOutput, onProgress);
       if (!dryRun) for (const m of modules) await resyncModule(m, onOutput);
@@ -517,11 +536,10 @@ app.post('/api/quick-optimize', rateLimit({
     .filter((f) => actions.includes(f.id) && ACTION_HANDLERS[f.module]);
   if (fixes.length === 0) return res.status(400).json({ error: t('No hay optimizaciones pendientes para aplicar') });
 
-  launch(res, {
+  launchChange(req, res, {
     key: 'optimize',
     dryRun,
     modules: fixes.map((f) => f.module),
-    exclusive: !dryRun,
     run: async ({ onOutput, onProgress }) => {
       const results = [];
       for (const [i, fix] of fixes.entries()) {
@@ -824,11 +842,10 @@ app.post('/api/action/:module', safeHandler((req, res) => {
   const { module } = req.params;
   assertOffered(module, envVars);
   const dryRun = envVars.DRY_RUN === 'true';
-  launch(res, {
+  launchChange(req, res, {
     key: `action:${module}`,
     dryRun,
     modules: [module],
-    exclusive: !dryRun,
     run: async ({ onOutput, onProgress }) => {
       await ACTION_HANDLERS[module](envVars, onOutput, onProgress);
       if (!dryRun) await resyncModule(module, onOutput);

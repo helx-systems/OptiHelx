@@ -1,4 +1,6 @@
-import { spawnCapture } from './shared.js';
+import {
+  isAdminWindows, queryRegistryValue, spawnCapture, systemPath, throwIfCancelled,
+} from './shared.js';
 import { language, t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
@@ -81,6 +83,9 @@ export function validateRestoreDescription(desc) {
   return trimmed;
 }
 
+// Incluye el tiempo para responder al permiso de administrador.
+export const RESTORE_TIMEOUT_MS = 5 * 60000;
+
 /**
  * Consulta la lista de puntos de restauración existentes en Windows.
  */
@@ -100,37 +105,47 @@ export async function getRestorePoints() {
   return { ok: true, points };
 }
 
+// La crea una PowerShell elevada, de la que solo vuelve el codigo de salida.
+const RECENT = 10;
+const DENIED = 12;
+
+/** La orden, entre comillas dobles: no puede llevarlas dentro. */
+const checkpoint = (description) => [
+  "$ErrorActionPreference = 'Stop'", "$ProgressPreference = 'SilentlyContinue'",
+  // Con un punto de menos de 24 horas Windows no crea otro: solo avisa.
+  `Checkpoint-Computer -Description '${description}' -RestorePointType MODIFY_SETTINGS -WarningVariable recent -WarningAction SilentlyContinue`,
+  `if ($recent) { exit ${RECENT} }`,
+].join('; ');
+
+/** Si Windows tiene encendida la protección del sistema. Se puede leer sin administrador. */
+export const isProtectionOn = async () => (
+  await queryRegistryValue('HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\SystemRestore', 'RPSessionInterval')) === 1;
+
 /**
- * Crea un nuevo punto de restauración del sistema Windows.
+ * Crea un punto de restauración. Sin administrador, Windows pide permiso solo para esto.
+ * `recent`: ya había uno de menos de 24 horas y Windows no crea otro.
  */
 export async function createRestorePoint(rawDescription) {
   const description = validateRestoreDescription(rawDescription);
-
-  // PowerShell Checkpoint-Computer requiere elevación en Windows
-  const psCmd = `Checkpoint-Computer -Description "${description}" -RestorePointType "MODIFY_SETTINGS"`;
-
-  const { stdout, stderr, code } = await spawnCapture('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    psCmd,
-  ], 120000);
-
-  // Con un punto reciente Windows no crea otro: solo avisa, y sale con 0.
-  const tooSoon = /\b1440\b/.test(stdout + stderr);
-  if (code !== 0 || tooSoon) {
-    const errorMsg = (stderr || stdout || t('Error desconocido al crear punto de restauración')).trim();
-    let userMsg = t('No se pudo crear el punto de restauración: {errorMsg}', { errorMsg: errorMsg.slice(0, 200) });
-    if (errorMsg.includes('Access is denied') || errorMsg.includes('administrador') || errorMsg.includes('permission')) {
-      userMsg = t('Se requieren permisos de Administrador para crear puntos de restauración de Windows.');
-    } else if (tooSoon || errorMsg.includes('0x80042306') || errorMsg.toLowerCase().includes('frequency')) {
-      userMsg = t('Windows limita la creación de puntos de restauración automáticos a uno cada 24 horas por directiva del sistema.');
-    }
-    return {
-      ok: false,
-      error: userMsg,
-    };
+  if (!(await isProtectionOn())) {
+    return { ok: false, error: t('La protección del sistema está apagada en Windows. Enciéndela en Propiedades del sistema > Protección del sistema.') };
   }
+  const options = '-NoProfile -NonInteractive -Command';
+  const command = await isAdminWindows()
+    ? checkpoint(description)
+    : `try { $p = Start-Process '${systemPath('powershell.exe')}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '${options} "${checkpoint(description).replaceAll("'", "''")}"' -ErrorAction Stop } catch { exit ${DENIED} }; exit $p.ExitCode`;
+  const { stderr, code, timedOut } = await spawnCapture('powershell.exe', [...options.split(' '), command], RESTORE_TIMEOUT_MS);
+  if (code === 0) return { ok: true, description };
+  if (code === RECENT) return { ok: false, recent: true, error: t('Ya hay un punto de restauración de las últimas 24 horas, y Windows no crea otro hasta que pasen.') };
+  if (code === DENIED) return { ok: false, error: t('Windows no recibió el permiso de administrador para crear el punto de restauración.') };
+  return { ok: false, error: t('No se pudo crear el punto de restauración: {errorMsg}', { errorMsg: timedOut ? t('Windows no respondió a tiempo') : stderr.trim().slice(0, 200) || t('error {code} de Windows', { code }) }) };
+}
 
-  return { ok: true, description };
+/** Antes de aplicar cambios: sin punto de restauración no se sigue. */
+export async function requireRestorePoint(onOutput) {
+  onOutput(t('Creando un punto de restauración de Windows...'));
+  const result = await createRestorePoint(t('OptiHelx - Antes de aplicar cambios'));
+  throwIfCancelled();
+  if (!result.ok && !result.recent) throw new Error(t('No se cambió nada. {error}', { error: result.error }));
+  onOutput(result.ok ? t('Punto de restauración creado.') : result.error);
 }

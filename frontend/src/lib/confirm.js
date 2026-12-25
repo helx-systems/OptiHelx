@@ -36,11 +36,14 @@ export function review(current, jobs) {
   return { status: job.plan?.length ? 'ready' : 'empty', job };
 }
 
-export function apply() {
+// Lo que recupera un punto de restauracion: ajustes y programas, no archivos borrados ni procesos.
+export const RESTORABLE = new Set(['apps', 'updates', 'startup', 'services', 'privacy', 'gaming', 'integrity', 'contextmenu', 'oemdebloat', 'searchindex']);
+
+export function apply(restorePoint = false) {
   if (!ask || review(ask, getJobs()).status !== 'ready') return undefined;
   const { key, path, body, meta } = ask;
   set(null);
-  return start(key, path, body, { meta });
+  return start(key, path, restorePoint ? { ...body, restorePoint } : body, { meta });
 }
 
 export function dismiss() {

@@ -1,9 +1,12 @@
 import { useState, useSyncExternalStore } from 'react';
 import { MODULE_KEYS } from '../modules.js';
+import { RESTORABLE } from './confirm.js';
 
 // Preferencias de esta PC. Viven en localStorage, como el tema y el orden del panel.
 export const CHECK_ON_OPEN = ['checkUpdatesOnOpen', true];
 export const SIMULATE_FIRST = ['simulateFirst', false];
+// Sin haber elegido, se propone cuando algo no se podra deshacer desde la app.
+export const restorePointFlag = (plan) => ['restorePoint', plan.some((p) => p.reversible === false && RESTORABLE.has(p.module))];
 
 export function readFlag([key, fallback]) {
   const saved = localStorage.getItem(key);

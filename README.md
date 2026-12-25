@@ -40,7 +40,7 @@ Every module follows the same pattern:
 - A headless CLI (`server/cli.js`) runs diagnostics, cleanup, standby memory release, TRIM and profiles from PowerShell or CMD.
 - Live hardware stats: CPU (usage, cores, clock speed, history chart), RAM (used, free, live sparkline), free space per drive, and active network adapters with local IP and hostname.
 - English, Spanish and Portuguese, following the Windows language unless you pick one in Settings. Adding another is one JSON file: see [CONTRIBUTING.md](CONTRIBUTING.md#5-idiomas).
-- A Settings screen shows the installed version, checks for updates, sets the language and the theme (dark, light or the Windows one), can start profiles and Quick Optimize in simulation mode, and restores the dashboard layout.
+- A Settings screen shows the installed version, checks for updates (one click installs the new version, and the previous one comes back if it does not open), sets the language and the theme (dark, light or the Windows one), can start profiles and Quick Optimize in simulation mode, and restores the dashboard layout.
 - A command palette (`Ctrl+K` / `Cmd+K`) jumps to any module or view, toggles light and dark mode, and exports reports.
 - A Health Score from 0 to 100 rates the overall state of the system, and Quick Optimize runs the safest modules in one click.
 - Large Files Hunter finds big files (threshold selectable from 100 MB to 5 GB, 250 MB by default) in your folders or on the drives you pick, and opens them in File Explorer.

@@ -2,8 +2,8 @@ import { rename } from 'fs/promises';
 import {
   journalModules, spawnCapture, readChanges, writeChanges, damagedJournals, errText,
 } from './shared.js';
-import { NO_VALUE } from './contextmenu.js';
-import { setDisabledRegistryEntry } from './startup.js';
+import { NO_VALUE, isAllowedContextLocation } from './contextmenu.js';
+import { RUN_KEY, isStartupShortcut, setDisabledRegistryEntry } from './startup.js';
 import { translateChange } from './language.js';
 import { t } from '../../locales/i18n.js';
 
@@ -18,6 +18,38 @@ import { t } from '../../locales/i18n.js';
  * fila del diario copio en su momento. Nada se recalcula leyendo el sistema:
  * la fila dice como estaba ese dia y eso es lo que se restaura.
  */
+// Donde han escrito sus ajustes esta version y las anteriores.
+const SETTING_KEYS = [
+  'HKCU\\Software\\Microsoft\\GameBar', 'HKCU\\System\\GameConfigStore',
+  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo',
+  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location',
+  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone',
+  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\webcam',
+  'HKCU\\Software\\Policies\\Microsoft\\Windows\\CloudContent',
+  'HKLM\\Software\\Microsoft\\WcmSvc\\wifinetworkmanager\\config',
+  'HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile',
+  'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection',
+  'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy',
+  'HKLM\\Software\\Microsoft\\Windows\\Windows Error Reporting',
+  'HKLM\\Software\\Policies\\Microsoft\\Edge',
+  'HKLM\\Software\\Policies\\Microsoft\\Windows\\System',
+  'HKLM\\Software\\Policies\\Microsoft\\Windows\\Windows Search',
+  'HKLM\\System\\CurrentControlSet\\Control\\GraphicsDrivers',
+  'HKLM\\System\\CurrentControlSet\\Control\\Session Manager\\Memory Management',
+  'HKLM\\System\\CurrentControlSet\\Services\\NlaSvc\\Parameters\\Internet',
+].map((key) => key.toUpperCase());
+
+/** El diario es un archivo del usuario: con la app elevada, deshacer solo escribe donde escribe el modulo. */
+function isOwnTarget(module, { target, previousValue }) {
+  const [key] = splitRegTarget(target);
+  if (module === 'contextmenu') return isAllowedContextLocation(key);
+  if (module === 'startup') {
+    if (/^HK/i.test(target)) return RUN_KEY.test(key);
+    return !/\.lnk$/i.test(previousValue ?? '') || [target, previousValue].every(isStartupShortcut);
+  }
+  return !/^HK/i.test(target) || SETTING_KEYS.includes(key.toUpperCase());
+}
+
 const REVERTERS = {
   async services(change) {
     // Las filas de "Detener servicio" guardan su estado, no un tipo de inicio.
@@ -109,7 +141,7 @@ const REVERTERS = {
       return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
     }
     // Acceso directo: se movio de previousValue a target, se vuelve a mover.
-    if (String(change.previousValue || '').toLowerCase().endsWith('.lnk')) {
+    if (!/^HK/i.test(change.target) && String(change.previousValue || '').toLowerCase().endsWith('.lnk')) {
       try {
         await rename(change.target, change.previousValue);
         return { ok: true, detail: null };
@@ -199,6 +231,7 @@ export function findUndoable(moduleKey, id) {
 
 export async function undoChange(moduleKey, id) {
   const change = findUndoable(moduleKey, id);
+  if (!isOwnTarget(moduleKey, change)) throw new Error(t('No se pudo deshacer: {detail}', { detail: t('OptiHelx no escribe en esa ubicación') }));
   const result = await REVERTERS[moduleKey](change);
   if (!result.ok) throw new Error(t('No se pudo deshacer: {detail}', { detail: result.detail || t('error desconocido') }));
 

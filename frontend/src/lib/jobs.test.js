@@ -76,6 +76,15 @@ describe('pedir un trabajo', () => {
     assert.equal(one().status, 'done');
   });
 
+  it('el resultado anterior que llega entretanto no tapa el trabajo nuevo', async () => {
+    globalThis.fetch = async () => {
+      receive('job', job({ id: 'anterior', status: 'done' }));
+      return new Response(JSON.stringify({ job: job({ id: 'nuevo' }) }), { status: 202 });
+    };
+    assert.equal(await start('scan:ram', '/scan/ram'), 'nuevo');
+    assert.equal(one().id, 'nuevo');
+  });
+
   it('si la respuesta se pierde pero el stream ya lo mostro, no lo da por fallido', async () => {
     globalThis.fetch = async () => { receive('job', job()); throw new TypeError('fetch failed'); };
     await start('scan:ram', '/scan/ram');

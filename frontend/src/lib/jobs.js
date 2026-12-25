@@ -109,7 +109,7 @@ export async function start(key, path, body = {}, { method = 'POST', meta = {} }
     const { res, body: data } = await request(path, { method, body: JSON.stringify(body) });
     if (res.status === 202 || (res.status === 409 && data?.job?.key === key)) {
       // Los eventos pueden haber llegado antes que esta respuesta: no retroceder.
-      if (!jobs.get(key).id) put({ ...data.job, log: [] });
+      if (jobs.get(key).id !== data.job.id) put({ ...data.job, log: [] });
       notify();
       return res.status === 202 ? data.job.id : undefined;
     }

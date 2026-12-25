@@ -19,11 +19,11 @@ const MM = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Ma
 const RETIRED_DIRS = { adblock: 'adblock', networkprivacy: 'networkprivacy-optimizer', pagefile: 'pagefile-optimizer', timers: 'timers-optimizer', werfault: 'werfault-optimizer' };
 const COMMON = {
   services: ['sc.exe start VendorSvc', 'sc.exe config VendorSvc start= demand'],
-  privacy: ['reg delete HKCU\\Software\\A /v Enabled /f'],
+  privacy: ['reg delete HKCU\\Software\\Microsoft\\GameBar /v Enabled /f'],
   gaming: ['reg add HKCU\\System\\GameConfigStore /v GameDVR_Enabled /t REG_DWORD /d 1 /f'],
   contextmenu: ['reg add HKCR\\*\\shellex\\ContextMenuHandlers\\Zip /ve /t REG_SZ /d {abc} /f'],
   smartdisk: ['fsutil behavior set DisableDeleteNotify 1'],
-  searchindex: ['reg add HKLM\\SOFTWARE\\B /v C /t REG_DWORD /d 0 /f'],
+  searchindex: ['reg add HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search /v C /t REG_DWORD /d 0 /f'],
   oemdebloat: ['sc.exe config DellSupportAssist start= auto'],
   power: ['powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e'],
   startup: [`reg add ${RUN} /v AcmeTray /t REG_EXPAND_SZ /d %X%\\acme.exe /f`, 'schtasks /Change /TN \\AcmeUpdate /Enable'],

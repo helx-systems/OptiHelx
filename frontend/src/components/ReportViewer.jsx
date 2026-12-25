@@ -28,7 +28,7 @@ const SCAN_HINTS = {
   services: t('Lista los servicios de terceros que inician con Windows y señala los de fabricantes. Permite pasarlos a manual o deshabilitarlos.'),
   power: t('Muestra el plan de energía activo, estado de batería y consumo estimado. Permite cambiar de plan al instante.'),
   apps: t('Lista aplicaciones instaladas vía winget y permite desinstalar varias a la vez de forma silenciosa.'),
-  privacy: t('Revisa 20 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.'),
+  privacy: t('Revisa 19 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.'),
 };
 
 /** Ultimo reporte del modulo. Al recargar conserva el que ya se ve. */

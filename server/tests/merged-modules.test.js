@@ -73,11 +73,11 @@ describe('servicios de fabricante, dentro de Servicios', () => {
   });
 });
 
-it('Privacidad trae los cuatro ajustes de busqueda, al final para no mover la posicion de los demas', () => {
-  assert.equal(PRIVACY_SETTINGS.length, 20);
+it('Privacidad trae los ajustes de busqueda que Windows lee, al final para no mover la posicion de los demas', () => {
+  assert.equal(PRIVACY_SETTINGS.length, 19);
   assert.deepEqual(PRIVACY_SETTINGS.slice(16).map((s) => [s.id, s.value, s.safeValue]), [
     ['preventlowdisk', 'PreventIndexingLowDiskSpaceMB', '5000'], ['disableencrypted', 'AllowIndexingEncryptedStoresOrItems', '0'],
-    ['preventremotefiles', 'PreventIndexingUncachedRemoteFiles', '1'], ['disablewebsearch', 'DisableWebSearch', '1'],
+    ['disablewebsearch', 'DisableWebSearch', '1'],
   ]);
 });
 

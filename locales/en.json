@@ -1249,7 +1249,6 @@
   "Desactivar Indexación de Archivos Encriptados": "Turn off indexing of encrypted files",
   "Evita almacenar volcados de archivos cifrados o certificados en la base de búsqueda de Windows.": "Avoids storing content of encrypted files or certificates in the Windows search database.",
   "Bloquear Indexación de Archivos de Red No Cacheados": "Block indexing of uncached network files",
-  "Previene retrasos y cuelgues del explorador al intentar indexar carpetas compartidas remotas.": "Prevents Explorer delays and hangs when it tries to index remote shared folders.",
   "Restringir Búsqueda Web de Bing en Menú Inicio": "Restrict Bing web search in the Start menu",
   "Elimina los resultados web lentos e invasivos al buscar archivos locales en el menú de Windows.": "Removes the slow, intrusive web results when you look for local files in the Windows menu.",
   "En ejecución": "Running",
@@ -1606,7 +1605,6 @@
   "Mide espacio recuperable en archivos temporales, caché de navegadores, shaders de la GPU, descargas antiguas y papelera de reciclaje.": "Measures the space you can free from temp files, browser caches, GPU shaders, old downloads and the Recycle Bin.",
   "De terceros y de fabricantes: Dell, HP, Lenovo, ASUS": "Third-party and from PC makers: Dell, HP, Lenovo, ASUS",
   "Lista los servicios de terceros que inician con Windows y señala los de fabricantes (Dell, HP, Lenovo, ASUS, Razer, Corsair). Permite pasarlos a manual o detenerlos y deshabilitarlos.": "Lists the third-party services that start with Windows and points out the ones from PC makers (Dell, HP, Lenovo, ASUS, Razer, Corsair). You can set them to manual, or stop and disable them.",
-  "20 ajustes de telemetría, búsqueda, red, permisos y WER": "20 settings for telemetry, search, network, permissions and WER",
   "Revisa y protege 20 directivas de Windows: telemetría, WiFi Sense, Spotlight, apps promocionadas, pre-carga de Edge, diálogos WER, cámara, micrófono, y la indexación y la búsqueda web del menú Inicio.": "Checks and hardens 20 Windows policies: telemetry, WiFi Sense, Spotlight, promoted apps, Edge preloading, WER dialogs, camera, microphone, and the indexing and web search of the Start menu.",
   "Windows los inicia solo cuando algo los pide. Lo que está en marcha sigue hasta reiniciar.": "Windows starts them only when something asks for them. What is already running stays until you restart.",
   "Se detienen ahora y no vuelven a iniciar, tampoco si un programa los pide.": "They stop now and do not start again, not even if a program asks for them.",
@@ -1621,5 +1619,6 @@
   "Sin datos: no se pudieron consultar los servicios de Windows.": "No data: the Windows services could not be queried.",
   "Mide espacio recuperable en temporales, cachés de navegadores y shaders, descargas y papelera. Solo lectura.": "Measures the space you can free from temp files, browser and shader caches, downloads and the Recycle Bin. Read-only.",
   "Lista los servicios de terceros que inician con Windows y señala los de fabricantes. Permite pasarlos a manual o deshabilitarlos.": "Lists the third-party services that start with Windows and points out the ones from PC makers. You can set them to manual or disable them.",
-  "Revisa 20 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Checks 20 privacy and search settings (telemetry, Cortana, location, etc.) and hardens the ones you choose."
+  "19 ajustes de telemetría, búsqueda, red, permisos y WER": "19 settings for telemetry, search, network, permissions and WER",
+  "Revisa 19 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Checks 19 privacy and search settings (telemetry, Cortana, location, etc.) and hardens the ones you choose."
 }

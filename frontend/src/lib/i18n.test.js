@@ -16,7 +16,7 @@ const scripts = readdirSync(join(ROOT, 'scripts')).filter((f) => f.endsWith('.ps
 const CODES = ['SALUDABLE', 'REPARABLE', 'CORRUPTO', 'INTEGRO', 'ARCHIVOS_CORRUPTOS', 'OMITIDO', 'DESCONOCIDO', 'sin revisar'];
 
 // Lo que anotaron en el diario los modulos que se unieron a otro: el historial se sigue traduciendo.
-const OLD_CHANGES = ['Optimizar {name} ({value}={optimizedValue})', 'Configurar servicio OEM {svc} a inicio {targetMode}', 'Purgar {name} ({path})'];
+const OLD_CHANGES = ['Optimizar {name} ({value}={optimizedValue})', 'Configurar servicio OEM {svc} a inicio {targetMode}', 'Purgar {name} ({path})', 'Bloquear Indexación de Archivos de Red No Cacheados'];
 
 // Lo que se ve igual en todos los idiomas.
 const SAME = /^(OptiHelx|Ctrl\+K|(> \d+ )?[GMK]B|GHz|DNS|GPU|winget|pip|npm global|Chocolatey|Enter|Tab|Escape|ESC|AbortError|\[ERROR\]|DirectX, Vulkan, NVIDIA, AMD|\(prefers-color-scheme: dark\))$/;

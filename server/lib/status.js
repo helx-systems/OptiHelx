@@ -162,11 +162,11 @@ export function getConsolidatedStatus() {
     privacy: (() => {
       const p = loadJsonSafe(
         join(MODULES.privacy.dir, 'reports', MODULES.privacy.countsFile),
-        { date: null, total_settings: 20, hardened_count: 0, error: true },
+        { date: null, total_settings: 19, hardened_count: 0, error: true },
       );
       return {
         lastScan: p.date,
-        totalSettings: p.total_settings || 20,
+        totalSettings: p.total_settings || 19,
         hardenedCount: p.hardened_count || 0,
         pendingIds: p.pending_ids,
         error: p.error,

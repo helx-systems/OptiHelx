@@ -1249,7 +1249,6 @@
   "Desactivar Indexación de Archivos Encriptados": "Desativar a indexação de arquivos criptografados",
   "Evita almacenar volcados de archivos cifrados o certificados en la base de búsqueda de Windows.": "Evita armazenar o conteúdo de arquivos criptografados ou certificados no banco de dados de pesquisa do Windows.",
   "Bloquear Indexación de Archivos de Red No Cacheados": "Bloquear a indexação de arquivos de rede sem cache",
-  "Previene retrasos y cuelgues del explorador al intentar indexar carpetas compartidas remotas.": "Previne atrasos e travamentos do Explorador de Arquivos ao tentar indexar pastas compartilhadas remotas.",
   "Restringir Búsqueda Web de Bing en Menú Inicio": "Restringir a pesquisa na Web do Bing no Menu Iniciar",
   "Elimina los resultados web lentos e invasivos al buscar archivos locales en el menú de Windows.": "Remove os resultados da Web lentos e invasivos ao procurar arquivos locais no menu do Windows.",
   "En ejecución": "Em execução",
@@ -1606,7 +1605,6 @@
   "Mide espacio recuperable en archivos temporales, caché de navegadores, shaders de la GPU, descargas antiguas y papelera de reciclaje.": "Mede o espaço que dá para liberar em arquivos temporários, cache de navegadores, shaders da GPU, downloads antigos e Lixeira.",
   "De terceros y de fabricantes: Dell, HP, Lenovo, ASUS": "De terceiros e de fabricantes: Dell, HP, Lenovo, ASUS",
   "Lista los servicios de terceros que inician con Windows y señala los de fabricantes (Dell, HP, Lenovo, ASUS, Razer, Corsair). Permite pasarlos a manual o detenerlos y deshabilitarlos.": "Lista os serviços de terceiros que iniciam com o Windows e indica os de fabricantes (Dell, HP, Lenovo, ASUS, Razer, Corsair). Permite passá-los para manual ou pará-los e desativá-los.",
-  "20 ajustes de telemetría, búsqueda, red, permisos y WER": "20 ajustes de telemetria, pesquisa, rede, permissões e WER",
   "Revisa y protege 20 directivas de Windows: telemetría, WiFi Sense, Spotlight, apps promocionadas, pre-carga de Edge, diálogos WER, cámara, micrófono, y la indexación y la búsqueda web del menú Inicio.": "Verifica e protege 20 diretivas do Windows: telemetria, WiFi Sense, Spotlight, apps promovidos, pré-carregamento do Edge, diálogos do WER, câmera, microfone, e a indexação e a pesquisa na web do menu Iniciar.",
   "Windows los inicia solo cuando algo los pide. Lo que está en marcha sigue hasta reiniciar.": "O Windows só os inicia quando algo os pede. O que já está em execução continua até reiniciar.",
   "Se detienen ahora y no vuelven a iniciar, tampoco si un programa los pide.": "Eles param agora e não iniciam de novo, nem se um programa pedir.",
@@ -1621,5 +1619,6 @@
   "Sin datos: no se pudieron consultar los servicios de Windows.": "Sem dados: não foi possível consultar os serviços do Windows.",
   "Mide espacio recuperable en temporales, cachés de navegadores y shaders, descargas y papelera. Solo lectura.": "Mede o espaço que dá para liberar em temporários, caches de navegadores e shaders, downloads e Lixeira. Somente leitura.",
   "Lista los servicios de terceros que inician con Windows y señala los de fabricantes. Permite pasarlos a manual o deshabilitarlos.": "Lista os serviços de terceiros que iniciam com o Windows e indica os de fabricantes. Permite passá-los para manual ou desativá-los.",
-  "Revisa 20 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Verifica 20 ajustes de privacidade e pesquisa (telemetria, Cortana, localização, etc.) e protege os que você escolher."
+  "19 ajustes de telemetría, búsqueda, red, permisos y WER": "19 ajustes de telemetria, pesquisa, rede, permissões e WER",
+  "Revisa 19 ajustes de privacidad y búsqueda (telemetría, Cortana, ubicación, etc.) y protege los que elijas.": "Verifica 19 ajustes de privacidade e pesquisa (telemetria, Cortana, localização, etc.) e protege os que você escolher."
 }

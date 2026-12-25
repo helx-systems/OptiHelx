@@ -154,12 +154,12 @@ export const MODULES = {
   },
   privacy: {
     label: t('Privacidad Integral'),
-    blurb: t('20 ajustes de telemetría, búsqueda, red, permisos y WER'),
+    blurb: t('19 ajustes de telemetría, búsqueda, red, permisos y WER'),
     description: t('Revisa y protege 20 directivas de Windows: telemetría, WiFi Sense, Spotlight, apps promocionadas, pre-carga de Edge, diálogos WER, cámara, micrófono, y la indexación y la búsqueda web del menú Inicio.'),
     icon: ICONS.privacy,
     metrics: (d) => [
-      { label: t('Protegidos'), value: `${d.hardenedCount ?? 0} / ${d.totalSettings ?? 20}`,
-        tone: (d.hardenedCount ?? 0) < (d.totalSettings ?? 20) ? 'is-warning' : 'is-success' },
+      { label: t('Protegidos'), value: `${d.hardenedCount ?? 0} / ${d.totalSettings ?? 19}`,
+        tone: (d.hardenedCount ?? 0) < (d.totalSettings ?? 19) ? 'is-warning' : 'is-success' },
     ],
   },
   gaming: {

@@ -156,4 +156,19 @@ describe('limpieza', () => {
     writeFileSync(join(cache, 'entry'), 'x');
     assert.equal((await getSafeTargets().browserCache.customClean(false)).deleted, 1);
   });
+
+  it('limpia la cache de todos los perfiles del navegador, y nada mas de ellos', async () => {
+    const put = (...path) => { const file = join(root, 'local', ...path); mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, 'x'); return file; };
+    const CHROME = ['Google', 'Chrome', 'User Data'];
+    const caches = [
+      put(...CHROME, 'Default', 'Cache', 'Cache_Data', 'f'), put(...CHROME, 'Profile 1', 'Cache', 'f'), put(...CHROME, 'Profile 12', 'Code Cache', 'js'),
+      put(...CHROME, 'Guest Profile', 'Cache', 'f'), put('Vivaldi', 'User Data', 'Profile 2', 'Code Cache', 'f'),
+      put('Opera Software', 'Opera Stable', 'Cache', 'f'), put('Opera Software', 'Opera Stable', 'Default', 'Cache', 'f'),
+    ];
+    const kept = [put(...CHROME, 'Profile 1', 'Network', 'Cookies'), put(...CHROME, 'Profile 1', 'Login Data'), put(...CHROME, 'System Profile', 'Cache', 'f'), put(...CHROME, 'Copia de Profile 1', 'Cache', 'f')];
+    const clean = getSafeTargets().browserCache.customClean;
+    assert.equal((await clean(true)).deleted, caches.length);
+    assert.ok(caches.every(existsSync), 'simular no borra');
+    assert.deepEqual([(await clean(false)).deleted, caches.filter(existsSync), kept.filter(existsSync).length], [caches.length, [], kept.length]);
+  });
 });

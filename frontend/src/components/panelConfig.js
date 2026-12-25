@@ -23,7 +23,7 @@ export const CLEAN_CATEGORIES = [
   { key: 'crashDumps', label: t('Volcados de error y WER'), hint: t('Crash dumps y reportes pasados'), safety: 'SAFE' },
   { key: 'devCache', label: t('Cachés de desarrollo'), hint: t('npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una'), safety: 'SAFE' },
   { key: 'shaderCache', label: t('Caché de Shaders GPU'), hint: 'DirectX, Vulkan, NVIDIA, AMD', safety: 'SAFE' },
-  { key: 'browserCache', label: t('Caché de navegadores'), hint: t('Chrome, Edge, Brave y Firefox (sin cookies)'), safety: 'SAFE' },
+  { key: 'browserCache', label: t('Caché de navegadores'), hint: t('Todos los perfiles de Chrome, Edge, Brave, Firefox, Opera y Vivaldi (sin cookies)'), safety: 'SAFE' },
   { key: 'thumbnails', label: t('Miniaturas de Explorer'), hint: t('Caché de vistas previas de archivos'), safety: 'SAFE' },
   { key: 'recycle', label: t('Papelera de reciclaje'), hint: t('Escanea para elegir el disco. No se puede deshacer'), safety: 'CAUTION' },
   { key: 'downloads', label: t('Descargas antiguas'), hint: t('Archivos viejos de Descargas; van a la Papelera'), safety: 'CAUTION' },

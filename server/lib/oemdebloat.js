@@ -1,7 +1,7 @@
 import {
   spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
 } from './shared.js';
-import { parseScQc, START_TYPE_BY_CODE } from './services.js';
+import { parseScQc, startTypeOf } from './services.js';
 import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
@@ -44,26 +44,6 @@ export function matchOemService(serviceName, displayName = '') {
   return null;
 }
 
-export function parseServicesCsv(stdout) {
-  if (!stdout || typeof stdout !== 'string') return [];
-  const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
-  const services = [];
-
-  for (const line of lines.slice(1)) {
-    const parts = line.split(',').map((p) => p.trim());
-    if (parts.length >= 4) {
-      // Node, DisplayName, Name, StartMode, State
-      services.push({
-        displayName: parts[1] || parts[2],
-        name: parts[2] || parts[1],
-        startMode: parts[3] || 'Auto',
-        state: parts[4] || 'Unknown',
-      });
-    }
-  }
-  return services;
-}
-
 export async function runOemDebloatScanNative(onOutput) {
   const paths = prepareReport('oemdebloat');
   const { today, reportPath } = paths;
@@ -71,30 +51,21 @@ export async function runOemDebloatScanNative(onOutput) {
   onOutput(t('Auditando servicios de fabricantes y suites OEM...'));
   let allServices = [];
 
-  const r = await spawnCapture('wmic', [
-    'service', 'get', 'DisplayName,Name,StartMode,State', '/format:csv',
+  const ps = await spawnCapture('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command',
+    'Get-CimInstance Win32_Service | Select-Object DisplayName, Name, StartMode, State | ConvertTo-Json -Compress',
   ], 10000);
-
-  if (r.code === 0 && r.stdout) {
-    allServices = parseServicesCsv(r.stdout);
-  } else {
-    // Fallback con PowerShell Get-CimInstance si wmic no está disponible o falla
-    const ps = await spawnCapture('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command',
-      'Get-CimInstance Win32_Service | Select-Object DisplayName, Name, StartMode, State | ConvertTo-Json -Compress',
-    ], 10000);
-    if (ps.code === 0 && ps.stdout) {
-      try {
-        const parsed = JSON.parse(ps.stdout);
-        const list = Array.isArray(parsed) ? parsed : [parsed];
-        allServices = list.map((s) => ({
-          displayName: s.DisplayName || s.Name,
-          name: s.Name,
-          startMode: s.StartMode || 'Auto',
-          state: s.State || 'Unknown',
-        }));
-      } catch {}
-    }
+  if (ps.code === 0 && ps.stdout) {
+    try {
+      const parsed = JSON.parse(ps.stdout);
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      allServices = list.map((s) => ({
+        displayName: s.DisplayName || s.Name,
+        name: s.Name,
+        startMode: s.StartMode || 'Auto',
+        state: s.State || 'Unknown',
+      }));
+    } catch {}
   }
 
   // Windows siempre tiene servicios: una lista vacia es que no se pudo consultar.
@@ -180,7 +151,7 @@ export async function runOemDebloatActionNative(envVars, onOutput, onProgress) {
       writeLog(t('- {svc}: No es un servicio de fabricante conocido; no se toca.', { svc }));
       continue;
     }
-    const prevStart = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
+    const prevStart = startTypeOf(info);
 
     if (prevStart === targetMode) {
       writeLog(t('- {svc}: Ya está configurado en inicio {targetMode}.', { svc, targetMode }));

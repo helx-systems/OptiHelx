@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   matchOemService,
-  parseServicesCsv,
   runOemDebloatActionNative,
 } from '../lib/oemdebloat.js';
 
@@ -22,18 +21,6 @@ describe('Auditor y Debloater OEM (oemdebloat.js)', () => {
 
     const generic = matchOemService('Spooler', 'Cola de impresión');
     assert.equal(generic, null);
-  });
-
-  it('parseServicesCsv parsea CSV de wmic correctamente', () => {
-    const raw = `
-Node,DisplayName,Name,StartMode,State
-DESKTOP,Dell SupportAssist,DellSupportAssist,Auto,Running
-DESKTOP,Audio de Windows,AudioSrv,Auto,Running
-`;
-    const services = parseServicesCsv(raw);
-    assert.equal(services.length, 2);
-    assert.equal(services[0].name, 'DellSupportAssist');
-    assert.equal(services[0].startMode, 'Auto');
   });
 
   it('runOemDebloatActionNative en dryRun no realiza mutaciones destructivas', async () => {

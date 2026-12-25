@@ -1,14 +1,14 @@
 import { totalmem, freemem } from 'os';
 import {
   spawnCapture, isAdminWindows, parseCsvLine,
-  makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
+  makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, loadItems,
 } from './shared.js';
 import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
 // RAM optimizer — ejecucion nativa en Node (sin powershell.exe)
 //
-// Escanea procesos por uso de memoria (tasklist) y RAM total/libre (wmic).
+// Escanea procesos por uso de memoria (tasklist) y RAM total/libre.
 // La accion mata procesos seleccionados con taskkill, omitiendo procesos
 // criticos del sistema.
 // ═══════════════════════════════════════════════════════
@@ -107,6 +107,9 @@ const CRITICAL_PROCESSES = [
   'conhost.exe', 'dwm.exe', 'explorer.exe', 'RuntimeBroker.exe',
   'sihost.exe', 'taskhostw.exe', 'ctfmon.exe', 'fontdrvhost.exe',
   'LogonUI.exe', 'WmiPrvSE.exe',
+  // Nucleo, copias de sombra, audio, Defender y Windows Update.
+  'Memory Compression', 'Memory Compression.exe', 'Registry', 'Registry.exe', 'Secure System', 'Secure System.exe',
+  'VSSVC.exe', 'audiodg.exe', 'nsi.exe', 'NisSrv.exe', 'SgrmBroker.exe', 'smartscreen.exe', 'UsoSvc.exe', 'waasmedic.exe', 'wlms.exe',
 ];
 
 // No son criticos para Windows, pero terminarlos pierde trabajo/estado del
@@ -117,7 +120,7 @@ const RISKY_PROCESSES = [
   'Code.exe', 'OpenCode.exe', 'claude.exe', 'devenv.exe', 'idea64.exe',
   'pycharm64.exe', 'WindowsTerminal.exe', 'powershell.exe', 'pwsh.exe', 'cmd.exe',
   'brave.exe', 'chrome.exe', 'msedge.exe', 'firefox.exe', 'opera.exe',
-  'OneDrive.exe', 'Dropbox.exe', 'GoogleDriveFS.exe',
+  'OneDrive.exe', 'OneDrive.Sync.Service.exe', 'Dropbox.exe', 'GoogleDriveFS.exe',
   'Discord.exe', 'Slack.exe', 'Teams.exe', 'ms-teams.exe', 'Outlook.exe', 'Thunderbird.exe',
   'Docker Desktop.exe', 'com.docker.backend.exe', 'vmware.exe', 'VirtualBox.exe',
   'KeePass.exe', 'KeePassXC.exe', '1Password.exe',
@@ -128,32 +131,17 @@ const RISKY_PROCESSES = [
 // Los que no esten en critical/risky/known se clasifican 'unknown' (no
 // identificados, el usuario los libera bajo su criterio).
 const KNOWN_PROCESSES = {
-  get 'Memory Compression.exe'() { return t('Compresor de memoria de Windows'); },
-  get 'Memory Compression'() { return t('Compresor de memoria de Windows'); },
-  get 'Registry.exe'() { return t('Registro del sistema'); },
-  get 'Registry'() { return t('Registro del sistema'); },
-  get 'Secure System.exe'() { return t('Proceso seguro del sistema'); },
-  get 'Secure System'() { return t('Proceso seguro del sistema'); },
-  get 'audiodg.exe'() { return t('Grafico de audio de Windows'); },
   get 'backgroundTaskHost.exe'() { return t('Host de tareas en segundo plano'); },
   get 'CompPkgSrv.exe'() { return t('Servicio de paquetes de componentes'); },
   get 'dasHost.exe'() { return t('Host de asociacion de dispositivos'); },
   'mDNSResponder.exe': 'Bonjour (multicast DNS)',
-  get 'nsi.exe'() { return t('Interfaz de servicios de red'); },
-  get 'smartscreen.exe'() { return t('Filtro de SmartScreen'); },
   get 'SpeechRuntime.exe'() { return t('Tiempo de ejecucion de voz'); },
   get 'tiledatamodelsvc.exe'() { return t('Servicio de modelos de datos'); },
   get 'TimeBrokerSrv.exe'() { return t('Servicio de broker de tiempo'); },
-  get 'UsoSvc.exe'() { return t('Servicio de sesion de actualizacion'); },
-  get 'VSSVC.exe'() { return t('Servicio de copias de sombra'); },
-  get 'waasmedic.exe'() { return t('Asistente de Windows Update'); },
   get 'WpnService.exe'() { return t('Servicio de notificaciones push'); },
   get 'WpnUserService.exe'() { return t('Servicio de notificaciones de usuario'); },
   get 'TabSvc.exe'() { return t('Servicio de texto a voz'); },
-  get 'wlms.exe'() { return t('Administrador de licencias de Windows'); },
   get 'UserOOBEBroker.exe'() { return t('Configuracion posterior a instalacion'); },
-  get 'NisSrv.exe'() { return t('Inspeccion de red de Defender'); },
-  get 'SgrmBroker.exe'() { return t('Broker de seguridad del sistema'); },
   get 'NVIDIA Overlay.exe'() { return t('Superposicion NVIDIA'); },
   get 'nvcontainer.exe'() { return t('Contenedor NVIDIA'); },
   get 'nvtray.exe'() { return t('Bandeja NVIDIA'); },
@@ -180,7 +168,6 @@ const KNOWN_PROCESSES = {
   // CLIs), no solo este dashboard. Verlo en la lista no le dice al usuario
   // que proceso es realmente, asi que cae en 'unknown' (seleccion manual).
   get 'ollama app.exe'() { return t('Ollama (IA local)'); },
-  get 'OneDrive.Sync.Service.exe'() { return t('Sincronizacion de OneDrive'); },
   get 'SearchProtocolHost.exe'() { return t('Host de busqueda'); },
   get 'SearchFilterHost.exe'() { return t('Filtro de busqueda'); },
 };
@@ -191,31 +178,8 @@ const CRITICAL_SET_LOWER = new Set(CRITICAL_PROCESSES.map((n) => n.toLowerCase()
 const RISKY_SET_LOWER = new Set(RISKY_PROCESSES.map((n) => n.toLowerCase()));
 const KNOWN_LOWER = new Map(Object.keys(KNOWN_PROCESSES).map((n) => [n.toLowerCase(), n]));
 
-/** PIDs del propio servidor y sus procesos ancestros (terminal, shell, etc.) - nunca tocar. */
-async function getProtectedPids() {
-  const protected_ = new Set([process.pid]);
-  try {
-    const r = await spawnCapture('wmic', ['process', 'get', 'ProcessId,ParentProcessId', '/FORMAT:CSV']);
-    if (r.code !== 0) return protected_;
-    const parentOf = new Map();
-    for (const line of r.stdout.trim().split(/\r?\n/)) {
-      const cols = parseCsvLine(line);
-      if (cols.length < 3) continue;
-      const ppid = parseInt(cols[1], 10);
-      const pid = parseInt(cols[2], 10);
-      if (!Number.isNaN(pid) && !Number.isNaN(ppid)) parentOf.set(pid, ppid);
-    }
-    let cur = process.pid;
-    const seen = new Set();
-    while (parentOf.has(cur) && !seen.has(cur)) {
-      seen.add(cur);
-      cur = parentOf.get(cur);
-      if (cur === 0 || protected_.has(cur)) break;
-      protected_.add(cur);
-    }
-  } catch {}
-  return protected_;
-}
+// El servidor y la app que lo abrio: nunca tocar.
+const OWN_PIDS = new Set([process.pid, process.ppid]);
 
 /** Filas de `tasklist /V /FO CSV /NH`. La memoria usa el separador de miles del equipo. */
 function parseTasklist(stdout) {
@@ -257,28 +221,11 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
 
   onOutput(t('Obteniendo memoria del sistema...'));
 
-  // ── RAM total/libre via os native y wmic ──
-  let totalRamMB = Math.round(totalmem() / (1024 * 1024));
-  let freeRamMB = Math.round(freemem() / (1024 * 1024));
-  let usedRamMB = totalRamMB - freeRamMB;
-  let usagePercent = totalRamMB > 0 ? Math.round((usedRamMB / totalRamMB) * 100) : 0;
-
-  const memResult = await spawnCapture('wmic', ['OS', 'get', 'TotalVisibleMemorySize,FreePhysicalMemory', '/FORMAT:CSV'], 2000);
-  if (memResult.code === 0) {
-    const lines = memResult.stdout.trim().split(/\r?\n/);
-    const dataLine = lines.filter((l) => /^\w/.test(l))[1];
-    if (dataLine) {
-      const cols = parseCsvLine(dataLine);
-      const freeKB = parseInt(cols[1], 10) || 0;
-      const totalKB = parseInt(cols[2], 10) || 0;
-      if (totalKB > 0) {
-        totalRamMB = Math.round(totalKB / 1024);
-        freeRamMB = Math.round(freeKB / 1024);
-        usedRamMB = totalRamMB - freeRamMB;
-        usagePercent = totalRamMB > 0 ? Math.round((usedRamMB / totalRamMB) * 100) : 0;
-      }
-    }
-  }
+  // ── RAM total/libre ──
+  const totalRamMB = Math.round(totalmem() / (1024 * 1024));
+  const freeRamMB = Math.round(freemem() / (1024 * 1024));
+  const usedRamMB = totalRamMB - freeRamMB;
+  const usagePercent = totalRamMB > 0 ? Math.round((usedRamMB / totalRamMB) * 100) : 0;
 
   // ── Procesos via tasklist (/V agrega la columna "Window Title", que es la
   // señal generica de "tiene ventana visible" - no depende del nombre de la app) ──
@@ -287,9 +234,8 @@ export async function runRamScanNative(cleanMode, minMB, onOutput) {
   const processes = procResult.code === 0 ? parseTasklist(procResult.stdout) : [];
 
   processes.sort((a, b) => b.memMB - a.memMB);
-  const protectedPids = await getProtectedPids();
   for (const p of processes) {
-    p.tier = protectedPids.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
+    p.tier = OWN_PIDS.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
     p.knownDesc = KNOWN_PROCESSES[KNOWN_LOWER.get(p.name.toLowerCase())] || null;
   }
 
@@ -429,15 +375,16 @@ export async function runRamActionNative(envVars, onOutput) {
     const procResult = await spawnCapture('tasklist', ['/V', '/FO', 'CSV', '/NH']);
     if (procResult.code === 0) allProcesses = parseTasklist(procResult.stdout);
 
-    const protectedPids = await getProtectedPids();
     for (const p of allProcesses) {
-      p.tier = protectedPids.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
+      p.tier = OWN_PIDS.has(p.pid) ? 'critical' : classifyProcessTier(p.name, p.hasWindow);
     }
   } else {
     writeLog(t('No se especificaron procesos para finalizar. Procediendo a purga de memoria del sistema...'));
   }
 
   const byPid = new Map(allProcesses.map((p) => [p.pid, p]));
+  const { known = [], unknown = [], risky = [] } = loadItems('ram') ?? {};
+  const chosen = new Map([...known, ...unknown, ...risky].map((p) => [p.pid, p.name]));
 
   let killed = 0, errors = 0, freedMB = 0;
 
@@ -451,7 +398,8 @@ export async function runRamActionNative(envVars, onOutput) {
    */
   async function killIfStillEligible(pid, allowedTiers, label) {
     const p = byPid.get(pid);
-    if (!p) {
+    // Windows reutiliza los numeros: con otro nombre, el que se eligio ya termino.
+    if (!p || (chosen.has(pid) && chosen.get(pid) !== p.name)) {
       writeLog(t('OMITIDO (ya no existe): PID {pid}', { pid }));
       return;
     }
@@ -530,22 +478,21 @@ export async function runRamActionNative(envVars, onOutput) {
     writeLog(t('Vaciando lista en espera (standby list)...'));
     const purgeResult = await guard(
       t('Vaciar la lista en espera de memoria (standby list)'),
-      () => spawnCapture('powershell.exe', [
-        '-NoProfile', '-NonInteractive', '-Command', PURGE_STANDBY_LIST_SCRIPT,
-      ]),
+      async () => {
+        const r = await spawnCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PURGE_STANDBY_LIST_SCRIPT]);
+        return { ...r, ok: r.code === 0 && /NTSTATUS:0\|/.test(r.stdout) };
+      },
       { target: t('standby list del sistema') },
       { transient: true },
     );
     if (!purgeResult.simulated) {
       const m = (purgeResult.stdout || '').match(/NTSTATUS:(-?\d+)\|(True|False)\|(True|False)/);
       const status = m ? parseInt(m[1], 10) : null;
-      if (purgeResult.code === 0 && status === 0) {
+      if (purgeResult.ok) {
         writeLog(t('Lista en espera vaciada correctamente.'));
       } else if (m && (m[2] === 'False' || m[3] === 'False')) {
-        if (purgeResult.ok) reportFailure(t('Vaciar la lista en espera de memoria'));
         writeLog(t('ERROR vaciando lista en espera: el token de administrador no tiene el privilegio necesario (SeProfileSingleProcessPrivilege={profile}, SeIncreaseQuotaPrivilege={quota}). Revisa la directiva de seguridad local "Asignacion de derechos de usuario".', { profile: m[2], quota: m[3] }));
       } else {
-        if (purgeResult.ok) reportFailure(t('Vaciar la lista en espera de memoria'));
         writeLog(t('ERROR vaciando lista en espera (NTSTATUS={status}): {stderr}', { status: status ?? t('desconocido'), stderr: (purgeResult.stderr || '').trim().slice(0, 200) }));
       }
     }

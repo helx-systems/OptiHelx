@@ -184,7 +184,7 @@ export default function History() {
                         {c.detail ? <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>{c.detail}</div> : null}
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--color-ink-3)' }}>
-                        {c.previousValue !== undefined ? JSON.stringify(c.previousValue) : '—'}
+                        {c.previousValue != null ? JSON.stringify(c.previousValue) : '—'}
                       </td>
                       <td>
                         {c.undoneAt ? (

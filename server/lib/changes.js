@@ -26,7 +26,7 @@ const REVERTERS = {
       if (r.code === 1058) return { ok: false, detail: t('el servicio está deshabilitado; primero deshaz el cambio de su tipo de inicio') };
       return { ok: r.code === 0 || r.code === 1056, detail: errText(r) }; // 1056: ya estaba en marcha
     }
-    // previousValue es 'auto' | 'demand' | 'disabled', tal como lo acepta sc.
+    // previousValue es 'auto' | 'delayed-auto' | 'demand' | 'disabled', tal como lo acepta sc.
     const r = await spawnCapture('sc.exe', ['config', change.target, 'start=', change.previousValue]);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },

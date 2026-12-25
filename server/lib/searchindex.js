@@ -83,7 +83,7 @@ export async function runSearchIndexScanNative(onOutput) {
 
   for (const s of SEARCH_SETTINGS) {
     const cur = await queryRegistryValue(s.key, s.value);
-    const isOpt = cur === s.optimizedValue;
+    const isOpt = String(cur) === s.optimizedValue; // un REG_DWORD llega como numero
     if (isOpt) optimizedCount++;
 
     items.push({

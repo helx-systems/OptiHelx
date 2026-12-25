@@ -618,7 +618,7 @@
   "Informes de errores": "Relatórios de erros",
   "Se abrió el instalador. Cierra OptiHelx antes de seguir sus pasos: está abierta como administrador y el instalador no puede cerrarla.": "O instalador foi aberto. Feche o OptiHelx antes de seguir os passos: ele está aberto como administrador e o instalador não consegue fechá-lo.",
   "No se pudo cambiar el idioma: {message}": "Não foi possível mudar o idioma: {message}",
-  "Al cambiarlo, la pantalla se recarga. Lo ya escrito en reportes e historial queda como está.": "Ao mudar o idioma, a tela é recarregada. O que já está escrito em relatórios e no histórico permanece como está.",
+  "Al cambiarlo, la pantalla se recarga. Cada reporte sigue en el idioma en que se escribió hasta que vuelvas a escanear.": "Ao mudar o idioma, a tela é recarregada. Cada relatório continua no idioma em que foi escrito até você escanear novamente.",
   "Host no permitido": "Host não permitido",
   "Origen no permitido": "Origem não permitida",
   "Demasiadas peticiones. Espera {retryMin} minutos e intenta de nuevo.": "Solicitações demais. Aguarde {retryMin} minutos e tente de novo.",
@@ -1673,5 +1673,7 @@
   "Desinstalación de aplicación": "Desinstalação de aplicativo",
   "Instalación de controlador": "Instalação de driver",
   "Cambio de configuración": "Mudança de configuração",
-  "Operación cancelada": "Operação cancelada"
+  "Operación cancelada": "Operação cancelada",
+  "Este reporte se escribió en {written}. Vuelve a escanear para verlo en {current}; \"Escanear Todo\", en el Dashboard, los renueva todos.": "Este relatório foi escrito em {written}. Escaneie novamente para vê-lo em {current}; \"Escanear Tudo\", no Painel, renova todos.",
+  "Volver a escanear": "Escanear novamente"
 }

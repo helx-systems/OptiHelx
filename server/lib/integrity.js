@@ -11,30 +11,16 @@ import { t } from '../../locales/i18n.js';
 // permitiendo recuperar espacio y corregir inconsistencias.
 // ═══════════════════════════════════════════════════════
 
-export function parseDismHealth(stdout) {
-  if (!stdout || typeof stdout !== 'string') return 'DESCONOCIDO';
-  const text = stdout.toLowerCase();
-
-  if (text.includes('no component store corruption detected') || text.includes('no se detectaron daños en el almacén de componentes')) {
-    return 'SALUDABLE';
-  }
-  if (text.includes('component store is repairable') || text.includes('el almacén de componentes se puede reparar')) {
-    return 'REPARABLE';
-  }
-  if (text.includes('corruption') || text.includes('daños')) {
-    return 'CORRUPTO';
-  }
-  return 'DESCONOCIDO';
-}
-
 export function parseSfcVerify(stdout) {
   if (!stdout || typeof stdout !== 'string') return 'DESCONOCIDO';
-  const text = stdout.toLowerCase();
+  const text = stdout.toLowerCase().replace(/\s+/g, ' '); // SFC corta las lineas al ancho de la consola
 
+  // Dice que no encontro nada, pero que los datos con que compara estan dañados.
+  if (/cannot guarantee|no puede garantizar/.test(text)) return 'DESCONOCIDO';
   if (text.includes('did not find any integrity violations') || text.includes('no encontró ninguna infracción de integridad')) {
     return 'INTEGRO';
   }
-  if (text.includes('found corrupt files') || text.includes('encontró archivos dañados')) {
+  if (/found (corrupt files|integrity violations)|encontró (archivos dañados|infracciones de integridad)/.test(text)) {
     return 'ARCHIVOS_CORRUPTOS';
   }
   return 'DESCONOCIDO';
@@ -48,6 +34,15 @@ export function integrityHealth(dism, sfc) {
 
 export const integrityIO = { run: spawnCapture };
 
+const DISM_STATES = { Healthy: 'SALUDABLE', Repairable: 'REPARABLE', NonRepairable: 'CORRUPTO' };
+
+/** Lo mismo que `dism /CheckHealth`, pero responde con un codigo y no con una frase en el idioma de Windows. */
+export async function readDismHealth() {
+  const r = await integrityIO.run('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+    "$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; [string](Repair-WindowsImage -Online -CheckHealth).ImageHealthState"], 60000);
+  return (r.code === 0 && DISM_STATES[r.stdout.trim()]) || 'DESCONOCIDO';
+}
+
 const SFC_SCAN_MS = 15 * 60000;
 
 /** `skipSfc`: "Escanear Todo" no espera los varios minutos que tarda SFC. */
@@ -56,8 +51,7 @@ export async function runIntegrityScanNative(onOutput, _onProgress, { skipSfc = 
   const { today, reportPath } = paths;
 
   onOutput(t('Iniciando auditoría rápida de integridad de Windows (DISM /CheckHealth)...'));
-  const dismCheck = await integrityIO.run('dism', ['/Online', '/Cleanup-Image', '/CheckHealth'], 30000);
-  const dismStatus = parseDismHealth(dismCheck.stdout);
+  const dismStatus = await readDismHealth();
   onOutput(t('- Estado del Almacén de Componentes (DISM): {dismStatus}', { dismStatus: t(dismStatus) }));
 
   let sfcStatus = 'OMITIDO';

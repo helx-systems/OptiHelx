@@ -3,7 +3,9 @@ import { getConsolidatedStatus } from './lib/status.js';
 import { getProfiles, applyProfile } from './lib/profiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
 import { getSystemTelemetry } from './lib/system.js';
-import { VALID_MODULES, collectFailures, failureMessage } from './lib/shared.js';
+import { VALID_MODULES, collectFailures, failureMessage, validateModule } from './lib/shared.js';
+import { DEFAULT_SCAN_ARGS, SCAN_HANDLERS } from './lib/scans.js';
+import { releaseLock, waitForLock } from './lib/lock.js';
 import { runCleanupActionNative } from './lib/cleanup.js';
 import { runRamActionNative } from './lib/ram.js';
 import { runSmartDiskActionNative } from './lib/smartdisk.js';
@@ -29,12 +31,21 @@ const logProgress = isJson
   : (msg) => console.log(msg);
 
 function printHelp() {
-  console.log(t('\nUso: optihelx <comando> [opciones]\n\nComandos disponibles:\n  status                Muestra el estado consolidado de todos los módulos\n  health                Calcula el Health Score del sistema (0-100)\n  profiles              Lista los perfiles de optimización disponibles\n  profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)\n  clean                 Ejecuta la limpieza segura de archivos temporales\n  ram                   Libera memoria en espera (no cierra programas)\n  trim                  Ejecuta TRIM en todas las unidades SSD\n  shaders               Purga la caché de sombreadores de GPU\n  dns                   Purga y renueva la caché de resolución DNS\n\nOpciones:\n  --dry-run, -d         Modo simulación (no realiza cambios reales)\n  --json, -j            Emite salida formateada en JSON\n  --help, -h            Muestra esta ayuda\n'));
+  console.log(t('\nUso: optihelx <comando> [opciones]\n\nComandos disponibles:\n  status                Muestra el estado consolidado de todos los módulos\n  health                Calcula el Health Score del sistema (0-100)\n  profiles              Lista los perfiles de optimización disponibles\n  profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)\n  scan <módulo>         Escanea un módulo y guarda su reporte (no cambia nada)\n  clean                 Ejecuta la limpieza segura de archivos temporales\n  ram                   Libera memoria en espera (no cierra programas)\n  trim                  Ejecuta TRIM en todas las unidades SSD\n  shaders               Purga la caché de sombreadores de GPU\n  dns                   Purga y renueva la caché de resolución DNS\n\nOpciones:\n  --dry-run, -d         Modo simulación (no realiza cambios reales)\n  --json, -j            Emite salida formateada en JSON\n  --help, -h            Muestra esta ayuda\n'));
 }
 
 async function main() {
   if (!command || command === '--help' || command === '-h' || command === 'help') {
     printHelp();
+    return;
+  }
+
+  if (['profile', 'clean', 'ram', 'trim', 'shaders', 'dns', 'network'].includes(command) && !isDryRun) await waitForLock();
+
+  if (command === 'scan') {
+    validateModule(target);
+    await SCAN_HANDLERS[target](...(DEFAULT_SCAN_ARGS[target] ?? []), (line) => logProgress(`  ${line}`));
+    if (isJson) console.log(JSON.stringify(getConsolidatedStatus()[target]));
     return;
   }
 
@@ -178,7 +189,7 @@ async function main() {
   process.exit(1);
 }
 
-collectFailures(main).then(({ failures }) => {
+collectFailures(main).finally(releaseLock).then(({ failures }) => {
   if (failures.length) {
     console.error(`Error: ${failureMessage(failures)}`);
     process.exitCode = 1;

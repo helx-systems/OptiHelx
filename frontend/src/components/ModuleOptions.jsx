@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { API_BASE } from '../config';
 import ItemCheckboxList from './ItemCheckboxList';
 import PlacePicker from './PlacePicker';
 import { t } from '../lib/i18n.js';
@@ -28,6 +30,41 @@ function Range({ label, unit, value, onChange, disabled, ...limits }) {
   );
 }
 
+/** Las casillas de Actualizaciones, y aparte las que se pidio no volver a ofrecer. */
+function Updates({ panel, disabled, children }) {
+  const [error, setError] = useState(null);
+  const ignored = (panel.raw ?? []).filter((it) => it.ignored);
+  const mark = async (id, value) => {
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/updates/ignored`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ignored: value }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? t('El servidor respondió {status}', { status: res.status }));
+      await panel.load();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  return (
+    <>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      {children({ label: t('Ignorar'), hint: t('No volver a ofrecer esta actualización'), run: (id) => mark(id, true) })}
+      {ignored.length > 0 && (
+        <details className="ignored">
+          <summary>{t('Ignoradas')} ({ignored.length})</summary>
+          <ul>
+            {ignored.map((it) => (
+              <li key={it.id} className="checkbox-row">
+                <span className="checkbox-label">{it.name}<span className="item-subtitle">{it.currentVersion} → {it.availableVersion}</span></span>
+                <button type="button" className="btn btn-sm btn-quiet" disabled={disabled} onClick={() => mark(it.id, false)} aria-label={`${t('Volver a ofrecer')}: ${it.name}`}>{t('Volver a ofrecer')}</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 /** Todo lo que se elige antes de lanzar un modulo: opciones propias y grupos de casillas. */
 export default function ModuleOptions({ module, panel, disabled, onSwitchPlan }) {
   const { raw, error, load, groups, selection, options, select, setOptions } = panel;
@@ -43,6 +80,20 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
   if (raw === undefined) return <div className="skeleton" style={{ height: 160, marginBottom: 'var(--space-5)' }} />;
 
   const filled = groups.filter((g) => g.items.length > 0);
+  const lists = (rowAction) => filled.map((g) => {
+    const locked = g.ack && !options[g.ack.option];
+    return (
+      <div key={g.field}>
+        {g.ack && (
+          <label className="checkbox-item">
+            <input type="checkbox" checked={!locked} onChange={(e) => setOptions({ [g.ack.option]: e.target.checked })} disabled={disabled} />
+            <span className="checkbox-label" style={{ color: 'var(--color-danger)' }}>{g.ack.label}</span>
+          </label>
+        )}
+        <ItemCheckboxList group={g} selected={selection[g.field] ?? []} onSelect={(ids) => select(g.field, ids)} disabled={disabled || locked} rowAction={rowAction} />
+      </div>
+    );
+  });
 
   return (
     <>
@@ -111,20 +162,7 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
         </fieldset>
       )}
 
-      {filled.map((g) => {
-        const locked = g.ack && !options[g.ack.option];
-        return (
-          <div key={g.field}>
-            {g.ack && (
-              <label className="checkbox-item">
-                <input type="checkbox" checked={!locked} onChange={(e) => setOptions({ [g.ack.option]: e.target.checked })} disabled={disabled} />
-                <span className="checkbox-label" style={{ color: 'var(--color-danger)' }}>{g.ack.label}</span>
-              </label>
-            )}
-            <ItemCheckboxList group={g} selected={selection[g.field] ?? []} onSelect={(ids) => select(g.field, ids)} disabled={disabled || locked} />
-          </div>
-        );
-      })}
+      {module === 'updates' ? <Updates panel={panel} disabled={disabled}>{lists}</Updates> : lists()}
 
       {module === 'cleanup' && selection.cleanCategories?.includes('downloads') && (
         <Range label={t('Antigüedad de descargas a enviar a la Papelera:')} unit={t('días')} min="1" max="365" value={options.downloadsAgeDays} onChange={(downloadsAgeDays) => setOptions({ downloadsAgeDays })} disabled={disabled} />
@@ -133,7 +171,7 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
       {raw === null && module !== 'cleanup' && module !== 'network' && (
         <p className="field-hint">{t('Todavía no hay nada para elegir: escanea el módulo primero.')}</p>
       )}
-      {raw !== null && groups.length > 0 && filled.length === 0 && (
+      {raw !== null && groups.length > 0 && filled.length === 0 && !(module === 'updates' && raw.length > 0) && (
         <p className="field-hint">{t('El último escaneo no encontró nada para cambiar.')}</p>
       )}
     </>

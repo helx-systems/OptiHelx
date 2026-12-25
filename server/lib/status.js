@@ -1,7 +1,8 @@
 import { join } from 'path';
-import { MODULES, loadJsonSafe } from './shared.js';
+import { MODULES, loadItems, loadJsonSafe } from './shared.js';
 import { integrityHealth } from './integrity.js';
 import { translateSaved } from './language.js';
+import { markIgnored } from './updates.js';
 
 // ═══════════════════════════════════════════════════════
 // Estado Consolidado del Sistema (server/lib/status.js)
@@ -14,6 +15,13 @@ export function getConsolidatedStatus() {
     join(MODULES.updates.dir, 'reports', MODULES.updates.countsFile),
     { date: null, winget: emptyMetrics, pip: emptyMetrics, npm: emptyMetrics, choco: emptyMetrics },
   );
+
+  // Se descuentan al leer: ignorar una se nota sin volver a escanear.
+  const ignored = markIgnored(loadItems('updates') ?? []).filter((it) => it.ignored);
+  const pending = (manager) => {
+    const metrics = updateCounts[manager] || emptyMetrics;
+    return { ...metrics, count: metrics.count - ignored.filter((it) => it.manager === manager).length };
+  };
 
   const cleanupCounts = loadJsonSafe(
     join(MODULES.cleanup.dir, 'reports', MODULES.cleanup.countsFile),
@@ -34,10 +42,10 @@ export function getConsolidatedStatus() {
     timestamp: new Date().toISOString(),
     updates: {
       lastScan: updateCounts.date,
-      winget: updateCounts.winget || emptyMetrics,
-      pip: updateCounts.pip || emptyMetrics,
-      npm: updateCounts.npm || emptyMetrics,
-      choco: updateCounts.choco || emptyMetrics,
+      winget: pending('winget'),
+      pip: pending('pip'),
+      npm: pending('npm'),
+      choco: pending('choco'),
     },
     cleanup: {
       lastScan: cleanupCounts.date,

@@ -386,6 +386,20 @@ export function getDevCaches() {
   ];
 }
 
+// Cada persona del navegador tiene su carpeta. De ella solo se vacia la cache: ni cookies, ni sesiones, ni claves.
+const CHROMIUM = { profile: /^(Default|Profile \d+|Guest Profile)$/, caches: ['Cache', 'Code Cache'] };
+function getBrowsers() {
+  const local = process.env.LOCALAPPDATA || '';
+  const opera = join(local, 'Opera Software');
+  return [
+    ...['Google\\Chrome', 'Microsoft\\Edge', 'BraveSoftware\\Brave-Browser', 'Arc', 'Vivaldi']
+      .map((name) => ({ ...CHROMIUM, root: join(local, name, 'User Data') })),
+    { ...CHROMIUM, root: join(opera, 'Opera Stable') },
+    { ...CHROMIUM, root: opera, profile: /^Opera Stable$/ }, // las versiones viejas no tenian perfiles
+    { root: join(local, 'Mozilla', 'Firefox', 'Profiles'), profile: /./, caches: ['cache2', 'startupCache'] },
+  ];
+}
+
 export function getSafeTargets() {
   const localAppData = process.env.LOCALAPPDATA || '';
   const userProfile = process.env.USERPROFILE || '';
@@ -439,36 +453,22 @@ export function getSafeTargets() {
     browserCache: {
       name: t('Caché de navegadores web (sin cookies ni logins)'),
       safety: 'SAFE',
-      paths: [
-        join(localAppData, 'Google', 'Chrome', 'User Data', 'Default', 'Cache'),
-        join(localAppData, 'Google', 'Chrome', 'User Data', 'Default', 'Code Cache'),
-        join(localAppData, 'Microsoft', 'Edge', 'User Data', 'Default', 'Cache'),
-        join(localAppData, 'Microsoft', 'Edge', 'User Data', 'Default', 'Code Cache'),
-        join(localAppData, 'BraveSoftware', 'Brave-Browser', 'User Data', 'Default', 'Cache'),
-        join(localAppData, 'BraveSoftware', 'Brave-Browser', 'User Data', 'Default', 'Code Cache'),
-        join(localAppData, 'Arc', 'User Data', 'Default', 'Cache'),
-        join(localAppData, 'Vivaldi', 'User Data', 'Default', 'Cache'),
-        join(localAppData, 'Opera Software', 'Opera Stable', 'Cache'),
-      ],
+      paths: [],
       customClean: async (dryRun) => {
-        let deleted = 0;
-        let errors = 0;
-        let freedBytes = 0;
-        try {
-          const ffRoot = join(localAppData, 'Mozilla', 'Firefox', 'Profiles');
-          const profiles = await readdir(ffRoot);
-          for (const profile of profiles) {
-            for (const sub of ['cache2', 'startupCache']) {
-              const r = await removeDirContents(join(ffRoot, profile, sub), { dryRun });
-              deleted += r.deleted;
-              errors += r.errors;
-              freedBytes += r.freedBytes;
-            }
+        const total = { deleted: 0, errors: 0, freedBytes: 0 };
+        for (const { root, profile, caches } of getBrowsers()) {
+          let folders = [];
+          try {
+            folders = (await readdir(root)).filter((name) => profile.test(name));
+          } catch (err) {
+            total.errors += unreadable(err);
           }
-        } catch (err) {
-          errors += unreadable(err);
+          for (const path of folders.flatMap((name) => caches.map((cache) => join(root, name, cache)))) {
+            const r = await removeDirContents(path, { dryRun });
+            for (const key of Object.keys(total)) total[key] += r[key];
+          }
         }
-        return { deleted, errors, freedBytes };
+        return total;
       },
     },
     thumbnails: {
@@ -631,7 +631,7 @@ export async function runCleanupScanNative(ageDays = 30, onOutput) {
     { key: 'crashDumps', label: targets.crashDumps.name, sizeMB: crashMB, safety: targets.crashDumps.safety, hint: t('Crash dumps y reportes pasados') },
     { key: 'devCache', label: targets.devCache.name, sizeMB: devMB, safety: targets.devCache.safety, hint: t('npm, pip, uv, Cargo, VS Code y otras. En Desarrollo se eligen una por una') },
     { key: 'shaderCache', label: targets.shaderCache.name, sizeMB: shaderMB, safety: targets.shaderCache.safety, hint: 'DirectX, Vulkan, NVIDIA, AMD' },
-    { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: t('Chrome, Edge, Brave y Firefox (sin cookies)') },
+    { key: 'browserCache', label: targets.browserCache.name, sizeMB: browserMB, safety: targets.browserCache.safety, hint: t('Todos los perfiles de Chrome, Edge, Brave, Firefox, Opera y Vivaldi (sin cookies)') },
     { key: 'thumbnails', label: targets.thumbnails.name, sizeMB: thumbMB, safety: targets.thumbnails.safety, hint: t('Caché de vistas previas de Explorer') },
     ...bins.map(({ key, drive, ok, count, mb, error }) => ({
       key,

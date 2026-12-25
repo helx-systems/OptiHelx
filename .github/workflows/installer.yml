@@ -1,0 +1,56 @@
+name: Installer
+
+# Builds the installer from a tag, or from any branch by hand. It publishes nothing: the files are the workflow artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      NODE_BUNDLED: v26.4.0
+      NODE_SHA256: 3193d7f751b8a07bd4acc70e81946ae9c6efdee83e07ad1c8d0e4089df7c5cef
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          npm ci && npm --prefix server ci --omit=dev && npm --prefix frontend ci
+          exit $LASTEXITCODE
+
+      - name: Get the Node that ships inside the app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force resources/node | Out-Null
+          Invoke-WebRequest "https://nodejs.org/dist/$env:NODE_BUNDLED/win-x64/node.exe" -OutFile resources/node/node.exe
+          if ((Get-FileHash resources/node/node.exe).Hash -ne $env:NODE_SHA256) { throw 'node.exe does not match its published hash' }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $tag = "v$((Get-Content package.json -Raw | ConvertFrom-Json).version)"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) { throw "The tag is $env:GITHUB_REF_NAME but package.json says $tag" }
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$env:GITHUB_WORKSPACE=."
+          npm run tauri:build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/update-manifest.mjs
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/nsis/update.json

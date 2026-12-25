@@ -16,30 +16,32 @@ import {
   startJob, cancelJob, cancelAllJobs, getJob, listJobs, snapshotJobs, subscribeJobs, recoverInterruptedJobs,
 } from './lib/jobs.js';
 import { listAllChanges, findUndoable, undoChange } from './lib/changes.js';
-import { runCleanupScanNative, runCleanupActionNative } from './lib/cleanup.js';
-import { runUpdatesScanNative, runUpdatesActionNative } from './lib/updates.js';
-import { runStartupScanNative, runStartupActionNative } from './lib/startup.js';
-import { runRamScanNative, runRamActionNative } from './lib/ram.js';
-import { runNetworkScanNative, runNetworkActionNative } from './lib/network.js';
-import { runServicesScanNative, runServicesActionNative } from './lib/services.js';
-import { runPowerScanNative, runPowerActionNative } from './lib/power.js';
-import { runAppsScanNative, runAppsActionNative } from './lib/apps.js';
-import { runPrivacyScanNative, runPrivacyActionNative } from './lib/privacy.js';
+import { findDrift, keepAsIs, reapply } from './lib/drift.js';
+import { DEFAULT_SCAN_ARGS, SCAN_HANDLERS } from './lib/scans.js';
+import { runCleanupActionNative } from './lib/cleanup.js';
+import { runUpdatesActionNative, markIgnored, setIgnored } from './lib/updates.js';
+import { runStartupActionNative } from './lib/startup.js';
+import { runRamActionNative } from './lib/ram.js';
+import { runNetworkActionNative } from './lib/network.js';
+import { runServicesActionNative } from './lib/services.js';
+import { runPowerActionNative } from './lib/power.js';
+import { runAppsActionNative } from './lib/apps.js';
+import { runPrivacyActionNative } from './lib/privacy.js';
 import { quickOptimizeEnv, quickFixResult } from './lib/quickoptimize.js';
-import { runGamingScanNative, runGamingActionNative } from './lib/gaming.js';
-import { runIntegrityScanNative, runIntegrityActionNative } from './lib/integrity.js';
-import { runContextMenuScanNative, runContextMenuActionNative } from './lib/contextmenu.js';
-import { runOemDebloatScanNative, runOemDebloatActionNative } from './lib/oemdebloat.js';
-import { runSearchIndexScanNative, runSearchIndexActionNative } from './lib/searchindex.js';
-import { runSmartDiskScanNative, runSmartDiskActionNative } from './lib/smartdisk.js';
-import { runShaderCacheScanNative, runShaderCacheActionNative } from './lib/shadercache.js';
+import { runGamingActionNative } from './lib/gaming.js';
+import { runIntegrityActionNative } from './lib/integrity.js';
+import { runContextMenuActionNative } from './lib/contextmenu.js';
+import { runOemDebloatActionNative } from './lib/oemdebloat.js';
+import { runSearchIndexActionNative } from './lib/searchindex.js';
+import { runSmartDiskActionNative } from './lib/smartdisk.js';
+import { runShaderCacheActionNative } from './lib/shadercache.js';
 import { getSystemTelemetry } from './lib/system.js';
 import {
   RESTORE_TIMEOUT_MS, createRestorePoint, getRestorePoints, isProtectionOn, requireRestorePoint, validateRestoreDescription,
 } from './lib/restore.js';
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
-import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.js';
+import { runDevSpaceActionNative } from './lib/devspace.js';
 import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
 import { checkUpdate, endedUpdate, installUpdate, VERSION } from './lib/appupdate.js';
@@ -393,29 +395,6 @@ app.post('/api/large-files/reveal', safeHandler(async (req, res) => {
 // ═══════════════════════════════════════════════════════
 // MODULE_HANDLERS — mapa handlers scan/action
 // ═══════════════════════════════════════════════════════
-const SCAN_HANDLERS = {
-  cleanup: runCleanupScanNative,
-  updates: runUpdatesScanNative,
-  startup: runStartupScanNative,
-  ram: runRamScanNative,
-  network: runNetworkScanNative,
-  services: runServicesScanNative,
-  power: runPowerScanNative,
-  apps: runAppsScanNative,
-  privacy: runPrivacyScanNative,
-  gaming: runGamingScanNative,
-  integrity: runIntegrityScanNative,
-  contextmenu: runContextMenuScanNative,
-  oemdebloat: runOemDebloatScanNative,
-  searchindex: runSearchIndexScanNative,
-  smartdisk: runSmartDiskScanNative,
-  shadercache: runShaderCacheScanNative,
-  devspace: runDevSpaceScanNative,
-};
-
-// Los que reciben algo antes de (onOutput, onProgress): cleanup(ageDays),
-// ram(cleanMode, minMB), network(bufferbloat) y devspace(places; sin nada, los de la ultima vez).
-const DEFAULT_SCAN_ARGS = { cleanup: [30], ram: ['soft', 50], network: [false], devspace: [undefined] };
 // Despues de borrar basta con volver a medir lo que ya se conocia, sin recorrer los discos.
 const RESYNC_ARGS = { ...DEFAULT_SCAN_ARGS, devspace: ['known'] };
 
@@ -579,20 +558,52 @@ app.get('/api/reports/:module/latest', safeHandler((req, res) => {
 // ═══════════════════════════════════════════════════════
 // GET  /api/changes            — diario de todo lo que la app cambio
 // POST /api/changes/:module/:id/undo — revertir un cambio
+// GET  /api/changes/drift      — ajustes aplicados que ya no estan como quedaron
+// POST /api/changes/reapply    — volver a aplicar los que se elijan de esa lista
+// POST /api/changes/:module/:id/keep — dejar uno como esta y no avisar mas
 // ═══════════════════════════════════════════════════════
 app.get('/api/changes', safeHandler((_req, res) => {
   res.json(listAllChanges());
 }));
 
+app.get('/api/changes/drift', safeHandler(async (_req, res) => {
+  res.json(await findDrift());
+}));
+
+app.post('/api/changes/reapply', safeHandler(async (req, res) => {
+  const dryRun = validateBooleanField(req.body?.dryRun ?? false, 'dryRun');
+  const keys = req.body?.items;
+  if (!Array.isArray(keys) || !keys.length || !keys.every((k) => typeof k === 'string')) return res.status(400).json({ error: t('El campo items debe ser una lista.') });
+  const items = (await findDrift()).items.filter((i) => keys.includes(i.key));
+  if (!items.length) return res.status(409).json({ error: t('Esos ajustes ya están como los dejaste.') });
+  const modules = [...new Set(items.map((i) => i.module))];
+  launchChange(req, res, {
+    key: 'reapply',
+    dryRun,
+    modules,
+    run: async ({ onOutput, onProgress }) => {
+      await reapply(items, dryRun, onOutput, onProgress);
+      if (!dryRun) for (const m of modules) await resyncModule(m, onOutput);
+    },
+  });
+}));
+
+/** El cambio que nombra la ruta, ya validado. */
+const changeParams = ({ params }) => {
+  if (!journalModules().includes(params.module)) validateModule(params.module);
+  const id = Number(params.id);
+  if (!Number.isInteger(id) || id < 0) throw Object.assign(new Error(t('id de cambio invalido')), { statusCode: 400 });
+  return { module: params.module, id };
+};
+
+app.post('/api/changes/:module/:id/keep', safeHandler((req, res) => {
+  const { module, id } = changeParams(req);
+  keepAsIs(module, id);
+  res.json({ ok: true });
+}));
+
 app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
-  if (!journalModules().includes(req.params.module)) validateModule(req.params.module);
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 0) {
-    const err = new Error(t('id de cambio invalido'));
-    err.statusCode = 400;
-    throw err;
-  }
-  const { module } = req.params;
+  const { module, id } = changeParams(req);
   const change = findUndoable(module, id);
   launch(res, {
     key: `undo:${module}`,
@@ -612,7 +623,8 @@ app.post('/api/changes/:module/:id/undo', safeHandler((req, res) => {
 // capturado como fecha (y rechazado por validateDate) si fuera despues.
 app.get('/api/reports/:module/items', safeHandler((req, res) => {
   const mod = validateModule(req.params.module);
-  const items = loadItems(req.params.module);
+  const saved = loadItems(req.params.module);
+  const items = saved && req.params.module === 'updates' ? markIgnored(saved) : saved;
   if (!items) {
     return res.status(404).json({ error: t('Este modulo no tiene elementos seleccionables o no se ha escaneado') });
   }
@@ -620,6 +632,16 @@ app.get('/api/reports/:module/items', safeHandler((req, res) => {
   const reportPath = findLatestReport(mod.dir, mod.reportPrefix);
   const writtenIn = reportPath && reportLanguage(readFileSync(reportPath, 'utf-8'));
   res.json({ module: req.params.module, items: translateItems(req.params.module, items, writtenIn) });
+}));
+
+// Dejar de ofrecer una actualizacion, o volver a ofrecerla.
+app.put('/api/updates/ignored', safeHandler((req, res) => {
+  const { id } = req.body ?? {};
+  const ignored = validateBooleanField(req.body?.ignored, 'ignored');
+  if (typeof id !== 'string') return res.status(400).json({ error: t('id debe ser un texto') });
+  if (!(loadItems('updates') ?? []).some((it) => it.id === id)) return res.status(404).json({ error: t('Esa actualización no está en el último escaneo') });
+  setIgnored(id, ignored);
+  res.json({ ok: true });
 }));
 
 app.get('/api/reports/:module/:date', safeHandler((req, res) => {

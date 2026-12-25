@@ -37,7 +37,6 @@ $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $DataDir = $ProjectRoot
 if ((Split-Path $ProjectRoot -Leaf) -eq '_up_') {
     $DataDir = Join-Path $env:APPDATA 'optihelx'
-    $env:OPTIHELX_DATA_DIR = $DataDir
 }
 $ReportsDir = Join-Path $DataDir 'reports'
 if (-not (Test-Path -LiteralPath $ReportsDir)) {
@@ -45,6 +44,7 @@ if (-not (Test-Path -LiteralPath $ReportsDir)) {
 }
 $HistoryFile = Join-Path $ReportsDir 'scheduled-automation.jsonl'
 . (Join-Path $PSScriptRoot 'Language.ps1')
+. (Join-Path $PSScriptRoot 'Cli.ps1')
 
 function Write-History([string]$prof, [bool]$success, [string]$summary, [double]$freedMB, [int]$durationMs, [string]$errMsg = $null) {
     $entry = [PSCustomObject]@{
@@ -104,56 +104,21 @@ if (-not $Force) {
     } catch {}
 }
 
-# 2. Localizar interprete de Node.js
-$bundledNode = Join-Path $ProjectRoot 'resources\node\node.exe'
-$nodeCmd = if (Test-Path -LiteralPath $bundledNode) { $null } else { Get-Command node -ErrorAction SilentlyContinue }
-$nodeExe = if ($nodeCmd) { $nodeCmd.Source } elseif (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { $null }
-if (-not $nodeExe) {
-    $fallbackNode = Join-Path $env:ProgramFiles 'nodejs\node.exe'
-    if (Test-Path -LiteralPath $fallbackNode) {
-        $nodeExe = $fallbackNode
-    } else {
-        Write-History -prof $Profile -success $false -summary (T 'Error: no se encontró node.exe') -freedMB 0 -durationMs 0 -errMsg (T 'Error: no se encontró node.exe')
-        exit 1
-    }
-}
-
-# 3. Localizar CLI headless
-$cliScript = Join-Path $ProjectRoot 'server\cli.js'
-if (-not (Test-Path -LiteralPath $cliScript)) {
-    Write-History -prof $Profile -success $false -summary (T 'Error: no se encontró {path}' @{ path = $cliScript }) -freedMB 0 -durationMs 0 -errMsg (T 'Error: no se encontró {path}' @{ path = $cliScript })
-    exit 1
-}
-
-# 4. Ejecutar el perfil de optimizacion
+# 2. Ejecutar el perfil de optimizacion
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-$procInfo = New-Object System.Diagnostics.ProcessStartInfo
-$procInfo.FileName = $nodeExe
-$procInfo.Arguments = "`"$cliScript`" profile $Profile --json"
-$procInfo.RedirectStandardOutput = $true
-$procInfo.RedirectStandardError = $true
-$procInfo.UseShellExecute = $false
-$procInfo.CreateNoWindow = $true
-
-$proc = [System.Diagnostics.Process]::Start($procInfo)
-# Las dos salidas a la vez: leidas en orden, la CLI se bloquea al llenar la de errores,
-# por donde manda el avance.
-$errTask = $proc.StandardError.ReadToEndAsync()
-$null = $proc.StandardOutput.ReadToEnd()
-$proc.WaitForExit()
-$stderr = $errTask.Result
+$run = Invoke-Cli "profile $Profile --json"
 $sw.Stop()
 
 $duration = [int]$sw.ElapsedMilliseconds
 
-if ($proc.ExitCode -eq 0) {
+if ($run.code -eq 0) {
     $summaryText = T 'Mantenimiento completado con éxito.'
     Write-History -prof $Profile -success $true -summary $summaryText -freedMB 0 -durationMs $duration
     Show-WindowsToast (T 'OptiHelx - Tarea programada') (T 'Perfil {profile} ejecutado correctamente' @{ profile = $Profile }) (T 'Duración: {seconds} s' @{ seconds = [Math]::Round($duration/1000, 1) })
     exit 0
 } else {
-    $errMsg = if ($stderr) { $stderr.Trim() } else { T 'Código de salida {code}' @{ code = $proc.ExitCode } }
+    $errMsg = if ($run.err) { $run.err } else { T 'Código de salida {code}' @{ code = $run.code } }
     Write-History -prof $Profile -success $false -summary (T 'Falló la ejecución del perfil') -freedMB 0 -durationMs $duration -errMsg $errMsg
     Show-WindowsToast (T 'OptiHelx - Advertencia') (T 'Falló la ejecución del perfil {profile}' @{ profile = $Profile }) $errMsg
-    exit $proc.ExitCode
+    exit $run.code
 }

@@ -26,7 +26,7 @@ import { t } from '../../locales/i18n.js';
 // administrador (SeProfileSingleProcessPrivilege/SeIncreaseQuotaPrivilege);
 // si el proceso del servidor no corre elevado, NtSetSystemInformation
 // devuelve STATUS_PRIVILEGE_NOT_HELD y no se intenta nada destructivo.
-const PURGE_STANDBY_LIST_SCRIPT = `
+export const PURGE_STANDBY_LIST_SCRIPT = `
 $src = @"
 using System;
 using System.Runtime.InteropServices;
@@ -39,7 +39,7 @@ public class D1MemoryPurge {
     public static extern bool OpenProcessToken(IntPtr ProcessHandle, uint DesiredAccess, out IntPtr TokenHandle);
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool LookupPrivilegeValue(string lpSystemName, string lpName, out long lpLuid);
-    [StructLayout(LayoutKind.Sequential)]
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] // sin huecos: en 64 bits el LUID quedaba 4 bytes corrido
     public struct TokPriv1Luid { public int Count; public long Luid; public int Attr; }
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool AdjustTokenPrivileges(IntPtr TokenHandle, bool DisableAllPrivileges, ref TokPriv1Luid NewState, int BufferLength, IntPtr PreviousState, IntPtr ReturnLength);

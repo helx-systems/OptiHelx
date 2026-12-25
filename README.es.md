@@ -106,7 +106,7 @@ OptiHelx/
 │   ├── src/styles/tokens.css# Tokens de diseño (color, espaciado, tipografía)
 │   └── src/components/      # Componentes de la interfaz
 ├── src-tauri/               # App de escritorio Tauri v2 (empaqueta node.exe y el servidor)
-├── scripts/Notify.ps1       # Notificaciones semanales programadas
+├── scripts/                 # Tareas programadas: llaman a la CLI, así la app puede estar cerrada
 └── <modulo>/reports/        # Reportes, conteos, elementos, logs e historial de cambios
 ```
 

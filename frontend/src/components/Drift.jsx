@@ -1,5 +1,5 @@
 // Ajustes que se aplicaron y ya no estan como quedaron: aviso en el inicio y lista en Historial.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE } from '../config';
 import { moduleLabel } from '../modules';
@@ -9,13 +9,16 @@ import { t } from '../lib/i18n.js';
 
 function useDrift() {
   const [state, setState] = useState({ items: [], unread: 0, error: null });
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const turn = ++latest.current; // una respuesta vieja no pisa a la nueva
+    const show = (next) => { if (turn === latest.current) setState(next); };
     try {
       const res = await fetch(`${API_BASE}/changes/drift`);
       if (!res.ok) throw new Error(t('El servidor respondió {status}', { status: res.status }));
-      setState({ ...await res.json(), error: null });
+      show({ ...await res.json(), error: null });
     } catch (err) {
-      setState((prev) => ({ ...prev, error: err.message }));
+      show((prev) => ({ ...prev, error: err.message }));
     }
   }, []);
   useEffect(() => {

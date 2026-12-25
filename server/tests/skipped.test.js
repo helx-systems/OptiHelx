@@ -13,7 +13,6 @@ after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const { collectFailures } = await import('../lib/shared.js');
 const { runServicesActionNative } = await import('../lib/services.js');
-const { runOemDebloatActionNative } = await import('../lib/oemdebloat.js');
 const { runStartupActionNative } = await import('../lib/startup.js');
 const { runAppsActionNative } = await import('../lib/apps.js');
 const { runUpdatesActionNative } = await import('../lib/updates.js');
@@ -33,9 +32,9 @@ describe('servicios en un Windows en español', () => {
     assert.deepEqual(calls.filter((c) => /stop|config/.test(c)), ['sc.exe stop VendorSvc', 'sc.exe config VendorSvc start= disabled']);
   });
 
-  it('OEM lo pasa a manual', async () => {
+  it('el de fabricante pasa a manual', async () => {
     fakeWindows(respond);
-    assert.equal(await failuresOf(() => runOemDebloatActionNative({ SERVICES: 'SupportAssistAgent' }, () => {})), '');
+    assert.equal(await failuresOf(() => runServicesActionNative({ SERVICES: 'SupportAssistAgent', MODE: 'demand' }, () => {})), '');
     assert.deepEqual(calls.filter((c) => c.includes('config')), ['sc.exe config SupportAssistAgent start= demand']);
   });
 });

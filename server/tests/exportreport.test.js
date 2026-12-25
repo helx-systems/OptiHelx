@@ -10,7 +10,6 @@ describe('Exportador de Informes Técnicos (exportreport.js)', () => {
     gaming: { lastScan: '2026-08-19', optimizedCount: 5, total: 6, error: false },
     integrity: { lastScan: '2026-08-19', dismStatus: 'SALUDABLE', sfcStatus: 'INTEGRO', healthy: true },
     contextmenu: { lastScan: '2026-08-19', activeThirdParty: 2, totalHandlers: 15 },
-    oemdebloat: { lastScan: '2026-08-19', autoCount: 0, detectedCount: 1 },
   };
 
   it('generateSystemExport genera un informe válido en Markdown', async () => {

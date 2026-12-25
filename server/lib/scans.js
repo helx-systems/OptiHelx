@@ -11,10 +11,7 @@ import { runPrivacyScanNative } from './privacy.js';
 import { runGamingScanNative } from './gaming.js';
 import { runIntegrityScanNative } from './integrity.js';
 import { runContextMenuScanNative } from './contextmenu.js';
-import { runOemDebloatScanNative } from './oemdebloat.js';
-import { runSearchIndexScanNative } from './searchindex.js';
 import { runSmartDiskScanNative } from './smartdisk.js';
-import { runShaderCacheScanNative } from './shadercache.js';
 import { runDevSpaceScanNative } from './devspace.js';
 
 export const SCAN_HANDLERS = {
@@ -30,10 +27,7 @@ export const SCAN_HANDLERS = {
   gaming: runGamingScanNative,
   integrity: runIntegrityScanNative,
   contextmenu: runContextMenuScanNative,
-  oemdebloat: runOemDebloatScanNative,
-  searchindex: runSearchIndexScanNative,
   smartdisk: runSmartDiskScanNative,
-  shadercache: runShaderCacheScanNative,
   devspace: runDevSpaceScanNative,
 };
 

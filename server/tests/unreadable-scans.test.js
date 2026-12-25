@@ -12,7 +12,7 @@ process.env.OPTIHELX_DATA_DIR = dataDir;
 const { checkWingetUpdates, checkPipUpdates, checkChocoUpdates, runUpdatesScanNative } = await import('../lib/updates.js');
 const { runAppsScanNative } = await import('../lib/apps.js');
 const { collectFailures, findLatestReport, MODULES } = await import('../lib/shared.js');
-const { runOemDebloatScanNative } = await import('../lib/oemdebloat.js');
+const { runServicesScanNative } = await import('../lib/services.js');
 const { runContextMenuScanNative } = await import('../lib/contextmenu.js');
 const { runSmartDiskScanNative } = await import('../lib/smartdisk.js');
 const { runGamingScanNative } = await import('../lib/gaming.js');
@@ -83,7 +83,7 @@ describe('sin poder consultar Windows', () => {
   const report = (module) => readFileSync(findLatestReport(MODULES[module].dir, MODULES[module].reportPrefix), 'utf-8');
 
   for (const [module, run, forbidden] of [
-    ['oemdebloat', runOemDebloatScanNative, /\[LIMPIO\]/],
+    ['services', runServicesScanNative, /No hay servicios/],
     ['contextmenu', runContextMenuScanNative, /\(0 totales\)/],
     ['smartdisk', runSmartDiskScanNative, /INACTIVO|detectadas: 0/],
     ['gaming', runGamingScanNative, /PENDIENTE\]|DirectX \/ Vulkan/],

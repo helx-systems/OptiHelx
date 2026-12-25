@@ -13,7 +13,7 @@ process.env.CLI_MODE = 'true';
 const { app } = await import('../server.js');
 const { finishReport, prepareReport } = await import('../lib/shared.js');
 const { runContextMenuActionNative } = await import('../lib/contextmenu.js');
-const { runOemDebloatActionNative } = await import('../lib/oemdebloat.js');
+const { runServicesActionNative } = await import('../lib/services.js');
 const { runUpdatesActionNative } = await import('../lib/updates.js');
 
 const scanned = (module, items) => finishReport(prepareReport(module), ['# x'], {}, () => {}, items);
@@ -35,7 +35,6 @@ before(async () => {
   scanned('updates', [{ id: 'pip:requests' }, { id: 'Vendor.App' }]);
   scanned('apps', [{ id: 'Vendor.App' }, { id: 'ARP\\Machine\\X64\\{1A2B}' }]);
   scanned('services', [{ name: 'VendorSvc' }, { name: 'Intel(R) TPM Provisioning Service' }]);
-  scanned('oemdebloat', [{ serviceName: 'SupportAssistAgent' }]);
   scanned('ram', { known: [{ pid: 10 }], unknown: [{ pid: 20 }], risky: [{ pid: 30 }] });
   scanned('contextmenu', [{ regPath: `${HANDLERS}\\Sharing`, isSystem: true }, { regPath: `${HANDLERS}\\Zip` }]);
 });
@@ -52,7 +51,7 @@ describe('la ruta solo acepta lo que ofrecio el ultimo escaneo', () => {
     ['updates', { packages: ['pip:requests', 'Otro.Paquete'] }],
     ['apps', { apps: ['Algo.QueNoEsta'] }],
     ['services', { services: ['OtroServicio'] }],
-    ['oemdebloat', { services: ['WinDefend'] }],
+    ['services', { services: ['WinDefend'], mode: 'demand' }],
     ['ram', { processes: '1234' }],
     ['ram', { processes: '30' }],
     ['contextmenu', { handlers: [`${HANDLERS}\\Sharing`] }],
@@ -71,7 +70,6 @@ describe('la ruta solo acepta lo que ofrecio el ultimo escaneo', () => {
       ['updates', { packages: ['pip:requests', 'Vendor.App'] }],
       ['apps', { apps: ['Vendor.App', 'ARP\\Machine\\X64\\{1A2B}'] }],
       ['services', { services: ['VendorSvc', 'Intel(R) TPM Provisioning Service'] }],
-      ['oemdebloat', { services: ['SupportAssistAgent'] }],
       ['ram', { processes: '10', unknownProcesses: '20', riskyProcesses: '30' }],
       ['contextmenu', { handlers: [`${HANDLERS}\\Zip`] }],
     ];
@@ -92,11 +90,11 @@ describe('el modulo tampoco lo toca si le llega por otro camino', () => {
     assert.deepEqual(calls.filter((c) => c.startsWith('reg add')), [`reg add ${HANDLERS}\\Zip /ve /t REG_SZ /d -{abc} /f`]);
   });
 
-  it('OEM no cambia un servicio que no es de fabricante ni uno que no pudo leer', async () => {
+  it('pasar a manual no cambia un servicio de Windows ni uno que no pudo leer', async () => {
     fakeWindows((_cmd, args) => (args[1] === 'WinDefend'
       ? { stdout: scQc('WinDefend', 'Defender') }
       : { code: 1060 }));
-    await runOemDebloatActionNative({ SERVICES: 'WinDefend,SupportAssistAgent' }, () => {});
+    await runServicesActionNative({ SERVICES: 'WinDefend,SupportAssistAgent', MODE: 'demand' }, () => {});
     assert.deepEqual(calls.filter((c) => c.includes('config')), []);
   });
 

@@ -122,9 +122,12 @@ export default function ModuleOptions({ module, panel, disabled, onSwitchPlan })
         />
       )}
 
-      {module === 'oemdebloat' && filled.length > 0 && (
+      {module === 'services' && filled.length > 0 && (
         <Choice
           label={t('Inicio de los servicios elegidos:')}
+          hint={options.mode === 'demand'
+            ? t('Windows los inicia solo cuando algo los pide. Lo que está en marcha sigue hasta reiniciar.')
+            : t('Se detienen ahora y no vuelven a iniciar, tampoco si un programa los pide.')}
           value={options.mode}
           options={[['demand', t('Manual (recomendado)')], ['disable', t('Deshabilitado')]]}
           onChange={(mode) => setOptions({ mode })}

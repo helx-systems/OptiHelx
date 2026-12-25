@@ -2,7 +2,7 @@
 
 **English** · [Español](README.es.md)
 
-OptiHelx is a maintenance and optimization toolkit for Windows. It has 17 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2) or in the browser.
+OptiHelx is a maintenance and optimization toolkit for Windows. It has 14 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2) or in the browser.
 
 > All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network to look for a newer version on GitHub when it opens (you can turn this off in Settings), to use the official package managers, and to measure your connection when you scan Network. [PRIVACY.md](PRIVACY.md) lists every connection.
 
@@ -11,21 +11,18 @@ OptiHelx is a maintenance and optimization toolkit for Windows. It has 17 module
 | Module | What it does |
 |---|---|
 | Update Checker | Checks winget (apps and drivers), pip, global npm and Chocolatey for updates in parallel. |
-| Disk Cleanup | Scans and cleans temp files older than 24 hours, the current user's recycle bin, developer caches (`uv`, `pnpm`, `cargo`) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
+| Disk Cleanup | Scans and cleans temp files older than 24 hours, the current user's recycle bin, developer caches (`uv`, `pnpm`, `cargo`), GPU shader caches (DirectX, NVIDIA, AMD, Intel) and browser caches (Chrome, Edge, Firefox, Arc, Vivaldi, Opera). Old files in Downloads are moved to the Recycle Bin, not deleted. |
 | Startup Optimizer | Audits and disables startup programs, auto-start services and logon tasks. Keeps a manifest to re-enable them and supports `dryRun`. |
 | RAM Optimizer | Shows memory use per process and sorts processes by risk: safe, risky, or critical to the system. |
 | Network Optimizer | Checks connectivity, latency, DNS cache size and network adapters. Can flush and re-register. |
-| Services Optimizer | Lists automatic services, separating Microsoft from third-party ones. Can stop and disable the ones you pick. |
+| Services Optimizer | Lists automatic services, separating Microsoft from third-party ones, and points out the ones from PC makers (Dell, HP, Lenovo, ASUS, Razer, Corsair). Can set the ones you pick to manual, or stop and disable them. |
 | Power Optimizer | Shows the active power plan, battery state and estimated draw. Switches plans and records the change so it can be undone. |
 | App Manager | Lists installed apps through winget and uninstalls them silently in batches. |
-| Privacy Optimizer | Audits and tightens Windows privacy policies (telemetry, advertising ID, Cortana, sensors, diagnostics). |
+| Privacy Optimizer | Audits and tightens Windows privacy policies (telemetry, advertising ID, Cortana, sensors, diagnostics) and Windows Search: indexing limits and web results in the Start menu. |
 | Gaming Mode | Tunes the system for games: HAGS, GameDVR, fullscreen optimizations, DirectStorage and GPU priority. |
 | System Integrity | Runs SFC and DISM checks and repairs on the Windows component store with live progress. |
 | Context Menu | Removes leftover and unneeded entries from the Windows context menu without touching the system ones. |
-| OEM Debloat | Finds and disables preinstalled vendor software (Dell, HP, Lenovo, ASUS, Acer) without touching drivers. |
-| Search Indexer | Tunes the Windows Search service and turns off web and Bing results in the Start menu. |
 | SSD Health & TRIM | Reads SMART health for physical drives, checks that TRIM is on and runs `defrag.exe /O /C`. |
-| GPU Shader Cache | Finds and clears DirectX, NVIDIA, AMD and Intel shader caches, which helps with stutter after a driver update. |
 | Development | Shows what each tool cache takes (npm, pnpm, Yarn, pip, uv, Cargo, Go, Gradle, NuGet, VS Code) and finds Rust `target` and `node_modules` folders on the drives you pick. Only folders their project can rebuild are offered, and you choose which to delete. |
 
 Every module follows the same pattern:
@@ -90,19 +87,18 @@ OptiHelx/
 ├── server/
 │   ├── server.js            # Express: routes, security, rate limiting
 │   ├── cli.js               # Headless CLI
-│   ├── lib/                 # Logic for the 17 modules, plain Node.js
+│   ├── lib/                 # Logic for the 14 modules, plain Node.js
 │   │   ├── shared.js        # Module whitelist, validators, spawn helpers, change log
 │   │   ├── jobs.js          # Running operations: progress, cancel, mutual exclusion
 │   │   ├── changes.js       # Undo for applied changes
 │   │   ├── status.js        # Combined status
 │   │   ├── profiles.js      # Optimization profiles
 │   │   ├── smartdisk.js     # SMART and TRIM module
-│   │   ├── shadercache.js   # GPU shader cache module
 │   │   ├── devspace.js      # Development module: tool caches and project build folders
 │   │   └── <module>.js      # One file per module: scan + action
 │   └── tests/               # Unit and integration tests
 ├── frontend/                # React + Vite
-│   ├── src/modules.js       # Declarative registry of the 17 modules
+│   ├── src/modules.js       # Declarative registry of the 14 modules
 │   ├── src/lib/jobs.js      # Mirror of the server's jobs, over one event stream
 │   ├── src/styles/tokens.css# Design tokens (color, spacing, type)
 │   └── src/components/      # UI components
@@ -166,7 +162,7 @@ The installer is not signed yet, so Windows SmartScreen may warn. Its SHA-256 is
 
 1. The Express server binds to `127.0.0.1` only, so other machines on the LAN or the internet cannot reach it.
 2. Commands run through `spawn()` with argument arrays and no shell, npm updates included. npm package names are validated before use.
-3. Only the 17 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
+3. Only the 14 modules registered in `MODULES` can run. Any other module name gets an HTTP 404.
 4. Every file deletion resolves the path with `realpath` and checks that it sits inside an allowed folder (`%TEMP%`, caches and similar).
 5. Module actions, profiles and Quick Optimize accept a `dryRun` flag that shows what would change without changing it. The app always runs it first and asks you to confirm the result; the command line applies directly unless you pass `--dry-run`. Undoing a change, turning a scheduled task on or off, rescheduling it and deleting a log do not have a preview.
 6. Changes that can be reverted store their previous value in `changes.json` before they are applied, and can be undone one by one. If it cannot be stored, the change is not applied; if the app is cut off halfway, the change stays in History and can be undone. Deleted files, uninstalled apps, updates and closed processes cannot be undone; create a restore point before large changes. Changes logged by older versions can still be undone, including those of modules that 1.6.0 removed (except the ad blocker: History explains how to clear the hosts file).

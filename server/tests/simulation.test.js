@@ -1,5 +1,5 @@
 // Una simulacion no inventa cifras y un informe dice lo que paso. Sin comandos reales.
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, it, after } from 'node:test';
@@ -11,7 +11,6 @@ process.env.OPTIHELX_DATA_DIR = dataDir;
 process.env.LOCALAPPDATA = join(dataDir, 'local');
 
 const { runSmartDiskActionNative, runSmartDiskScanNative } = await import('../lib/smartdisk.js');
-const { runShaderCacheActionNative, getShaderTargets } = await import('../lib/shadercache.js');
 const { generateSystemExport } = await import('../lib/exportreport.js');
 const { appendChange } = await import('../lib/shared.js');
 const { undoChange } = await import('../lib/changes.js');
@@ -23,15 +22,6 @@ describe('simulacion', () => {
     const { results } = await runSmartDiskActionNative({ DRY_RUN: 'true', ACTIONS: 'benchmark' }, (l) => out.push(l));
     assert.doesNotMatch(out.join('\n'), /\d+(\.\d+)? MB\/s/);
     assert.equal(results[0].writeSpeedMBs, undefined);
-  });
-
-  it('la purga simulada de shaders dice lo que ocupa hoy', async () => {
-    const { id, path } = getShaderTargets()[0];
-    mkdirSync(path, { recursive: true });
-    writeFileSync(join(path, 'a.bin'), Buffer.alloc(3 * 1024 * 1024));
-    const out = [];
-    await runShaderCacheActionNative({ DRY_RUN: 'true', CACHES: id }, (l) => out.push(l));
-    assert.match(out.join('\n'), /Se liberarían 3\.00 MB \(1 archivos\)/);
   });
 });
 

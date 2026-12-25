@@ -15,6 +15,9 @@ const scripts = readdirSync(join(ROOT, 'scripts')).filter((f) => f.endsWith('.ps
 // Estados que se guardan como codigo y se traducen al mostrarlos: t(dismStatus).
 const CODES = ['SALUDABLE', 'REPARABLE', 'CORRUPTO', 'INTEGRO', 'ARCHIVOS_CORRUPTOS', 'OMITIDO', 'DESCONOCIDO', 'sin revisar'];
 
+// Lo que anotaron en el diario los modulos que se unieron a otro: el historial se sigue traduciendo.
+const OLD_CHANGES = ['Optimizar {name} ({value}={optimizedValue})', 'Configurar servicio OEM {svc} a inicio {targetMode}', 'Purgar {name} ({path})', 'Bloquear Indexación de Archivos de Red No Cacheados'];
+
 // Lo que se ve igual en todos los idiomas.
 const SAME = /^(OptiHelx|Ctrl\+K|(> \d+ )?[GMK]B|GHz|DNS|GPU|winget|pip|npm global|Chocolatey|Enter|Tab|Escape|ESC|AbortError|\[ERROR\]|DirectX, Vulkan, NVIDIA, AMD|\(prefers-color-scheme: dark\))$/;
 const TEXT_ATTRS = ['title', 'aria-label', 'placeholder', 'label', 'hint', 'homeHint', 'unit', 'alt'];
@@ -113,7 +116,7 @@ describe('idiomas', () => {
   for (const name of readdirSync(LOCALES).filter((f) => f.endsWith('.json'))) {
     it(`${name} traduce todos los textos, con los mismos huecos`, () => {
       const dict = JSON.parse(readFileSync(join(LOCALES, name), 'utf-8'));
-      const used = new Set([...CODES, ...all.flatMap(({ keys }) => keys.map(({ key }) => key))]);
+      const used = new Set([...CODES, ...OLD_CHANGES, ...all.flatMap(({ keys }) => keys.map(({ key }) => key))]);
       assert.deepEqual([...used].filter((key) => !dict[key]), [], 'sin traducir');
       assert.deepEqual(Object.keys(dict).filter((key) => !used.has(key)), [], 'ya no se usan');
       assert.deepEqual([...used].filter((key) => String(holes(key)) !== String(holes(dict[key]))), [], 'huecos distintos');

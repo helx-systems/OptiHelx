@@ -10,6 +10,7 @@ import {
   spawnCapture,
 } from './shared.js';
 import { PROFILES, profileRequiresAdmin } from './profiles.js';
+import { translateSaved } from './language.js';
 import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
@@ -282,7 +283,8 @@ export function getScheduledHistory({ dataDir = PROJECT_ROOT, limit = 50 } = {})
     const records = [];
     for (let i = lines.length - 1; i >= 0 && records.length < limit; i--) {
       try {
-        records.push(JSON.parse(lines[i]));
+        const record = JSON.parse(lines[i]);
+        records.push({ ...record, summary: translateSaved(record.summary), error: translateSaved(record.error) });
       } catch { /* Ignora líneas corruptas */ }
     }
     return records;

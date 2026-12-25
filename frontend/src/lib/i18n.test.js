@@ -26,7 +26,9 @@ const CSS = /\dpx|var\(--|minmax\(|gradient\(|^(btn|badge|spin) |\b(ease|solid)\
 const looksShown = (s) => !CSS.test(s) && hasWord(s) && (/[áéíóúñ¿¡…]/i.test(s) || /\p{L}{2,}[,.:]? (?:[\p{L}&(]{2,}|\p{L} )/u.test(s) || /^\p{Lu}\p{Ll}{2,}[.:]?$/u.test(s));
 
 // En el servidor casi todo es codigo, rutas y salidas de Windows: solo delata el español.
-const looksSpanish = (s) => /[áéíóúñ¿¡]/i.test(s) || /(^|[^\p{L}\\])(de|la|el|los|las|sin|con|para|por|se|no hay|ya|del)($|[^\p{L}])/u.test(s);
+const looksSpanish = (s) => /[áéíóúñ¿¡]/i.test(s) || /(^|[^\p{L}\\-])(de|la|el|los|las|sin|con|para|por|se|no hay|ya|del|en|un|una|su|y|al)($|[^\p{L}])/iu.test(s);
+// Lo que el servidor entrega para mostrar, aunque no lleve ni tilde ni articulo: '20% reservado (20)'.
+const SERVER_FIELDS = /^(desc|hint|label|title|note|\w+Label)$/;
 const PAGES = /[ÇüâäàåçêëèïîìÄÅ]{8}|€\uFFFD|ErrorActionPreference|\$src = @"/;
 
 /** Textos que se muestran sin pasar por t(), y claves que se le piden a t(). */
@@ -38,7 +40,7 @@ export function readTexts(code, server = false, cli = false) {
     if (!node || typeof node.type !== 'string' || node.type.startsWith('Import')) return;
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 't') {
       const key = text(node.arguments[0]);
-      if (key === null) { if (!/^(dismStatus|sfcStatus|status\.integrity\.(dism|sfc)Status \|\| 'sin revisar'|d\.(dism|sfc)Status \|\| 'DESCONOCIDO')$/.test(code.slice(...node.arguments[0].range))) loose.push(`${node.loc.start.line}: t() necesita un texto literal`); }
+      if (key === null) { if (!/^(savedKey|dismStatus|sfcStatus|status\.integrity\.(dism|sfc)Status \|\| 'sin revisar'|d\.(dism|sfc)Status \|\| 'DESCONOCIDO')$/.test(code.slice(...node.arguments[0].range))) loose.push(`${node.loc.start.line}: t() necesita un texto literal`); }
       else {
         const given = node.arguments[1]?.properties?.map((p) => p.key.name) ?? [];
         keys.push({ key, given, line: node.loc.start.line });
@@ -55,11 +57,13 @@ export function readTexts(code, server = false, cli = false) {
     }
     if (server && ((node.type === 'BinaryExpression' && /[!=]==/.test(node.operator)) || (node.type === 'Property' && parent?.type === 'ObjectExpression' && node.key.type === 'Literal' && /^(Ready|Running|Disabled)$/.test(node.value.value)))) return;
     if (server && node.type === 'CallExpression' && ['includes', 'test', 'startsWith'].includes(node.callee.property?.name)) { visit(node.callee.object, node); return; }
+    if (parent?.type === 'Property' && parent.key === node) return;
     if (node.type === 'JSXAttribute' && CODE_ATTRS.includes(node.name.name)) return;
     const value = node.type === 'JSXText' ? node.value : node.type === 'TemplateLiteral' ? node.quasis.map((x) => x.value.cooked).join('0') : text(node);
-    const sentence = node.type === 'TemplateLiteral' && !CSS.test(value) && !/^[<\w]+ ?\[?\w+[-=]/.test(value) && / \p{Ll}{3,}|\p{L}{3,} /u.test(value);
+    const sentence = node.type === 'TemplateLiteral' && !CSS.test(value) && !/^[<\w]+ ?\[?\w+[-=]/.test(value) && / \p{Ll}{3,}|\p{L}{3,} |(^|[ (])\p{Lu}\p{Ll}{2,}[ :.,)]/u.test(value);
     const shown = node.type === 'JSXText' || sentence || (parent?.type === 'Property' && parent.value === node && TEXT_FIELDS.includes(parent.key.name)) || (parent?.type === 'JSXAttribute' && TEXT_ATTRS.includes(parent.name.name));
-    if (value !== null && server) { if (looksSpanish(value) && !PAGES.test(value)) loose.push(`${node.loc.start.line}: ${value.trim()}`); }
+    const served = parent?.type === 'Property' && parent.value === node && SERVER_FIELDS.test(parent.key.name);
+    if (value !== null && server) { if (((served && hasWord(value)) || looksSpanish(value)) && !PAGES.test(value)) loose.push(`${node.loc.start.line}: ${value.trim()}`); }
     else if (value !== null && (shown ? hasWord(value) : looksShown(value))) loose.push(`${node.loc.start.line}: ${value.trim()}`);
     for (const [k, v] of Object.entries(node)) {
       if (k !== 'loc' && k !== 'range') [v].flat().forEach((child) => child && typeof child === 'object' && visit(child, node));
@@ -83,6 +87,11 @@ describe('idiomas', () => {
     const { loose, keys } = readTexts("const a = <p title='Hola'>Hola {x}</p>; const b = 'Sin conexión'; const c = `${n} archivos`; const d = t('Bien {n}', { n }); const e = { color: '1px solid red' }; t(x);");
     assert.equal(loose.length, 5, loose.join('\n'));
     assert.deepEqual(keys.map(({ key, given }) => [key, given]), [['Bien {n}', ['n']]]);
+  });
+
+  it('delata el rotulo de un hueco, y lo que el servidor entrega para mostrar', () => {
+    assert.deepEqual(readTexts('const a = `${x} (Estado: ${y})`; const b = `${x} · Actual: ${y}`; const c = `Tarea_${x}`;').loose, ['1: 0 (Estado: 0)', '1: 0 · Actual: 0']);
+    assert.deepEqual(readTexts("const a = { defaultLabel: '20% reservado (20)', type: 'REG_DWORD' }; estado = 'En CA'; run('choco', ['-y']);", true).loose, ['1: 20% reservado (20)', '1: En CA']);
   });
 
   it('en el servidor delata el español suelto, no el codigo ni lo que compara', () => {

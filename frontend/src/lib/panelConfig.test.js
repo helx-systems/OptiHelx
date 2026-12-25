@@ -107,7 +107,7 @@ describe('lo que se envia a cada modulo', () => {
 describe('como se muestra', () => {
   it('ningun elemento dice "undefined" con los datos que deja el escaneo', () => {
     const { renderItem } = PANELS.services[0];
-    assert.equal(renderItem({ name: 'Svc', displayName: 'Servicio', state: 'Running' }).subtitle, 'Svc — Running');
+    assert.equal(renderItem({ name: 'Svc', displayName: 'Servicio', state: 'Running' }).subtitle, 'Svc — En ejecución');
     assert.equal(PANELS.ram[0].renderItem({ name: 'a.exe', pid: 7, memMB: 90 }).subtitle, 'PID: 7 — 90 MB');
     assert.equal(PANELS.oemdebloat[0].renderItem({ oem: 'Dell', name: 'X', desc: 'd', startMode: 'Auto' }).prefix, 'Dell');
   });

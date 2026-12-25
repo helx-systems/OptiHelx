@@ -4,6 +4,7 @@ import { ModuleIcon } from './ModuleIcon';
 import JobStatus from './JobStatus';
 import { isLive, latest, onJobFinished, start, usePick } from '../lib/jobs';
 import { language, t } from '../lib/i18n.js';
+import { stateLabel } from '../lib/status';
 
 const WEEKDAYS = [
   { value: 'MON', label: t('Lun') },
@@ -340,7 +341,7 @@ export default function Scheduler() {
                             border: `1px solid ${isEnabled ? 'var(--color-success)' : 'var(--color-rule)'}`,
                           }}
                         >
-                          {taskInfo.status}
+                          {stateLabel(taskInfo.status)}
                         </span>
                       ) : (
                         <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-3)' }}>{t('No programada')}</span>
@@ -523,7 +524,7 @@ export default function Scheduler() {
                               border: `1px solid ${isEnabled ? 'var(--color-success)' : 'var(--color-rule)'}`,
                             }}
                           >
-                            {task.status}
+                            {stateLabel(task.status)}
                           </span>
                         </td>
                         <td style={{ textAlign: 'right' }}>

@@ -1,6 +1,7 @@
 import { join } from 'path';
 import { MODULES, loadJsonSafe } from './shared.js';
 import { integrityHealth } from './integrity.js';
+import { translateSaved } from './language.js';
 
 // ═══════════════════════════════════════════════════════
 // Estado Consolidado del Sistema (server/lib/status.js)
@@ -114,7 +115,7 @@ export function getConsolidatedStatus() {
         activePlan: p.active_plan || 'N/A',
         batteryPresent: p.battery_present || false,
         batteryPct: p.battery_pct,
-        batteryStatus: p.battery_status,
+        batteryStatus: translateSaved(p.battery_status),
         runtimeMin: p.runtime_min,
         powerWatts: p.power_watts,
         totalEstWatts: p.total_est_watts,

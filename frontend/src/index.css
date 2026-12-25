@@ -759,6 +759,9 @@ label.setting .setting-control { flex-wrap: nowrap; }
 .job-state { margin-left: var(--space-1); color: var(--job-color); font-weight: 500; }
 .job-elapsed { margin-left: var(--space-2); color: var(--color-ink-3); font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 400; }
 /* Cerrado por el usuario, JobStatus no pinta nada. */
+.inline-error.is-note { flex-wrap: wrap; margin-bottom: var(--space-4); border-left-color: var(--color-warning); background: oklch(from var(--color-warning) l c h / 0.08); color: var(--color-ink-2); }
+.is-note > span { flex: 1 1 220px; }
+
 .job-panel:empty { display: none; }
 .job-outcome { color: var(--color-ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .job-outcome.is-error { color: var(--color-danger); }

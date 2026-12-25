@@ -1,3 +1,17 @@
+import { t } from './i18n.js';
+
+// Estados de servicios y tareas: el servidor los entrega como codigo, siempre en ingles.
+const STATES = {
+  Ready: t('Preparada'),
+  Running: t('En ejecución'),
+  Stopped: t('Detenido'),
+  Disabled: t('Deshabilitado'),
+  Auto: t('Automático'),
+  'Not Found': t('No programada'),
+  Unknown: t('Desconocido'),
+};
+export const stateLabel = (code) => STATES[code] ?? code;
+
 // Conserva la referencia previa de cada clave cuyo contenido no cambio, para que
 // React.memo en las tarjetas evite re-renders cuando /api/status devuelve objetos
 // nuevos con el mismo contenido.

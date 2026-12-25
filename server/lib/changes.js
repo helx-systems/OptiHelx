@@ -4,6 +4,7 @@ import {
 } from './shared.js';
 import { NO_VALUE } from './contextmenu.js';
 import { setDisabledRegistryEntry } from './startup.js';
+import { translateChange } from './language.js';
 import { t } from '../../locales/i18n.js';
 
 /**
@@ -159,6 +160,7 @@ export function listAllChanges() {
     try {
       changes.push(...readChanges(key).map((c) => ({
         ...c,
+        action: translateChange(c),
         ...(undoneInVain(c) && { undoneAt: undefined }),
         reversible: c.reversible && !!REVERTERS[key],
         ...(key === 'adblock' && { detail: adblockNote() }),

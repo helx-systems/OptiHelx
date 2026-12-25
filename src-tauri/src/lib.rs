@@ -7,6 +7,9 @@ use std::time::Duration;
 use tauri::Manager;
 
 #[cfg(windows)]
+mod update;
+
+#[cfg(windows)]
 mod job_object {
     use std::mem::size_of;
     use std::os::windows::io::AsRawHandle;
@@ -208,6 +211,10 @@ fn spawn_server() -> Result<ServerState, String> {
     // En desarrollo la ventana carga desde Vite, un origen que producción rechaza.
     if !cfg!(debug_assertions) {
         cmd.env("NODE_ENV", "production");
+        // La version que se aparta y se devuelve al actualizar (server/lib/appupdate.js).
+        if let Ok(exe) = std::env::current_exe() {
+            cmd.env("OPTIHELX_APP_EXE", exe);
+        }
     }
 
     let scripts_dir = working_dir.join("scripts");
@@ -305,10 +312,13 @@ fn ask(stream: &mut TcpStream, port: u16, path: &str) -> std::io::Result<String>
     Ok(answer)
 }
 
+fn get(port: u16, path: &str) -> std::io::Result<String> {
+    ask(&mut TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(500))?, port, path)
+}
+
 /// La pregunta en el idioma de la app, que solo conoce el servidor. Si no contesta, en español.
 fn close_question(port: u16) -> String {
-    TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(500))
-        .and_then(|mut stream| ask(&mut stream, port, "/api/close-question"))
+    get(port, "/api/close-question")
         .ok()
         .filter(|answer| answer.starts_with("HTTP/1.1 200"))
         .and_then(|answer| Some(answer.split_once("\r\n\r\n")?.1.to_owned()))
@@ -319,22 +329,23 @@ const CLOSE_QUESTION: &str = "OptiHelx puede estar cambiando Windows en este mom
 
 #[cfg(windows)]
 fn confirm_close(question: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_DEFBUTTON2, MB_YESNO};
+    message_box(question, MB_YESNO | MB_DEFBUTTON2) == IDYES
+}
+
+#[cfg(windows)]
+fn message(text: &str) {
+    message_box(text, windows_sys::Win32::UI::WindowsAndMessaging::MB_OK);
+}
+
+#[cfg(windows)]
+fn message_box(text: &str, buttons: u32) -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_SETFOREGROUND};
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let text = wide(question);
+    let text = wide(text);
     let title = wide("OptiHelx");
     // SAFETY: ambos textos terminan en cero y viven hasta que MessageBoxW retorna.
-    let answer = unsafe {
-        MessageBoxW(
-            std::ptr::null_mut(),
-            text.as_ptr(),
-            title.as_ptr(),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND,
-        )
-    };
-    answer == IDYES
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), buttons | MB_ICONWARNING | MB_SETFOREGROUND) }
 }
 
 #[cfg(not(windows))]
@@ -352,6 +363,17 @@ fn focus_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    {
+        let asked = |flag: &str| std::env::args().any(|arg| arg == flag);
+        if asked(update::APPLY) {
+            return update::run();
+        }
+        // Abrirla a mitad de una actualizacion la estorbaria: al terminar se abre sola.
+        if !asked(update::UPDATED) && update::Lock::take().is_none() {
+            return;
+        }
+    }
     let app = tauri::Builder::default()
         // Va primero: una segunda copia termina aqui, sin arrancar otro servidor en el mismo puerto.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_window(app)))

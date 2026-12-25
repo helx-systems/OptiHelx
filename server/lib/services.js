@@ -174,6 +174,7 @@ export function isSystemServicePath(binaryPath, serviceName = '') {
 
 // `sc config start=` acepta estos; el codigo numerico viene de `sc qc`.
 export const START_TYPE_BY_CODE = { 2: 'auto', 3: 'demand', 4: 'disabled' };
+const startTypeOf = (info) => (/\(DELAYED\)/.test(info.startTypeLabel) ? 'delayed-auto' : START_TYPE_BY_CODE[info.startTypeCode] || 'auto');
 
 export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('services', onOutput);
@@ -267,7 +268,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
       continue;
     }
 
-    const previousStartType = START_TYPE_BY_CODE[info.startTypeCode] || 'auto';
+    const previousStartType = startTypeOf(info);
     const configResult = await guard(
       t('Deshabilitar servicio {name} (era {previousStartType})', { name: info.name, previousStartType }),
       () => spawnCapture('sc.exe', ['config', info.name, 'start=', 'disabled']),
@@ -283,7 +284,7 @@ export async function runServicesActionNative(envVars, onOutput, onProgress) {
         name: info.name,
         displayName: info.displayName,
         binaryPath: info.binaryPath,
-        previousStartType: START_TYPE_BY_CODE[info.startTypeCode] || 'auto',
+        previousStartType,
         previousStartTypeLabel: info.startTypeLabel,
         disabledAt: new Date().toISOString(),
       });

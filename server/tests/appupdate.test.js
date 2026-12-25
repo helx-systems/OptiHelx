@@ -13,7 +13,7 @@ process.env.CLI_MODE = 'true';
 const installed = join(dataDir, 'Mi app');
 process.env.OPTIHELX_APP_EXE = join(installed, 'OptiHelx.exe');
 const { app } = await import('../server.js');
-const { endedUpdate, isNewer, VERSION, WAIT } = await import('../lib/appupdate.js');
+const { endedUpdate, installUpdate, isNewer, VERSION, WAIT } = await import('../lib/appupdate.js');
 const jobs = await import('../lib/jobs.js');
 Object.assign(WAIT, { notice: 20, start: 20 });
 
@@ -133,6 +133,17 @@ describe('actualizar la app', () => {
     assert.equal(job.status, 'error');
     assert.ok(job.error.includes(installed) && job.error.includes(saved), job.error);
     assert.equal(calls.length, 1);
+  });
+
+  it('con una vuelta atras a medias no empieza otra: borraria la copia buena', async () => {
+    const files = [join(dataDir, 'updates', 'running.txt'), join(dataDir, 'updates', 'result.txt'), join(installed, '_optihelx_previous', 'OptiHelx.exe')];
+    mkdirSync(join(dataDir, 'updates'), { recursive: true });
+    for (const file of files) writeFileSync(file, 'C:\\x.exe\n98.0.0');
+    writeFileSync(files[1], ''); // con el disco lleno se crea, pero vacio
+    assert.match(endedUpdate()[0].error, /98\.0\.0.*quedó a medias/);
+    await assert.rejects(installUpdate({ name: NAME }, {}), /98\.0\.0.*quedó a medias.*Reinicia/);
+    assert.deepEqual(files.map(existsSync), [true, true, true]);
+    assert.deepEqual(calls, []);
   });
 
   it('solo la ventana de la app cuenta como abierta, no una pestaña del navegador', async () => {

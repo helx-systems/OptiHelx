@@ -29,7 +29,7 @@ const PREVIOUS: &str = "_optihelx_previous";
 const FAILED: &str = "_optihelx_failed";
 const COPY: &str = "copia.tmp";
 const CLOSE_LIMIT: Duration = Duration::from_secs(15);
-const MOVE_LIMIT: Duration = Duration::from_secs(20);
+const MOVE_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
 const INSTALL_LIMIT: Duration = Duration::from_secs(300);
 const OPEN_LIMIT: Duration = Duration::from_secs(180);
 /// Lo que se espera a un servidor que arranco y ya no esta.
@@ -102,6 +102,8 @@ pub fn run() {
             log(&format!("result.txt: {error}"));
         }
     };
+    // Windows lo quita antes de retomar: un segundo apagado tambien tiene que poder retomarse.
+    run_once(true);
     // Con la causa ya escrita, el apagado corto la vuelta atras: se termina esa.
     let outcome = if result.exists() { None } else { Some(apply(&plan)) };
     match &outcome {
@@ -112,8 +114,7 @@ pub fn run() {
             if !run_once(false) && !done {
                 return;
             }
-            keep_extras(&plan.dir);
-            if let Err(error) = retry(|| fs::remove_dir_all(plan.dir.join(PREVIOUS))) {
+            if let Err(error) = keep_extras(&plan.dir).and_then(|()| retry(|| fs::remove_dir_all(plan.dir.join(PREVIOUS)))) {
                 log(&format!("leftovers: {error}")); // los borra la proxima actualizacion
             }
             let _ = fs::remove_file(&plan.installer);
@@ -138,8 +139,10 @@ pub fn run() {
     if let Some(Err(cause)) = &outcome {
         tell(cause);
     }
-    run_once(false);
-    let _ = fs::remove_file(updates.join("running.txt"));
+    // Si `running.txt` se queda, la app cree que falta terminar: el proximo inicio de sesion lo borra.
+    if retry(|| fs::remove_file(updates.join("running.txt"))).is_ok() {
+        run_once(false);
+    }
     let _ = fs::remove_file(&plan.installer);
     if let Err(error) = open(&plan.dir) {
         log(&format!("reopen: {error}"));
@@ -208,14 +211,16 @@ fn set_aside(dir: &Path) -> io::Result<()> {
 }
 
 /// Lo que habia en `_up_` y el instalador no trae: el diario para deshacer de quien usa la CLI desde ahi.
-fn keep_extras(dir: &Path) {
-    let Ok(entries) = fs::read_dir(dir.join(PREVIOUS).join("_up_")) else { return };
-    for entry in entries.flatten() {
+/// Si algo no se pudo pasar, el respaldo no se borra.
+fn keep_extras(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir.join(PREVIOUS).join("_up_"))? {
+        let entry = entry?;
         let to = dir.join("_up_").join(entry.file_name());
         if !to.exists() {
-            let _ = rename(&entry.path(), &to);
+            rename(&entry.path(), &to)?;
         }
     }
+    Ok(())
 }
 
 /// Devuelve lo apartado, y solo eso. Se puede repetir: lo que ya volvio no se toca.
@@ -470,7 +475,10 @@ mod tests {
         fs::write(dir.join("_up_/gaming-optimizer/reports/changes.json"), "[1]").unwrap();
         set_aside(&dir).unwrap();
         put(&dir, "nueva");
-        keep_extras(&dir);
+        let open = fs::File::open(dir.join(PREVIOUS).join("_up_/gaming-optimizer/reports/changes.json")).unwrap();
+        assert!(keep_extras(&dir).is_err(), "con el diario abierto no se puede pasar, y hay que saberlo");
+        drop(open);
+        keep_extras(&dir).unwrap();
         let journal = fs::read_to_string(dir.join("_up_/gaming-optimizer/reports/changes.json"));
         let after = versions(&dir);
         fs::remove_dir_all(&dir).unwrap();

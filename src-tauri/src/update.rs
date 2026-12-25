@@ -113,7 +113,9 @@ pub fn run() {
                 return;
             }
             keep_extras(&plan.dir);
-            let _ = fs::remove_dir_all(plan.dir.join(PREVIOUS));
+            if let Err(error) = retry(|| fs::remove_dir_all(plan.dir.join(PREVIOUS))) {
+                log(&format!("leftovers: {error}")); // los borra la proxima actualizacion
+            }
             let _ = fs::remove_file(&plan.installer);
             return;
         }
@@ -228,7 +230,9 @@ fn restore(dir: &Path) -> io::Result<()> {
         }
         rename(&previous.join(entry), &dir.join(entry))?;
     }
-    let _ = fs::remove_dir_all(&failed);
+    if failed.exists() {
+        let _ = retry(|| fs::remove_dir_all(&failed));
+    }
     let _ = fs::remove_dir(&previous);
     Ok(())
 }

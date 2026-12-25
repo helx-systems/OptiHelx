@@ -133,7 +133,7 @@ export async function runContextMenuScanNative(onOutput) {
 }
 
 /** [, tipo, valor] del predeterminado. La clave, que va en otra fila sin sangria, puede llevar cualquier texto. */
-const defaultRow = (stdout) => stdout.match(/^ +\S.*? {2,}(REG_[A-Z_]+)(?: +(.*))?$/m) ?? [];
+export const defaultRow = (stdout) => stdout.match(/^ +\S.*? {2,}(REG_[A-Z_]+)(?: +(.*))?$/m) ?? [];
 
 export function isAllowedContextLocation(targetKey) {
   if (!targetKey || typeof targetKey !== 'string') return false;

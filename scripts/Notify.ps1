@@ -46,6 +46,12 @@ try {
     exit 1
 }
 
+# La app instalada pide su clave en la ruta (server.js) y la deja en los datos del usuario.
+$root = Split-Path $PSScriptRoot -Parent
+$data = if ((Split-Path $root -Leaf) -eq '_up_') { Join-Path $env:APPDATA 'optihelx' } else { $root }
+$keyFile = Join-Path $data 'session.key'
+if (Test-Path -LiteralPath $keyFile) { $base = "$base/$(Get-Content -LiteralPath $keyFile -Raw)" }
+
 try {
     # El escaneo es de solo lectura: nunca modifica el sistema.
     $job = (Invoke-RestMethod -Uri "$base/api/scan/$Module" -Method Post -Headers $headers -Body '{}' -TimeoutSec 30).job

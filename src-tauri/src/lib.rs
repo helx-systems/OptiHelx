@@ -97,6 +97,11 @@ impl ServerState {
         }
     }
 
+    /// Si el puerto era de otro programa, el servidor ya termino y quien contesta no es la app.
+    fn alive(&self) -> bool {
+        self.child.lock().is_ok_and(|mut child| child.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None))))
+    }
+
     pub fn terminate(&self) {
         if let Ok(mut lock) = self.child.lock() {
             if let Some(mut child) = lock.take() {
@@ -186,7 +191,18 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-fn spawn_server() -> Result<ServerState, String> {
+/// La comparten solo esta ventana y su servidor: a 127.0.0.1 llega cualquier usuario del equipo.
+#[cfg(all(windows, not(debug_assertions)))]
+fn session_key() -> String {
+    use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    let mut bytes = [0u8; 32];
+    // SAFETY: el buffer es propio y se pasa con su tamaño.
+    let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), bytes.len() as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    assert_eq!(status, 0, "Windows no dio numeros aleatorios");
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn spawn_server(key: Option<&str>) -> Result<ServerState, String> {
     let raw_script = resolve_server_script();
     let script_path = raw_script
         .canonicalize()
@@ -208,6 +224,9 @@ fn spawn_server() -> Result<ServerState, String> {
     cmd.arg(&script_path);
     cmd.current_dir(&working_dir);
     cmd.env("PORT", SERVER_PORT.to_string());
+    if let Some(key) = key {
+        cmd.env("OPTIHELX_KEY", key);
+    }
     // En desarrollo la ventana carga desde Vite, un origen que producción rechaza.
     if !cfg!(debug_assertions) {
         cmd.env("NODE_ENV", "production");
@@ -374,11 +393,20 @@ pub fn run() {
             return;
         }
     }
+    // En desarrollo, el servidor puede ser el de `npm run dev`, que no la conoce.
+    #[cfg(all(windows, not(debug_assertions)))]
+    let key = Some(session_key());
+    #[cfg(not(all(windows, not(debug_assertions))))]
+    let key: Option<String> = None;
+    let script = key.as_ref().map_or_else(String::new, |key| {
+        format!("if (location.origin === 'http://tauri.localhost') window.__OPTIHELX_KEY__ = '{key}';")
+    });
     let app = tauri::Builder::default()
         // Va primero: una segunda copia termina aqui, sin arrancar otro servidor en el mismo puerto.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_window(app)))
-        .setup(|app| {
-            app.manage(spawn_server().unwrap_or_else(|err| {
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("session-key").js_init_script(script).build())
+        .setup(move |app| {
+            app.manage(spawn_server(key.as_deref()).unwrap_or_else(|err| {
                 eprintln!("[error] {}", err);
                 ServerState::new()
             }));
@@ -392,9 +420,9 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|_window, event| {
+        .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if server_busy(SERVER_PORT) && !confirm_close(&close_question(SERVER_PORT)) {
+                if window.state::<ServerState>().alive() && server_busy(SERVER_PORT) && !confirm_close(&close_question(SERVER_PORT)) {
                     api.prevent_close();
                 }
             }

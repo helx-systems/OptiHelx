@@ -4,4 +4,6 @@ const isTauri = typeof window !== 'undefined' && (
   window.location.protocol === 'tauri:'
 );
 
-export const API_BASE = isTauri ? 'http://127.0.0.1:3001/api' : '/api';
+// La clave la pone la ventana (src-tauri/src/lib.rs); en desarrollo no hay.
+const key = isTauri && window.__OPTIHELX_KEY__ ? `/${window.__OPTIHELX_KEY__}` : '';
+export const API_BASE = isTauri ? `http://127.0.0.1:3001${key}/api` : '/api';

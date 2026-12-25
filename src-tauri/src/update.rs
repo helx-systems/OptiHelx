@@ -30,6 +30,8 @@ const CLOSE_LIMIT: Duration = Duration::from_secs(15);
 const MOVE_LIMIT: Duration = Duration::from_secs(20);
 const INSTALL_LIMIT: Duration = Duration::from_secs(300);
 const OPEN_LIMIT: Duration = Duration::from_secs(180);
+/// Lo que se espera a un servidor que ni siquiera esta corriendo.
+const START_LIMIT: Duration = Duration::from_secs(30);
 
 /// Un candado de Windows: se suelta solo si el proceso muere.
 pub struct Lock(HANDLE);
@@ -231,7 +233,9 @@ fn open(dir: &Path) -> io::Result<std::process::Child> {
 fn check(plan: &Plan) -> Result<(), String> {
     let mut app = open(&plan.dir).map_err(|_| "opens".to_owned())?;
     let version = format!("\"version\":\"{}\"", plan.version);
-    let end = Instant::now() + OPEN_LIMIT;
+    let node = plan.dir.join("_up_/resources/node/node.exe");
+    let start = Instant::now();
+    let end = start + OPEN_LIMIT;
     let mut answered = false;
     while Instant::now() < end {
         let health = crate::get(crate::SERVER_PORT, "/api/health").unwrap_or_default();
@@ -242,6 +246,9 @@ fn check(plan: &Plan) -> Result<(), String> {
         if let Ok(Some(status)) = app.try_wait() {
             // Cerrarla antes de que cargue no es un fallo de la version.
             return if answered && status.success() { Ok(()) } else { Err("opens".into()) };
+        }
+        if !answered && start.elapsed() > START_LIMIT && processes(&node).is_empty() {
+            break; // el servidor murio al arrancar: la ventana no lo vuelve a lanzar
         }
         thread::sleep(Duration::from_millis(500));
     }

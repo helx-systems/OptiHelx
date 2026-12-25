@@ -53,6 +53,19 @@ export const PRIVACY_SETTINGS = [
   { id: 'wer_loggingdisabled', aliases: ['loggingdisabled'], get name() { return t('Silenciar registros WER en disco'); }, get desc() { return t('Reduce desgaste I/O evitando logs continuos de fallos en el visor de sucesos'); },
     key: 'HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting',
     value: 'LoggingDisabled', type: 'REG_DWORD', safeValue: '1' },
+  // Buscador de Windows. Un ajuste nuevo va al final: la accion tambien acepta posiciones.
+  { id: 'preventlowdisk', get name() { return t('Proteger Espacio en Disco (Margen de 5GB)'); }, get desc() { return t('Detiene automáticamente la indexación si el disco principal tiene menos de 5GB libres.'); },
+    key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search',
+    value: 'PreventIndexingLowDiskSpaceMB', type: 'REG_DWORD', safeValue: '5000' },
+  { id: 'disableencrypted', get name() { return t('Desactivar Indexación de Archivos Encriptados'); }, get desc() { return t('Evita almacenar volcados de archivos cifrados o certificados en la base de búsqueda de Windows.'); },
+    key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search',
+    value: 'AllowIndexingEncryptedStoresOrItems', type: 'REG_DWORD', safeValue: '0' },
+  { id: 'preventremotefiles', get name() { return t('Bloquear Indexación de Archivos de Red No Cacheados'); }, get desc() { return t('Previene retrasos y cuelgues del explorador al intentar indexar carpetas compartidas remotas.'); },
+    key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search',
+    value: 'PreventIndexingUncachedRemoteFiles', type: 'REG_DWORD', safeValue: '1' },
+  { id: 'disablewebsearch', get name() { return t('Restringir Búsqueda Web de Bing en Menú Inicio'); }, get desc() { return t('Elimina los resultados web lentos e invasivos al buscar archivos locales en el menú de Windows.'); },
+    key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search',
+    value: 'DisableWebSearch', type: 'REG_DWORD', safeValue: '1' },
 ];
 
 function readRegValue(key, val) {

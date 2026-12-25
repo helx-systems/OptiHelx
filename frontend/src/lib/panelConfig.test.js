@@ -20,10 +20,7 @@ describe('lo que se envia a cada modulo', () => {
       gaming: [[{ id: 'hags' }], 'settings', 'hags'],
       integrity: [[{ action: 'RestoreHealth' }], 'actions', 'RestoreHealth'],
       contextmenu: [[{ regPath: 'HKCR\\x' }], 'handlers', 'HKCR\\x'],
-      oemdebloat: [[{ serviceName: 'Dell' }], 'services', 'Dell'],
-      searchindex: [[{ id: 'web' }], 'settings', 'web'],
       smartdisk: [[{ id: 'trim_all' }], 'actions', 'trim_all'],
-      shadercache: [[{ id: 'nvidia' }], 'caches', 'nvidia'],
       updates: [[{ id: 'V.P' }], 'packages', 'V.P'],
       cleanup: [[{ key: 'temp' }], 'cleanCategories', 'temp'],
     };
@@ -34,6 +31,12 @@ describe('lo que se envia a cada modulo', () => {
 
   it('una actualizacion ignorada no se ofrece ni viaja', () => {
     assert.deepEqual(bodyFor('updates', [{ id: 'A.A' }, { id: 'B.B', ignored: true }], {}, { packages: ['A.A', 'B.B'] }), { packages: ['A.A'] });
+  });
+
+  it('servicios no marca ninguno y dice como deben quedar', () => {
+    const raw = [{ name: 'DellSvc', startMode: 'Auto', oem: 'Dell' }];
+    assert.deepEqual(bodyFor('services', raw), { services: [], mode: 'demand' });
+    assert.deepEqual(bodyFor('services', raw, { mode: 'disable' }, { services: ['DellSvc'] }), { services: ['DellSvc'], mode: 'disable' });
   });
 
   it('privacidad viaja por id: por posicion, la seleccion de otra lista elegia ajustes al azar', () => {
@@ -55,11 +58,11 @@ describe('lo que se envia a cada modulo', () => {
   });
 
   it('volver a escanear respeta lo que el usuario marco y desmarco', () => {
-    const cache = (id, files, sizeMB) => ({ id, name: id, files, sizeMB });
-    const before = buildGroups('shadercache', [cache('nvidia', 5, 10), cache('dx', 3, 4)]);
-    const after = buildGroups('shadercache', [cache('nvidia', 6, 12), cache('dx', 0, 0), cache('intel', 1, 1)]);
-    // Se habia desmarcado nvidia; dx ya se vacio; intel es nueva.
-    assert.deepEqual(keepSelection(before, after, { caches: ['dx'] }), { caches: ['intel'] });
+    const setting = (id, safe) => ({ id, name: id, safe });
+    const before = buildGroups('privacy', [setting('ads', false), setting('camera', false)]);
+    const after = buildGroups('privacy', [setting('ads', false), setting('camera', true), setting('web', false)]);
+    // Se habia desmarcado ads; camera ya se protegio; web es nuevo.
+    assert.deepEqual(keepSelection(before, after, { settings: ['camera'] }), { settings: ['web'] });
     // El escaneo nombra las categorias de otra forma que la lista fija previa.
     const scanned = buildGroups('cleanup', [{ key: 'temp', label: 'Temporales de Windows y del usuario', safety: 'SAFE' }, { key: 'recycle', label: 'Papelera de reciclaje', safety: 'CAUTION' }]);
     assert.deepEqual(keepSelection(buildGroups('cleanup', null), scanned, { cleanCategories: ['temp', 'recycle'] }).cleanCategories, ['temp', 'recycle']);
@@ -113,6 +116,7 @@ describe('como se muestra', () => {
     const { renderItem } = PANELS.services[0];
     assert.equal(renderItem({ name: 'Svc', displayName: 'Servicio', state: 'Running' }).subtitle, 'Svc — En ejecución');
     assert.equal(PANELS.ram[0].renderItem({ name: 'a.exe', pid: 7, memMB: 90 }).subtitle, 'PID: 7 — 90 MB');
-    assert.equal(PANELS.oemdebloat[0].renderItem({ oem: 'Dell', name: 'X', desc: 'd', startMode: 'Auto' }).prefix, 'Dell');
+    const oem = renderItem({ name: 'DellSvc', displayName: 'Dell', state: 'Stopped', startMode: 'Manual', oem: 'Dell', desc: 'Telemetría' });
+    assert.deepEqual([oem.prefix, oem.subtitle], ['Dell', 'DellSvc — Detenido · Manual · Telemetría']);
   });
 });

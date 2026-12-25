@@ -16,13 +16,13 @@ export function fakeWindows(fn = () => ({})) {
 }
 
 /** `sc qc` como lo imprime un Windows en español: solo cambian las etiquetas. */
-export const scQc = (name, displayName = name, start = '2   AUTO_START') => [
+export const scQc = (name, displayName = name, start = '2   AUTO_START', path = '"C:\\Program Files\\Vendor\\svc.exe" --puerto:80') => [
   '[SC] QueryServiceConfig CORRECTO', '',
   `NOMBRE_SERVICIO: ${name}`,
   '        TIPO               : 10  WIN32_OWN_PROCESS ',
   `        TIPO_INICIO        : ${start}`,
   '        CONTROL_ERROR      : 1   NORMAL',
-  '        NOMBRE_RUTA_BINARIO: "C:\\Program Files\\Vendor\\svc.exe" --puerto:80',
+  `        NOMBRE_RUTA_BINARIO: ${path}`,
   '        GRUPO_ORDEN_CARGA  : ',
   '        ETIQUETA           : 0',
   `        NOMBRE_MOSTRAR     : ${displayName}`,

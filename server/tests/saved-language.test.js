@@ -55,7 +55,7 @@ function windows(cmd, args) {
 
 const LANGUAGES = ['es', 'en', 'pt'];
 // Red no guarda elementos y pregunta de verdad a servidores DNS.
-const MODULES = ['updates', 'cleanup', 'startup', 'ram', 'services', 'power', 'apps', 'privacy', 'gaming', 'integrity', 'contextmenu', 'oemdebloat', 'searchindex', 'smartdisk', 'shadercache', 'devspace'];
+const MODULES = ['updates', 'cleanup', 'startup', 'ram', 'services', 'power', 'apps', 'privacy', 'gaming', 'integrity', 'contextmenu', 'smartdisk', 'devspace'];
 
 describe('lo guardado en otro idioma', () => {
   before(() => {
@@ -143,7 +143,7 @@ describe('lo guardado en otro idioma', () => {
     const [en, pt] = ['en', 'pt'].map((l) => JSON.parse(readFileSync(join(import.meta.dirname, `../../locales/${l}.json`), 'utf-8')));
     const lib = join(import.meta.dirname, '../lib');
     const titles = readdirSync(lib).flatMap((f) => [...readFileSync(join(lib, f), 'utf-8').matchAll(/t\('(# [^']+)'/g)].map((m) => m[1]));
-    assert.equal(titles.length, 18); // 17 modulos y el informe del sistema
+    assert.equal(titles.length, 15); // 14 modulos y el informe del sistema
     for (const title of titles) assert.equal(new Set([title, en[title], pt[title]]).size, 3, title);
   });
 });

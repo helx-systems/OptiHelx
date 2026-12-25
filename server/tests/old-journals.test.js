@@ -16,7 +16,7 @@ const { undoChange, listAllChanges } = await import('../lib/changes.js');
 
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const MM = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management';
-const RETIRED_DIRS = { adblock: 'adblock', networkprivacy: 'networkprivacy-optimizer', pagefile: 'pagefile-optimizer', timers: 'timers-optimizer', werfault: 'werfault-optimizer' };
+const RETIRED_DIRS = { adblock: 'adblock', networkprivacy: 'networkprivacy-optimizer', pagefile: 'pagefile-optimizer', timers: 'timers-optimizer', werfault: 'werfault-optimizer', searchindex: 'searchindex-optimizer', oemdebloat: 'oemdebloat-optimizer' };
 const COMMON = {
   services: ['sc.exe start VendorSvc', 'sc.exe config VendorSvc start= demand'],
   privacy: ['reg delete HKCU\\Software\\Microsoft\\GameBar /v Enabled /f'],

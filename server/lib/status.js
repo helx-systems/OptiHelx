@@ -162,11 +162,11 @@ export function getConsolidatedStatus() {
     privacy: (() => {
       const p = loadJsonSafe(
         join(MODULES.privacy.dir, 'reports', MODULES.privacy.countsFile),
-        { date: null, total_settings: 16, hardened_count: 0, error: true },
+        { date: null, total_settings: 20, hardened_count: 0, error: true },
       );
       return {
         lastScan: p.date,
-        totalSettings: p.total_settings || 16,
+        totalSettings: p.total_settings || 20,
         hardenedCount: p.hardened_count || 0,
         pendingIds: p.pending_ids,
         error: p.error,
@@ -212,31 +212,6 @@ export function getConsolidatedStatus() {
         error: c.error,
       };
     })(),
-    oemdebloat: (() => {
-      const o = loadJsonSafe(
-        join(MODULES.oemdebloat.dir, 'reports', MODULES.oemdebloat.countsFile),
-        { date: null, detectedCount: 0, autoCount: 0, error: true },
-      );
-      return {
-        lastScan: o.date,
-        detectedCount: o.detectedCount || 0,
-        autoCount: o.autoCount || 0,
-        error: o.error,
-      };
-    })(),
-    searchindex: (() => {
-      const s = loadJsonSafe(
-        join(MODULES.searchindex.dir, 'reports', MODULES.searchindex.countsFile),
-        { date: null, optimizedCount: 0, pendingCount: 0, total: 4, error: true },
-      );
-      return {
-        lastScan: s.date,
-        optimizedCount: s.optimizedCount || 0,
-        pendingCount: s.pendingCount || 0,
-        total: s.total || 4,
-        error: s.error,
-      };
-    })(),
     smartdisk: (() => {
       const s = loadJsonSafe(
         join(MODULES.smartdisk.dir, 'reports', MODULES.smartdisk.countsFile),
@@ -248,19 +223,6 @@ export function getConsolidatedStatus() {
         ssdCount: s.ssdCount || 0,
         healthyCount: s.healthyCount || 0,
         error: s.error,
-      };
-    })(),
-    shadercache: (() => {
-      const c = loadJsonSafe(
-        join(MODULES.shadercache.dir, 'reports', MODULES.shadercache.countsFile),
-        { date: null, totalMB: '0.00', totalFiles: 0, locationsFound: 0, error: true },
-      );
-      return {
-        lastScan: c.date,
-        totalMB: c.totalMB || '0.00',
-        totalFiles: c.totalFiles || 0,
-        locationsFound: c.locationsFound || 0,
-        error: c.error,
       };
     })(),
     devspace: (() => {

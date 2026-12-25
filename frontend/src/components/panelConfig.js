@@ -31,13 +31,13 @@ export const CLEAN_CATEGORIES = [
 
 export const PANELS = {
   services: [{
-    label: t('Servicios de terceros a deshabilitar:'),
-    hint: t('Se detendrá el servicio y se cambiará su inicio a "Deshabilitado".'),
+    label: t('Servicios de terceros:'),
     field: 'services',
     id: (it) => it.name,
     renderItem: (svc) => ({
       title: svc.displayName || svc.name,
-      subtitle: `${svc.name} — ${stateLabel(svc.state)}`,
+      prefix: svc.oem,
+      subtitle: [`${svc.name} — ${stateLabel(svc.state)}`, svc.oem && stateLabel(svc.startMode), svc.desc].filter(Boolean).join(' · '),
     }),
   }],
   apps: [{
@@ -98,29 +98,6 @@ export const PANELS = {
       statusColor: item.isBlocked ? 'var(--color-warning)' : 'var(--color-ink-3)',
     }),
   }],
-  oemdebloat: [{
-    label: t('Servicios OEM detectados:'),
-    field: 'services',
-    id: (it) => it.serviceName,
-    preselect: (it) => it.recommendedManual === true,
-    renderItem: (item) => ({
-      prefix: item.oem,
-      title: item.name,
-      subtitle: `${item.desc} · ${t('Actual: {mode}', { mode: stateLabel(item.startMode) })}`,
-    }),
-  }],
-  searchindex: [{
-    label: t('Directivas de Windows Search:'),
-    hint: t('Selecciona las políticas de indexación y búsqueda a optimizar:'),
-    field: 'settings',
-    id: (it) => it.id,
-    preselect: (it) => !it.isOptimized,
-    renderItem: (item) => ({
-      title: item.name,
-      subtitle: `${item.desc} (${t('Estado: {label}', { label: item.currentLabel })})`,
-      statusColor: item.isOptimized ? 'var(--color-success)' : 'var(--color-warning)',
-    }),
-  }],
   devspace: [
     {
       label: t('Cachés de herramientas:'),
@@ -153,19 +130,6 @@ export const PANELS = {
     renderItem: (item) => ({
       title: item.name,
       subtitle: item.desc,
-    }),
-  }],
-  shadercache: [{
-    label: t('Cachés de Sombreadores GPU a Purgar:'),
-    hint: t('Selecciona las ubicaciones de caché de sombreadores a liberar:'),
-    field: 'caches',
-    id: (it) => it.id,
-    preselect: (it) => it.files > 0,
-    renderItem: (item) => ({
-      prefix: item.vendor,
-      title: item.name,
-      subtitle: `${item.sizeMB} MB (${t('{n} archivos', { n: item.files })}) · ${item.path}`,
-      statusColor: Number(item.sizeMB) > 0 ? 'var(--color-warning)' : 'var(--color-ink-3)',
     }),
   }],
   updates: [{
@@ -275,7 +239,7 @@ export function selectVisible({ items, id, bulk = true }, visible, selected, on)
 export const pickedIds = (group, selection, options) => (group.ack && !options[group.ack.option] ? [] : group.items
   .map(group.id).filter((id) => selection[group.field]?.includes(id)));
 
-const OPTION_FIELDS = { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRamMB'], oemdebloat: ['mode'] };
+const OPTION_FIELDS = { cleanup: ['downloadsAgeDays'], ram: ['cleanMode', 'minRamMB'], services: ['mode'] };
 const optionBody = (fields, options) => Object.fromEntries((fields ?? []).map((f) => [f, options[f]]));
 
 export const scanBody = (module, options) => optionBody(

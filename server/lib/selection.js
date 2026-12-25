@@ -9,7 +9,6 @@ const OFFERED = {
   updates: { PACKAGES: by('id'), ITEMS: by('id') },
   apps: { OPTIMIZE_APPS: by('id') },
   services: { OPTIMIZE_SERVICES: by('name') },
-  oemdebloat: { OPTIMIZE_SERVICES: by('serviceName') },
   contextmenu: { HANDLERS: (items) => items.filter((i) => !i.isSystem).map((i) => i.regPath) },
   power: { PLAN_GUID: by('guid') },
   devspace: { BUILDS: (items) => items.builds.map((b) => b.path) },

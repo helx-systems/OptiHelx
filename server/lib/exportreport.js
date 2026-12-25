@@ -101,9 +101,6 @@ export async function generateSystemExport(status, format = 'markdown') {
   if (status.contextmenu) {
     lines.push(t('| **Menú Clic Derecho** | {lastScan} | {activeThirdParty} extensiones de terceros activas |', { lastScan: status.contextmenu.lastScan || t('Nunca'), activeThirdParty: status.contextmenu.activeThirdParty || 0 }));
   }
-  if (status.oemdebloat) {
-    lines.push(t('| **Debloat OEM** | {lastScan} | {autoCount} servicios OEM automáticos |', { lastScan: status.oemdebloat.lastScan || t('Nunca'), autoCount: status.oemdebloat.autoCount || 0 }));
-  }
 
   lines.push('', '---', '', t('## 4. Últimos Cambios y Optimizaciones Aplicadas'), '');
   if (unreadable.length > 0) lines.push(t('**Aviso**: el diario de {unreadable} está dañado; faltan sus cambios.', { unreadable: unreadable.join(', ') }), '');

@@ -14,7 +14,6 @@ process.env.OPTIHELX_DATA_DIR = root;
 const { quickOptimizeEnv, quickFixResult } = await import('../lib/quickoptimize.js');
 const { STEP_HANDLERS, applyProfile } = await import('../lib/profiles.js');
 const { integrityIO, runIntegrityScanNative } = await import('../lib/integrity.js');
-const { deleteDirectoryContents } = await import('../lib/shadercache.js');
 const { getConsolidatedStatus } = await import('../lib/status.js');
 const { PRIVACY_SETTINGS } = await import('../lib/privacy.js');
 const { makeGuard, MODULES, collectFailures } = await import('../lib/shared.js');
@@ -120,15 +119,6 @@ describe('un comando fallido no es un exito', () => {
     const res = await applyProfile('battery');
     assert.equal(res.ok, false);
     assert.equal(res.results[0].ok, false);
-  });
-
-  it('purgar un directorio de cache cuenta como exito para el guard', async () => {
-    const dir = join(root, 'cache');
-    mkdirSync(dir);
-    writeFileSync(join(dir, 'a.bin'), 'x');
-    const res = await deleteDirectoryContents(dir, false, () => {});
-    assert.equal(res.ok, true);
-    assert.equal(res.deletedCount, 1);
   });
 });
 

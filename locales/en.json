@@ -1663,5 +1663,17 @@
   "Lo que borraste de ese disco. No se puede deshacer": "What you deleted from that drive. This cannot be undone",
   "Escanea para elegir el disco. No se puede deshacer": "Scan to choose the drive. This cannot be undone",
   "el disco {drive} no está conectado": "drive {drive} is not connected",
-  "Vaciar la Papelera del disco {drive} ({mb} MB, {items})": "Empty the Recycle Bin on drive {drive} ({mb} MB, {items})"
+  "Vaciar la Papelera del disco {drive} ({mb} MB, {items})": "Empty the Recycle Bin on drive {drive} ({mb} MB, {items})",
+  "20% reservado (20)": "20% reserved (20)",
+  "En CA": "On AC power",
+  "En reposo": "Idle",
+  "Preparada": "Ready",
+  "Automático": "Automatic",
+  "Actual: {mode}": "Current: {mode}",
+  "Estado: {label}": "Status: {label}",
+  "Instalación de aplicación": "App installation",
+  "Desinstalación de aplicación": "App removal",
+  "Instalación de controlador": "Driver installation",
+  "Cambio de configuración": "Settings change",
+  "Operación cancelada": "Cancelled operation"
 }

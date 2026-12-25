@@ -1663,5 +1663,17 @@
   "Lo que borraste de ese disco. No se puede deshacer": "O que você apagou desse disco. Não pode ser desfeito",
   "Escanea para elegir el disco. No se puede deshacer": "Escaneie para escolher o disco. Não pode ser desfeito",
   "el disco {drive} no está conectado": "o disco {drive} não está conectado",
-  "Vaciar la Papelera del disco {drive} ({mb} MB, {items})": "Esvaziar a Lixeira do disco {drive} ({mb} MB, {items})"
+  "Vaciar la Papelera del disco {drive} ({mb} MB, {items})": "Esvaziar a Lixeira do disco {drive} ({mb} MB, {items})",
+  "20% reservado (20)": "20% reservado (20)",
+  "En CA": "Na tomada",
+  "En reposo": "Em repouso",
+  "Preparada": "Pronta",
+  "Automático": "Automático",
+  "Actual: {mode}": "Atual: {mode}",
+  "Estado: {label}": "Estado: {label}",
+  "Instalación de aplicación": "Instalação de aplicativo",
+  "Desinstalación de aplicación": "Desinstalação de aplicativo",
+  "Instalación de controlador": "Instalação de driver",
+  "Cambio de configuración": "Mudança de configuração",
+  "Operación cancelada": "Operação cancelada"
 }

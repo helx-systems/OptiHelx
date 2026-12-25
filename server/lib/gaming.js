@@ -76,7 +76,7 @@ export const GAMING_SETTINGS = [
     type: 'REG_DWORD',
     optimizedValue: '0',
     get optimizedLabel() { return t('100% para juegos (0)'); },
-    defaultLabel: '20% reservado (20)',
+    get defaultLabel() { return t('20% reservado (20)'); },
   },
 ];
 

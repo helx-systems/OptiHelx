@@ -4,6 +4,14 @@ import JobStatus, { BlockedBy } from './JobStatus';
 import { isLive, onJobFinished, start, useBlocker, useJob } from '../lib/jobs';
 import { t } from '../lib/i18n.js';
 
+const TYPES = {
+  APPLICATION_INSTALL: t('Instalación de aplicación'),
+  APPLICATION_UNINSTALL: t('Desinstalación de aplicación'),
+  DEVICE_DRIVER_INSTALL: t('Instalación de controlador'),
+  MODIFY_SETTINGS: t('Cambio de configuración'),
+  CANCELLED_OPERATION: t('Operación cancelada'),
+};
+
 export default function RestoreManager() {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -171,9 +179,9 @@ export default function RestoreManager() {
                     <td>
                       <span
                         className="badge badge-neutral"
-                        style={{ fontSize: '11px', textTransform: 'capitalize' }}
+                        style={{ fontSize: '11px' }}
                       >
-                        {typeof p.type === 'string' ? p.type.toLowerCase().replace(/_/g, ' ') : (p.type ?? '—')}
+                        {TYPES[p.type] ?? p.type}
                       </span>
                     </td>
                   </tr>

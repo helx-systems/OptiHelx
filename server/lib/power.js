@@ -109,7 +109,7 @@ export async function runPowerScanNative(onOutput) {
 
     const bs = parseInt(b.status, 10);
     if (bs === 1) batteryStatus = t('Descargando');
-    else if (bs === 2 || bs === 3) batteryStatus = 'En CA';
+    else if (bs === 2 || bs === 3) batteryStatus = t('En CA');
     else if (bs === 4) batteryStatus = t('Batería baja');
     else if (bs === 5) batteryStatus = t('Batería crítica');
     else if (bs >= 6 && bs <= 9) batteryStatus = t('Cargando');
@@ -253,7 +253,7 @@ export async function runPowerScanNative(onOutput) {
 
   // CPU
   const cpuEstWatts = cpuLoad !== null ? Math.round((cpuLoad / 100) * cpuTDP) : Math.round(cpuTDP * 0.1);
-  compBreakdown.push({ name: cpuName || 'CPU', watts: cpuEstWatts, tdp: cpuTDP, pct: cpuLoad, note: cpuLoad !== null ? t('CPU al {cpuLoad}%', { cpuLoad }) : 'Idle' });
+  compBreakdown.push({ name: cpuName || 'CPU', watts: cpuEstWatts, tdp: cpuTDP, pct: cpuLoad, note: cpuLoad !== null ? t('CPU al {cpuLoad}%', { cpuLoad }) : t('En reposo') });
   totalEstWatts += cpuEstWatts;
 
   // GPU

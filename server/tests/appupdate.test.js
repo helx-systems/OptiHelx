@@ -1,6 +1,6 @@
 // Boton de actualizar. GitHub es falso y ningun comando llega a Windows (support/fake-spawn).
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, it, before, after, beforeEach } from 'node:test';
@@ -107,16 +107,32 @@ describe('actualizar la app', () => {
     assert.equal(existsSync(plan), false);
   });
 
-  it('actualizar no hace preguntar al cerrar la ventana', async () => {
-    WAIT.notice = 5000;
-    const closing = new Promise((r) => { const off = jobs.subscribeJobs((event, job) => { if (event === 'job' && job.progress?.closing) { off(); r(job.id); } }); });
+  it('si el actualizador ya empezo, cancelar no dice que se cancelo mientras la app siga abierta', async () => {
+    Object.assign(WAIT, { start: 300 });
+    fakeWindows((cmd, _args, { env }) => {
+      if (cmd !== 'explorer.exe') { writeFileSync(env.UPDATE_LINK, ''); return { code: 0 }; }
+      renameSync(plan, join(dataDir, 'updates', 'running.txt'));
+      return { code: 1 };
+    });
     const res = await post();
-    const id = await closing;
-    const health = await (await fetch(`${base}/health`)).json();
-    await fetch(`${base}/jobs/${id}/cancel`, { method: 'POST' });
+    const { job } = await res.clone().json();
+    while (calls.length < 2) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 30));
+    await fetch(`${base}/jobs/${job.id}/cancel`, { method: 'POST' });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await (await fetch(`${base}/jobs/${job.id}`)).json()).job.status, 'cancelling');
     await finished(res);
-    WAIT.notice = 20;
-    assert.equal(health.busy, false);
+    WAIT.start = 20;
+  });
+
+  it('si no se puede escribir en la carpeta, no cierra la app y dice que hacer', async () => {
+    rmSync(installed, { recursive: true, force: true });
+    writeFileSync(installed, 'no es una carpeta');
+    const job = await finished(await post());
+    rmSync(installed);
+    assert.equal(job.status, 'error');
+    assert.ok(job.error.includes(installed) && job.error.includes(saved), job.error);
+    assert.equal(calls.length, 1);
   });
 
   it('solo la ventana de la app cuenta como abierta, no una pestaña del navegador', async () => {
@@ -133,6 +149,12 @@ describe('actualizar la app', () => {
   it('al volver a abrir cuenta como termino, una sola vez', () => {
     const write = (name, text) => { mkdirSync(join(dataDir, 'updates'), { recursive: true }); writeFileSync(join(dataDir, 'updates', name), text); };
     assert.deepEqual(endedUpdate(), []);
+    const running = join(dataDir, 'reports', 'running-jobs.json');
+    mkdirSync(join(dataDir, 'reports'), { recursive: true });
+    writeFileSync(running, JSON.stringify([{ key: 'app-update', meta: { version: '99.0.0' }, startedAt: 1 }]));
+    jobs.resetJobsForTests();
+    jobs.recoverInterruptedJobs(endedUpdate());
+    assert.match(jobs.listJobs()[0].error, /antes de empezar a actualizarse/);
     write('running.txt', `x\n99.0.0\n${VERSION}\nC:\\app\ntexto`);
     assert.deepEqual(endedUpdate(), [], 'sigue la version de antes y nadie dijo por que');
     write('running.txt', `x\n${VERSION}\n1.0.0\nC:\\app\ntexto`);
@@ -140,7 +162,12 @@ describe('actualizar la app', () => {
     jobs.recoverInterruptedJobs(endedUpdate());
     assert.deepEqual(jobs.listJobs().map((j) => [j.key, j.status, j.error, j.result.updated]), [['app-update', 'done', null, true]]);
 
-    for (const [text, message] of [['installer 2', /código 2.*Se recuperó/], ['opens', /99\.0\.0 se instaló, pero no llegó a abrirse/], ['busy', /tarea programada/], ['locked Acceso denegado', /otro programa/]]) {
+    write('result.txt', 'locked x\n99.0.0');
+    assert.match(endedUpdate()[0].error, /quedó a medias.*Reinicia/);
+    assert.equal(existsSync(join(dataDir, 'updates', 'result.txt')), true, 'la necesita quien retoma la vuelta atras');
+    rmSync(join(dataDir, 'updates', 'running.txt'));
+
+    for (const [text, message] of [['space', /espacio/], ['resume', /recuperación/], ['installer 2', /código 2.*Se recuperó/], ['opens', /99\.0\.0 se instaló, pero no llegó a abrirse/], ['busy', /tarea programada/], ['locked Acceso denegado', /otro programa/]]) {
       write('result.txt', `${text}\n99.0.0`);
       jobs.resetJobsForTests();
       jobs.recoverInterruptedJobs(endedUpdate());

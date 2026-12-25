@@ -94,7 +94,8 @@ export function recoverInterruptedJobs(ended = []) {
       job: {
         id: randomUUID(), key, meta: meta ?? {}, modules: [], dryRun: false, mutates: true, status: 'error',
         startedAt, finishedAt: Date.now(), progress: null, result: null, changes: 0, dropped: 0, log: [],
-        error: t('La aplicación se cerró mientras corría. Revisa en Historial qué alcanzó a aplicarse.'),
+        error: key === 'app-update' ? t('OptiHelx se cerró antes de empezar a actualizarse. No se cambió nada.')
+          : t('La aplicación se cerró mientras corría. Revisa en Historial qué alcanzó a aplicarse.'),
         ...how,
       },
     });

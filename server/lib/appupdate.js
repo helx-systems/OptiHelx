@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { setTimeout as sleep } from 'timers/promises';
 import { PROJECT_ROOT, spawnCapture, throwIfCancelled } from './shared.js';
@@ -10,6 +10,7 @@ const MAX_BYTES = 200 * 1024 * 1024;
 const HEADERS = { 'User-Agent': 'OptiHelx' };
 const DIR = join(PROJECT_ROOT, 'updates');
 const PLAN = join(DIR, 'plan.txt');
+const RUNNING = join(DIR, 'running.txt'); // el plan, desde que el actualizador lo reclama
 /** Lo que se deja leer el aviso, y lo que se espera a que el actualizador cierre la app. */
 export const WAIT = { notice: 6000, start: 60000 };
 
@@ -95,7 +96,7 @@ export async function installUpdate(installer, io) {
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
   const path = join(DIR, installer.name);
-  writeFileSync(path, file);
+  writeFileSync(path, file, { flush: true });
   // Por el Explorador: lo que lanza este proceso muere con la app. El Explorador no pasa argumentos,
   // asi que van en un acceso directo. Sin el, se abre el asistente.
   const link = join(DIR, 'actualizar.lnk');
@@ -108,18 +109,32 @@ export async function installUpdate(installer, io) {
     return { path, elevated: code === 2 };
   }
 
-  // Una copia de la version actual: funciona, y no esta en la carpeta que se va a cambiar.
+  // El respaldo de otra vez no puede pasar por la version actual. Y si aqui no se puede escribir, mejor
+  // saberlo antes de cerrar la app.
+  const previous = join(dirname(app), '_optihelx_previous');
+  try {
+    rmSync(previous, { recursive: true, force: true });
+    mkdirSync(previous);
+    rmSync(previous, { recursive: true });
+  } catch (err) {
+    throw new Error(t('No se pudo escribir en {dir}, así que no se cambió nada. Cierra OptiHelx y ejecuta como administrador este instalador: {path}', { dir: dirname(app), path }), { cause: err });
+  }
+  // Una copia de la version actual: funciona, y no esta en la carpeta que se va a cambiar. Tiene que
+  // sobrevivir a un corte de luz, como el plan: es quien retoma la actualizacion.
   copyFileSync(app, updater);
-  // El respaldo de otra vez no puede pasar por la version actual.
-  rmSync(join(dirname(app), '_optihelx_previous'), { recursive: true, force: true });
+  const copy = openSync(updater, 'r+');
+  fsyncSync(copy);
+  closeSync(copy);
   const lastResort = t('No se pudo actualizar OptiHelx ni volver a la versión anterior. Reinicia el equipo: al iniciar sesión se intentará otra vez.\n\nSi sigue sin abrir, ejecuta este instalador:\n{path}', { path });
-  writeFileSync(PLAN, [path, installer.version, VERSION, dirname(app), lastResort].join('\n'));
+  writeFileSync(PLAN, [path, installer.version, VERSION, dirname(app), lastResort].join('\n'), { flush: true });
   io.onProgress({ message: t('OptiHelx se va a cerrar para actualizarse'), closing: true });
   try {
     await sleep(WAIT.notice, null, { signal: io.signal });
     await openWithExplorer(link);
     await sleep(WAIT.start, null, { signal: io.signal });
+    if (existsSync(RUNNING)) await sleep(WAIT.start); // ya lo tiene el actualizador, que va a cerrar la app
   } catch (err) {
+    if (existsSync(RUNNING)) await sleep(WAIT.start); // tarde para cancelar: decirlo seria mentir
     throwIfCancelled();
     throw err;
   } finally {
@@ -132,6 +147,8 @@ export async function installUpdate(installer, io) {
 const openWithExplorer = (path) => spawnCapture('explorer.exe', [path], 15000);
 
 const CAUSES = {
+  resume: ({ current }) => t('No se actualizó: Windows no dejó preparar la recuperación por si el equipo se apaga a mitad. Sigues en la versión {current}.', { current }),
+  space: ({ current }) => t('No se actualizó: no queda espacio en el disco. Libera espacio e inténtalo de nuevo. Sigues en la versión {current}.', { current }),
   busy: ({ current }) => t('No se actualizó: hay una tarea programada de OptiHelx en curso. Inténtalo cuando termine. Sigues en la versión {current}.', { current }),
   close: ({ current }) => t('No se actualizó: Windows no dejó cerrar OptiHelx. Reinicia el equipo e inténtalo de nuevo. Sigues en la versión {current}.', { current }),
   locked: ({ current }) => t('No se actualizó: otro programa tiene abiertos archivos de OptiHelx. Reinicia el equipo e inténtalo de nuevo. Sigues en la versión {current}.', { current }),
@@ -145,9 +162,13 @@ export function endedUpdate() {
   const read = (name) => { const file = join(DIR, name); return existsSync(file) ? readFileSync(file, 'utf-8').split('\n') : null; };
   const failed = read('result.txt');
   if (failed) {
-    rmSync(join(DIR, 'result.txt'), { force: true });
     const [cause, code] = failed[0].split(' ');
     const version = failed[1];
+    // Con los dos archivos, la vuelta atras no pudo terminar: el actualizador los necesita para retomarla.
+    if (existsSync(RUNNING)) {
+      return [{ key: 'app-update', meta: { version }, error: t('La actualización a {version} falló y quedó a medias. Reinicia el equipo para que termine de volver a la versión anterior.', { version }) }];
+    }
+    rmSync(join(DIR, 'result.txt'), { force: true });
     const error = (CAUSES[cause] ?? CAUSES.opens)({ version, code, current: VERSION });
     return [{ key: 'app-update', meta: { version }, error }];
   }

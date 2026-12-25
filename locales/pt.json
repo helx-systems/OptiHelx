@@ -1687,5 +1687,10 @@
   "No se actualizó: otro programa tiene abiertos archivos de OptiHelx. Reinicia el equipo e inténtalo de nuevo. Sigues en la versión {current}.": "Não foi atualizado: outro programa está com arquivos do OptiHelx abertos. Reinicie o computador e tente de novo. Você continua na versão {current}.",
   "El instalador falló (código {code}), a menudo por falta de espacio en disco o por un antivirus. Se recuperó la versión {current}.": "O instalador falhou (código {code}), muitas vezes por falta de espaço em disco ou por um antivírus. A versão {current} foi recuperada.",
   "El instalador no terminó a tiempo. Se recuperó la versión {current}.": "O instalador não terminou a tempo. A versão {current} foi recuperada.",
-  "La versión {version} se instaló, pero no llegó a abrirse. Se recuperó la versión {current}.": "A versão {version} foi instalada, mas não chegou a abrir. A versão {current} foi recuperada."
+  "La versión {version} se instaló, pero no llegó a abrirse. Se recuperó la versión {current}.": "A versão {version} foi instalada, mas não chegou a abrir. A versão {current} foi recuperada.",
+  "OptiHelx se cerró antes de empezar a actualizarse. No se cambió nada.": "O OptiHelx foi fechado antes de começar a se atualizar. Nada foi alterado.",
+  "No se pudo escribir en {dir}, así que no se cambió nada. Cierra OptiHelx y ejecuta como administrador este instalador: {path}": "Não foi possível gravar em {dir}, então nada foi alterado. Feche o OptiHelx e execute este instalador como administrador: {path}",
+  "No se actualizó: Windows no dejó preparar la recuperación por si el equipo se apaga a mitad. Sigues en la versión {current}.": "Não foi atualizado: o Windows não deixou preparar a recuperação para o caso de o computador desligar no meio. Você continua na versão {current}.",
+  "No se actualizó: no queda espacio en el disco. Libera espacio e inténtalo de nuevo. Sigues en la versión {current}.": "Não foi atualizado: não há espaço no disco. Libere espaço e tente de novo. Você continua na versão {current}.",
+  "La actualización a {version} falló y quedó a medias. Reinicia el equipo para que termine de volver a la versión anterior.": "A atualização para {version} falhou e ficou pela metade. Reinicie o computador para que termine de voltar à versão anterior."
 }

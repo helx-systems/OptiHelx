@@ -207,10 +207,9 @@ app.use('/api', (req, _res, next) => { guessLanguage(req.get('accept-language'))
 // GET /api/health — health check rapido
 // GET /api/system/metrics — telemetría en tiempo real (CPU, RAM, Discos)
 // ═══════════════════════════════════════════════════════
-// `busy` lo lee la ventana de escritorio (src-tauri/src/lib.rs) antes de cerrarse; actualizar no cuenta,
-// porque la cierra a proposito. Con `version` y `window`, el actualizador (update.rs) sabe que la nueva abrio.
+// `busy` lo lee la ventana de escritorio (src-tauri/src/lib.rs) antes de cerrarse. Con `version` y `window`, el actualizador (update.rs) sabe que la nueva abrio.
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', ts: Date.now(), busy: listJobs().some((j) => j.mutates && !j.finishedAt && j.key !== 'app-update'), version: VERSION, window: windows > 0 });
+  res.json({ status: 'ok', ts: Date.now(), busy: listJobs().some((j) => j.mutates && !j.finishedAt), version: VERSION, window: windows > 0 });
 });
 
 // Texto plano: lo muestra la ventana de escritorio al cerrarse con algo en curso.

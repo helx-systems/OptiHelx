@@ -50,7 +50,7 @@ function windows(cmd, args) {
   if (cmd === 'reg' && args[3] === 'AllowTelemetry') return { stdout: '    AllowTelemetry    REG_DWORD    0x0\r\n' };
   if (args[0] === 'query' && args[3]) return { code: 1 };
   if (line.includes('RecycleBin') || line.includes('NameSpace')) return { code: 1, stderr: 'x' };
-  return cmd === 'wmic' ? { code: 1 } : {};
+  return {};
 }
 
 const LANGUAGES = ['es', 'en', 'pt'];

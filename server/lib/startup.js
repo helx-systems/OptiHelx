@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync, mkdirSync } from 'fs';
 import { readdir, rename } from 'fs/promises';
-import { join, dirname } from 'path';
+import { join, dirname, resolve } from 'path';
 import {
   MODULES, spawnCapture, isAdminWindows, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
@@ -44,8 +44,11 @@ function disabledRegistryManifestPath() {
   return join(MODULES.startup.dir, 'reports', 'disabled-registry.json');
 }
 
+/** Las unicas claves de inicio que toca la app. El manifiesto es un archivo del usuario: lo de otra clave no es suyo. */
+export const RUN_KEY = /^HK(CU|LM)\\Software\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Run$/i;
+
 function loadDisabledRegistryManifest() {
-  return loadJsonSafe(disabledRegistryManifestPath(), []);
+  return loadJsonSafe(disabledRegistryManifestPath(), []).filter((e) => RUN_KEY.test(e.keyPath));
 }
 
 function saveDisabledRegistryManifest(entries) {
@@ -79,6 +82,10 @@ const STARTUP_FOLDERS = [
   { dir: join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), get label() { return t('Carpeta Startup (usuario)'); } },
   { dir: join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), get label() { return t('Carpeta Startup (global)'); } },
 ];
+
+/** Un acceso directo de las carpetas de inicio, activo o apartado. */
+export const isStartupShortcut = (path) => /\.lnk$/i.test(path)
+  && STARTUP_FOLDERS.some(({ dir }) => [dir, join(dir, STARTUP_DISABLED_SUBDIR)].some((d) => d.toLowerCase() === dirname(resolve(path)).toLowerCase()));
 
 /** Accesos directos movidos a Startup_Disabled (deshabilitados, pendientes de reactivar). */
 async function getDisabledShortcuts() {
@@ -243,6 +250,7 @@ async function getLogonScheduledTasks() {
   for (const line of lines.slice(1)) {
     const cols = parseCsvLine(line);
     if (cols.length !== header.length) continue;
+    if (/^\\Microsoft\\Windows\\/i.test(cols[taskNameIdx])) continue; // son de Windows
     const scheduleType = cols[scheduleTypeIdx] || '';
     if (!/log\s*on|startup|boot|system start|inicio|d[ée]marrage|anmeld/i.test(scheduleType)) continue;
     tasks.push({

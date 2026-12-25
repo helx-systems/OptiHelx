@@ -174,7 +174,7 @@ export function isSystemServicePath(binaryPath, serviceName = '') {
 
 // `sc config start=` acepta estos; el codigo numerico viene de `sc qc`.
 export const START_TYPE_BY_CODE = { 2: 'auto', 3: 'demand', 4: 'disabled' };
-const startTypeOf = (info) => (/\(DELAYED\)/.test(info.startTypeLabel) ? 'delayed-auto' : START_TYPE_BY_CODE[info.startTypeCode] || 'auto');
+export const startTypeOf = (info) => (/\(DELAYED\)/.test(info.startTypeLabel) ? 'delayed-auto' : START_TYPE_BY_CODE[info.startTypeCode] || 'auto');
 
 export async function runServicesActionNative(envVars, onOutput, onProgress) {
   const writeLog = makeLogger('services', onOutput);

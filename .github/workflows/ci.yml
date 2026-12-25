@@ -44,3 +44,11 @@ jobs:
 
       - name: Run Backend Tests
         run: npm test
+
+      # tauri-build pide los recursos del instalador, y entre ellos el node que lleva dentro.
+      - name: Run Desktop Tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force resources/node | Out-Null
+          Copy-Item (Get-Command node).Source resources/node/node.exe
+          cargo test --lib --manifest-path src-tauri/Cargo.toml

@@ -42,7 +42,7 @@ describe('memoria con separador de miles', () => {
 
   for (const [where, mem] of [['punto', '204.800 KB'], ['coma', '204,800 K'], ['espacio duro', '204\u00A0800 Ko']]) {
     it(`con ${where}`, async () => {
-      fakeWindows((cmd) => (cmd === 'tasklist' ? { stdout: row('audiodg.exe', 4321, mem) } : {}));
+      fakeWindows((cmd) => (cmd === 'tasklist' ? { stdout: row('nvcontainer.exe', 4321, mem) } : {}));
       await runRamScanNative('soft', 50, () => {});
       assert.deepEqual(loadItems('ram').known.map((p) => p.memMB), [200]);
     });

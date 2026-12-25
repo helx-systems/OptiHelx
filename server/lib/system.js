@@ -67,69 +67,9 @@ export function getRamMetrics() {
 }
 
 /**
- * Parsea la salida CSV de wmic logicaldisk para listar las unidades de disco fijas (DriveType=3).
- */
-export function parseLogicalDisks(csvOutput) {
-  if (!csvOutput || typeof csvOutput !== 'string') return [];
-  const lines = csvOutput.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const disks = [];
-
-  for (const line of lines) {
-    // Formato CSV de wmic: Node,DeviceID,FreeSpace,Size,VolumeName o DeviceID,FreeSpace,Size,VolumeName
-    const parts = line.split(',').map((p) => p.trim());
-    if (parts.length >= 3) {
-      // Buscar la parte que parece letra de unidad (ej. "C:")
-      const driveIdx = parts.findIndex((p) => /^[A-Za-z]:$/.test(p));
-      if (driveIdx !== -1 && parts.length > driveIdx + 2) {
-        const drive = parts[driveIdx];
-        const freeSpaceBytes = Number(parts[driveIdx + 1]);
-        const sizeBytes = Number(parts[driveIdx + 2]);
-        const volumeName = parts[driveIdx + 3] || '';
-
-        if (Number.isFinite(sizeBytes) && sizeBytes > 0) {
-          const totalGB = Math.round((sizeBytes / (1024 ** 3)) * 10) / 10;
-          const freeGB = Math.round((freeSpaceBytes / (1024 ** 3)) * 10) / 10;
-          const usedGB = Math.round(((sizeBytes - freeSpaceBytes) / (1024 ** 3)) * 10) / 10;
-          const usagePercent = Math.round(((sizeBytes - freeSpaceBytes) / sizeBytes) * 100);
-          const percentFree = Math.round((freeSpaceBytes / sizeBytes) * 100);
-
-          disks.push({
-            drive,
-            volumeName,
-            totalGB,
-            freeGB,
-            usedGB,
-            usagePercent,
-            percentFree,
-            freeFormatted: `${freeGB} GB`,
-            totalFormatted: `${totalGB} GB`,
-          });
-        }
-      }
-    }
-  }
-
-  return disks;
-}
-
-/**
- * Obtiene la lista de discos lógicos de Windows mediante wmic con fallback a PowerShell.
+ * Obtiene la lista de discos lógicos de Windows.
  */
 export async function getLogicalDisks() {
-  try {
-    const { stdout, code } = await spawnCapture('wmic', [
-      'logicaldisk', 'where', 'DriveType=3', 'get', 'DeviceID,FreeSpace,Size,VolumeName', '/format:csv',
-    ], 3000);
-
-    if (code === 0 && stdout) {
-      const disks = parseLogicalDisks(stdout);
-      if (disks.length > 0) return disks;
-    }
-  } catch {
-    // Fallback
-  }
-
-  // Fallback con PowerShell Get-CimInstance Win32_LogicalDisk
   try {
     const ps = await spawnCapture('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-Command',

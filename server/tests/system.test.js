@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   getCpuUsage,
   getRamMetrics,
-  parseLogicalDisks,
   formatUptime,
   getNetworkInterfacesSummary,
   getSystemTelemetry,
@@ -22,30 +21,6 @@ describe('Telemetría del sistema (system.js)', () => {
     assert.ok(ram.freeGB >= 0, 'Free GB no debe ser negativo');
     assert.ok(ram.usedGB >= 0, 'Used GB no debe ser negativo');
     assert.ok(ram.usagePercent >= 0 && ram.usagePercent <= 100, 'usagePercent debe estar entre 0 y 100');
-  });
-
-  it('parseLogicalDisks parsea CSV de wmic correctamente', () => {
-    const sampleCsv = `
-Node,DeviceID,FreeSpace,Size,VolumeName
-MI-PC,C:,50000000000,100000000000,Sistema
-MI-PC,D:,150000000000,500000000000,Datos
-`;
-    const disks = parseLogicalDisks(sampleCsv);
-    assert.equal(disks.length, 2);
-    assert.equal(disks[0].drive, 'C:');
-    assert.equal(disks[0].volumeName, 'Sistema');
-    assert.ok(disks[0].totalGB > 0);
-    assert.ok(disks[0].freeGB > 0);
-    assert.ok(disks[0].usagePercent >= 0 && disks[0].usagePercent <= 100);
-
-    assert.equal(disks[1].drive, 'D:');
-    assert.equal(disks[1].volumeName, 'Datos');
-  });
-
-  it('parseLogicalDisks maneja salidas vacías o corruptas sin fallar', () => {
-    assert.deepEqual(parseLogicalDisks(''), []);
-    assert.deepEqual(parseLogicalDisks(null), []);
-    assert.deepEqual(parseLogicalDisks('invalid,header,only'), []);
   });
 
   it('formatUptime formatea correctamente segundos a dias, horas y minutos', () => {

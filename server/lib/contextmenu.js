@@ -25,8 +25,14 @@ const MICROSOFT_BUILTINS = new Set([
   'epp',
   'wshopenwith',
   '{a2a9545d-a0c2-42b4-9708-a0b2badd77c8}',
-  '{90aa3a4e-1c66-4382-acbc-29c343e01c5f}',
-  '{a470f8cf-a1dd-4921-8339-e4524b55977d}',
+  '{90aa3a4e-1cba-4233-b8bb-535773d48449}', // anclar a la barra de tareas
+  '{a470f8cf-a1e8-4f65-8335-227475aa5c46}', // cifrado
+  '{09799afb-ad67-11d1-abcd-00c04fc30936}', // Abrir con
+  '{d969a300-e7ff-11d0-a93b-00a0c90f2719}', // Nuevo
+  '{596ab062-b4d2-4215-9f74-e9109b0a8153}', // versiones anteriores
+  '{2854f705-3548-414c-a113-93e27c808c85}', // discos cifrados
+  '{d6791a63-e7e2-4fee-bf52-5ded8e86e9b8}', // dispositivos portatiles
+  '{fbeb8a05-beee-4442-804e-409d6c4515e9}', // grabar en disco
   'briefcase',
   'offline files',
   'pin to start',
@@ -71,8 +77,7 @@ export async function runContextMenuScanNative(onOutput) {
       const q = await spawnCapture('reg', ['query', sub, '/ve'], 3000);
       let clsid = '';
       if (q.code === 0 && q.stdout) {
-        const m = q.stdout.match(/REG_SZ\s+(.*)/);
-        if (m) clsid = m[1].trim();
+        clsid = defaultRow(q.stdout)[2]?.trim() ?? '';
       }
 
       const isSystem = isMicrosoftHandler(name, clsid);
@@ -127,7 +132,10 @@ export async function runContextMenuScanNative(onOutput) {
   }, onOutput, items);
 }
 
-function isAllowedContextLocation(targetKey) {
+/** [, tipo, valor] del predeterminado. La clave, que va en otra fila sin sangria, puede llevar cualquier texto. */
+const defaultRow = (stdout) => stdout.match(/^ +\S.*? {2,}(REG_[A-Z_]+)(?: +(.*))?$/m) ?? [];
+
+export function isAllowedContextLocation(targetKey) {
   if (!targetKey || typeof targetKey !== 'string') return false;
   const normalized = targetKey.toUpperCase().replace(/^HKEY_CLASSES_ROOT\\/, 'HKCR\\');
   return CONTEXT_LOCATIONS.some((loc) => normalized.startsWith(loc.key.toUpperCase() + '\\'));
@@ -169,12 +177,9 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
       writeLog(t('- {targetKey}: no se pudo leer su valor actual; no se toca.', { targetKey }));
       continue;
     }
-    let currentClsid = '';
-    if (check.code === 0 && check.stdout) {
-      const m = check.stdout.match(/REG_SZ\s+(.*)/);
-      // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
-      if (m && !NO_VALUE.test(m[1].trim())) currentClsid = m[1].trim();
-    }
+    const [, type = 'REG_SZ', value = ''] = defaultRow(check.stdout);
+    // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
+    const currentClsid = NO_VALUE.test(value.trim()) ? '' : value.trim();
 
     if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {
       writeLog(t('- {targetKey}: Es parte de Windows; no se toca.', { targetKey }));
@@ -186,7 +191,8 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
       continue;
     }
 
-    if (isInexact(currentClsid)) {
+    // De otro tipo, deshacer no lo devolveria igual.
+    if (type !== 'REG_SZ' || isInexact(currentClsid)) {
       if (!dryRun) reportFailure(`${targetKey}: ${inexactReason()}`);
       writeLog(t('- {targetKey}: {reason}; no se toca.', { targetKey, reason: inexactReason() }));
       continue;

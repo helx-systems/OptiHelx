@@ -1,5 +1,5 @@
 import {
-  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isInexact, inexactReason,
+  spawnCapture, makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure, isInexact, inexactReason, exactRegistryValue,
 } from './shared.js';
 import { t } from '../../locales/i18n.js';
 
@@ -179,9 +179,10 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     }
     const [, type = 'REG_SZ', value = ''] = defaultRow(check.stdout);
     // Sin valor predeterminado, reg imprime un aviso entre parentesis en su idioma.
-    const currentClsid = NO_VALUE.test(value.trim()) ? '' : value.trim();
+    const shown = NO_VALUE.test(value.trim()) ? '' : value.trim();
+    const currentClsid = isInexact(shown) ? await exactRegistryValue(targetKey, '') : shown;
 
-    if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid)) {
+    if (isMicrosoftHandler(targetKey.split('\\').pop(), currentClsid ?? '')) {
       writeLog(t('- {targetKey}: Es parte de Windows; no se toca.', { targetKey }));
       continue;
     }
@@ -192,7 +193,7 @@ export async function runContextMenuActionNative(envVars, onOutput, onProgress) 
     }
 
     // De otro tipo, deshacer no lo devolveria igual.
-    if (type !== 'REG_SZ' || isInexact(currentClsid)) {
+    if (type !== 'REG_SZ' || currentClsid === null) {
       if (!dryRun) reportFailure(`${targetKey}: ${inexactReason()}`);
       writeLog(t('- {targetKey}: {reason}; no se toca.', { targetKey, reason: inexactReason() }));
       continue;

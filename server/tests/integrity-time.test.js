@@ -25,7 +25,7 @@ it('el escaneo del modulo le da a SFC 15 minutos', async () => {
 });
 
 it('Escanear Todo omite SFC, lo dice y no afirma que este bien', async () => {
-  fakeWindows((cmd) => (cmd === 'dism' ? { stdout: 'No component store corruption detected.' } : {}));
+  fakeWindows((cmd) => (cmd === 'powershell' ? { stdout: 'Healthy' } : {}));
   const res = await fetch(`${url}/scan-all`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"modules":["integrity"]}' });
   const { job } = await res.json();
   for (;;) {

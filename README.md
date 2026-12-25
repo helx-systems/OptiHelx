@@ -4,7 +4,7 @@
 
 OptiHelx is a maintenance and optimization toolkit for Windows. It has 17 modules written in Node.js, one-click optimization profiles, a headless CLI, live hardware stats, a Health Score, a restore point manager, a command palette (`Ctrl+K`) and a React dashboard that runs as a desktop app (Tauri v2) or in the browser.
 
-> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network in three cases: Update Checker and App Manager use the official package managers, the Network Optimizer speed test downloads a file from Cloudflare, and the app checks GitHub Releases for a newer version when it opens (you can turn this off in Settings, and it only downloads the installer when you press Update).
+> All processing and report storage happen on your machine. There is no cloud service and no telemetry. The app reaches the network to look for a newer version on GitHub when it opens (you can turn this off in Settings), to use the official package managers, and to measure your connection when you scan Network. [PRIVACY.md](PRIVACY.md) lists every connection.
 
 ## Modules
 
@@ -138,7 +138,7 @@ npm run tauri:build        # build the NSIS installer
 node tools/update-manifest.mjs  # write update.json next to it
 ```
 
-Upload both files to the GitHub Release, tagged `v<version>`. The app reads `update.json` from the latest release to find updates and to check the download.
+Published versions are built by the [Installer workflow](.github/workflows/installer.yml) from the tag, not on anyone's computer. Upload both files to the GitHub Release, tagged `v<version>`. The app reads `update.json` from the latest release to find updates and to check the download.
 
 ## Quick start: web server mode
 
@@ -153,6 +153,14 @@ npm start
 cd frontend
 npm run dev
 ```
+
+## Code signing policy
+
+The installer is not signed yet, so Windows SmartScreen may warn. Its SHA-256 is in the `update.json` of each release. We plan to apply to [SignPath Foundation](https://signpath.org), which signs open source projects for free.
+
+- Builds: only from a tag of this repository, on GitHub-hosted runners, with the [Installer workflow](.github/workflows/installer.yml).
+- Committers, reviewers and approvers: [members of helx-systems](https://github.com/orgs/helx-systems/people). Changes from anyone else are reviewed by one of them, and one of them approves each release.
+- Privacy policy: [PRIVACY.md](PRIVACY.md).
 
 ## Security
 

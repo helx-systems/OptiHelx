@@ -4,7 +4,7 @@
 
 OptiHelx es un conjunto de herramientas de mantenimiento y optimización para Windows. Tiene 17 módulos escritos en Node.js, perfiles de optimización en un clic, una CLI sin interfaz gráfica, telemetría de hardware en vivo, un Health Score, un gestor de puntos de restauración, una paleta de comandos (`Ctrl+K`) y un panel en React que corre como app de escritorio (Tauri v2) o en el navegador.
 
-> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red en tres casos: Update Checker y App Manager usan los gestores de paquetes oficiales, la prueba de velocidad de Network Optimizer descarga un archivo de Cloudflare y la app consulta GitHub Releases al abrirse por si hay una versión nueva (se puede apagar en Configuración, y solo descarga el instalador cuando pulsas Actualizar).
+> Todo el procesamiento y el almacenamiento de reportes ocurre en tu equipo. No hay servicios en la nube ni telemetría propia. La aplicación sale a la red para buscar una versión nueva en GitHub al abrirse (se puede apagar en Configuración), para usar los gestores de paquetes oficiales y para medir tu conexión cuando escaneas Red. [PRIVACY.md](PRIVACY.md) (en inglés) enumera cada conexión.
 
 ## Módulos
 
@@ -65,6 +65,9 @@ node server/cli.js profile gaming --dry-run
 
 # Aplicar el perfil Gaming
 node server/cli.js profile gaming
+
+# Escanear un módulo y guardar su reporte (no cambia nada)
+node server/cli.js scan privacy
 
 # Limpiar archivos temporales
 node server/cli.js clean
@@ -134,7 +137,7 @@ npm run tauri:build        # genera el instalador NSIS
 node tools/update-manifest.mjs  # escribe update.json al lado
 ```
 
-Sube los dos archivos al GitHub Release, con la etiqueta `v<versión>`. La app lee `update.json` del último release para saber si hay una versión nueva y para comprobar la descarga.
+Las versiones publicadas las compila el [workflow Installer](.github/workflows/installer.yml) a partir de la etiqueta, no el equipo de nadie. Sube los dos archivos al GitHub Release, con la etiqueta `v<versión>`. La app lee `update.json` del último release para saber si hay una versión nueva y para comprobar la descarga.
 
 ## Inicio rápido: modo servidor web
 
@@ -149,6 +152,10 @@ npm start
 cd frontend
 npm run dev
 ```
+
+## Política de firma de código
+
+El instalador todavía no está firmado, así que Windows SmartScreen puede avisar. Su SHA-256 está en el `update.json` de cada versión. Planeamos solicitar la firma a [SignPath Foundation](https://signpath.org), que firma gratis proyectos de código abierto. Quién compila, revisa y aprueba está en la [política en inglés](README.md#code-signing-policy).
 
 ## Seguridad
 

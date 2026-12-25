@@ -39,7 +39,7 @@ Todos los módulos siguen el mismo patrón:
 - Perfiles en un clic para escenarios frecuentes (Gaming, Oficina, Laptop y batería, Desarrollador). Cada perfil encadena varias acciones y admite `dryRun`.
 - Una CLI sin interfaz (`server/cli.js`) ejecuta diagnósticos, limpieza, liberación de memoria en espera, TRIM y perfiles desde PowerShell o CMD.
 - Telemetría de hardware en vivo: CPU (uso, núcleos, frecuencia, gráfico histórico), RAM (usada, libre, sparkline en vivo), espacio libre por unidad y adaptadores de red activos con IP local y nombre del equipo.
-- La pantalla Configuración muestra la versión instalada, busca actualizaciones, cambia el tema (oscuro, claro o el de Windows), permite empezar los perfiles y Optimizar Todo en modo simulación y restablece el orden del Dashboard.
+- La pantalla Configuración muestra la versión instalada, busca actualizaciones (un clic instala la versión nueva, y si no abre vuelve la anterior), cambia el tema (oscuro, claro o el de Windows), permite empezar los perfiles y Optimizar Todo en modo simulación y restablece el orden del Dashboard.
 - Una paleta de comandos (`Ctrl+K` / `Cmd+K`) lleva a cualquier módulo o vista, alterna el modo claro y oscuro y exporta reportes.
 - Un Health Score de 0 a 100 califica el estado general del sistema, y Quick Optimize ejecuta en un clic los módulos más seguros.
 - Large Files Hunter encuentra archivos pesados (umbral elegible de 100 MB a 5 GB, 250 MB por defecto) en tus carpetas o en los discos que elijas, y los abre en el Explorador de archivos.

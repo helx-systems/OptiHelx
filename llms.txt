@@ -24,7 +24,7 @@
 ## HTTP API
 - `GET /api/status`: last known state of every module.
 - `GET /api/health-score`: score over the modules already scanned.
-- `GET /api/update`: installed version and the latest GitHub release. `POST /api/update`: downloads that installer, checks its SHA-256 and runs it: the app closes, updates and opens again. If it cannot (for example, the app runs as administrator), the setup wizard opens instead.
+- `GET /api/update`: installed version and the latest GitHub release. `POST /api/update`: downloads that installer, checks its SHA-256 and hands it to `OptiHelx-updater.exe`, a copy of the installed app (`src-tauri/src/update.rs`). That process closes the app, sets the installed version aside, installs the new one without a window and checks through `/api/health` that it opens; if not, it puts the previous version back and the app tells the reason. If it cannot start (for example, the app runs as administrator), the setup wizard opens instead.
 - `POST /api/scan/:module` and `POST /api/scan-all` (`{"modules": [...]}`): read-only scans.
 - `POST /api/action/:module`: applies the selected items. Accepts `dryRun: true`; the finished job then carries `plan`, a list of `{module, action, reversible}` (`null`: no lasting change). Ids must come from the last scan.
 - `POST /api/profiles/:id/apply`, `POST /api/quick-optimize`, `POST /api/restore/create`, `POST /api/large-files/search`: other long operations.

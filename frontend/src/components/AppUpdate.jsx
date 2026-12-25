@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { isLive, start, useBlocker, useJob } from '../lib/jobs';
+import { cancel, isLive, start, useBlocker, useJob } from '../lib/jobs';
 import { BlockedBy } from './JobStatus';
 import { language, t } from '../lib/i18n.js';
 
@@ -24,6 +25,35 @@ export function InstallUpdate({ info, className = '' }) {
 export function UpdateShortcut({ info }) {
   const { pathname } = useLocation();
   return ['/configuracion', '/report/updates'].includes(pathname) ? null : <InstallUpdate info={info} className="btn-sm" />;
+}
+
+/** Avisa antes de que la ventana se cierre sola, para que no parezca que la app se cayo. */
+export function ClosingNotice() {
+  const job = useJob('app-update');
+  const dialog = useRef(null);
+  const open = isLive(job) && !!job.progress?.closing;
+  useEffect(() => {
+    if (!open) return undefined;
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, [open]);
+  return (
+    <dialog ref={dialog} className="confirm" role="alertdialog" aria-labelledby="closing-title" aria-describedby="closing-text" onCancel={(e) => e.preventDefault()}>
+      {open && (
+        <>
+          <h2 id="closing-title">{t('Actualizando a {version}', { version: job.meta.version })}</h2>
+          <div className="confirm-body" id="closing-text">
+            <p>{t('OptiHelx se va a cerrar y volverá a abrirse sola en la versión nueva, normalmente en menos de un minuto. No hace falta que la abras.')}</p>
+            <p>{t('Si algo falla, vuelve la versión que tienes ahora.')}</p>
+          </div>
+          <div className="confirm-actions">
+            <button type="button" className="btn btn-secondary" disabled={job.status === 'cancelling'} onClick={() => cancel(job)}>{t('Cancelar')}</button>
+          </div>
+        </>
+      )}
+    </dialog>
+  );
 }
 
 function describe({ info, error, checking, checkedAt }, installing) {

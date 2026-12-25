@@ -10,7 +10,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import CommandPalette from './components/CommandPalette';
 import ActivityBar from './components/ActivityBar';
 import ConfirmRun from './components/ConfirmRun';
-import { UpdateShortcut } from './components/AppUpdate';
+import { ClosingNotice, UpdateShortcut } from './components/AppUpdate';
 import Settings from './components/Settings';
 import { MODULES } from './modules';
 import { ModuleIcon } from './components/ModuleIcon';
@@ -247,6 +247,7 @@ export default function App() {
         <ActivityBar />
         </div>
         <ConfirmRun />
+        <ClosingNotice />
         </div>
       </ErrorBoundary>
     </BrowserRouter>

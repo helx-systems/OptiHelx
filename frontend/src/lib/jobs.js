@@ -251,7 +251,7 @@ export function outcome(job) {
   }
   if (job.status === 'error') return applied ? t('{error} Antes del fallo: {applied}.', { error: job.error, applied }) : job.error;
   if (job.key === 'app-update') {
-    return job.result?.automatic ? t('Instalando. OptiHelx se cerrará y volverá a abrirse en la versión nueva.')
+    return job.result?.updated ? t('OptiHelx se actualizó a {version}.', { version: job.meta.version })
       : job.result?.elevated ? t('Se abrió el instalador. Cierra OptiHelx antes de seguir sus pasos: está abierta como administrador y el instalador no puede cerrarla.')
         : t('Se abrió el instalador. Sigue sus pasos: cerrará OptiHelx para actualizarla.');
   }

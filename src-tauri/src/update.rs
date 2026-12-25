@@ -96,9 +96,14 @@ pub fn run() {
     }
 
     let result = updates.join("result.txt");
+    let tell = |cause: &str| {
+        if let Err(error) = fs::write(&result, format!("{cause}\n{}", plan.version)) {
+            log(&format!("result.txt: {error}"));
+        }
+    };
     // Con la causa ya escrita, el apagado corto la vuelta atras: se termina esa.
     let outcome = if result.exists() { None } else { Some(apply(&plan)) };
-    match outcome {
+    match &outcome {
         Some(Ok(())) => {
             log("ok");
             run_once(false);
@@ -108,12 +113,10 @@ pub fn run() {
             return;
         }
         Some(Err(cause)) => {
-            log(&cause);
+            log(cause);
             // La version anterior vacia este registro al abrirse.
             let _ = fs::copy(std::env::temp_dir().join("optihelx-server.log"), updates.join("failed-server.log"));
-            if let Err(error) = fs::write(&result, format!("{cause}\n{}", plan.version)) {
-                log(&format!("result.txt: {error}"));
-            }
+            tell(cause);
         }
         None => log("finishing the way back"),
     }
@@ -123,6 +126,10 @@ pub fn run() {
         log(&format!("way back: {error}"));
         crate::message(&plan.last_resort);
         return;
+    }
+    // Otra vez: con el disco lleno, hasta ahora no habia sitio.
+    if let Some(Err(cause)) = &outcome {
+        tell(cause);
     }
     run_once(false);
     let _ = fs::remove_file(updates.join("running.txt"));

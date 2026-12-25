@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { MODULES, moduleLabel } from '../modules';
 import { API_BASE } from '../config';
 import { ModuleIcon } from './ModuleIcon';
+import { DriftPanel } from './Drift';
 import JobStatus, { BlockedBy } from './JobStatus';
 import { isLive, latest, onJobFinished, start, useBlocker, usePick } from '../lib/jobs';
 import { language, t } from '../lib/i18n.js';
@@ -55,7 +56,7 @@ export default function History() {
   const [unreadable, setUnreadable] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const job = usePick((all) => latest(all, (key) => key.startsWith('undo:')));
+  const job = usePick((all) => latest(all, (key) => key === 'reapply' || key.startsWith('undo:')));
   const blocker = useBlocker({ key: 'undo', mutates: true });
   const [selectedModuleFilter, setSelectedModuleFilter] = useState('all');
 
@@ -140,6 +141,8 @@ export default function History() {
 
       {job && <div className="glass-panel job-panel"><JobStatus job={job} /></div>}
       {!isLive(job) && <BlockedBy job={blocker} />}
+
+      {tab === 'changes' && <DriftPanel />}
 
       {loading ? (
         <div className="glass-panel" style={{ padding: 'var(--space-6)' }}>

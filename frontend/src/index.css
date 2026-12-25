@@ -810,6 +810,14 @@ label.setting .setting-control { flex-wrap: nowrap; }
 .confirm summary { padding: var(--space-2) 0; color: var(--color-ink-2); cursor: pointer; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-5); }
 
+.drift { padding: var(--space-4) var(--space-5); margin-bottom: var(--space-5); }
+.drift header, .drift li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.drift header > div, .drift li > div:first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.drift h2 { margin: 0; font-size: var(--text-base); }
+.drift ul { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.drift li { padding: var(--space-2) 0; border-top: 1px solid var(--color-rule); }
+.drift li .confirm-note { margin-bottom: 0; }
+
 .confirm-restore { flex: 1 0 100%; order: -1; padding-top: var(--space-4); border-top: 1px solid var(--color-rule); }
 .confirm-restore label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: 500; }
 .confirm-note { margin: var(--space-1) 0 var(--space-2); color: var(--color-ink-3); font-size: var(--text-xs); line-height: 1.45; }

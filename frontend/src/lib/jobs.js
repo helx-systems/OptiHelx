@@ -225,6 +225,7 @@ export function describeJob({ key, meta = {}, dryRun }) {
     case 'scan': return { title: t('Escaneo de {label}', { label }), to: `/report/${target}` };
     case 'action': return { title: dryRun ? t('Simulación en {label}', { label }) : t('Cambios en {label}', { label }), to: `/report/${target}` };
     case 'undo': return { title: t('Deshacer en {label}', { label }), to: '/historial' };
+    case 'reapply': return { title: dryRun ? t('Simulación: volver a aplicar ajustes') : t('Volver a aplicar ajustes'), to: '/historial' };
     case 'profile': return { title: dryRun ? t('Simulación: {name}', { name: meta.name ?? t('Perfil') }) : meta.name ?? t('Perfil'), to: '/' };
     case 'optimize': return { title: dryRun ? t('Simulación de Optimizar Todo') : t('Optimizar Todo'), to: '/' };
     case 'scan-all': return { title: t('Escaneo general'), to: '/' };
@@ -261,7 +262,7 @@ export function outcome(job) {
   }
   if (job.dryRun) return t('Simulación completada: no se cambió nada.');
   if (applied) return t('Completado: {applied}.', { applied });
-  return job.mutates && /^(action|profile|optimize)/.test(job.key) ? t('Completado. No se anotó ningún cambio en Historial.') : t('Completado.');
+  return job.mutates && /^(action|profile|optimize|reapply)/.test(job.key) ? t('Completado. No se anotó ningún cambio en Historial.') : t('Completado.');
 }
 
 export function resetForTests() {

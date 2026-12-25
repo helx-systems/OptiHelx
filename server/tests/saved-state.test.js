@@ -94,7 +94,10 @@ describe('deshacer lo que quedo a la mitad', () => {
     }
     // Aplicado de verdad y que ahora no se deja borrar: eso si es un fallo.
     await guard('x', async () => ({ code: 0 }), { ...META, previousValue: null });
-    await assert.rejects(undoLast('gaming', missing), /No se pudo deshacer/);
+    const stays = (_c, args) => (args[0] === 'query' ? { stdout: `\r\n${args[1]}\r\n    A    REG_DWORD    0x1\r\n` } : { code: 5, stderr: 'Acceso denegado' });
+    await assert.rejects(undoLast('gaming', stays), /No se pudo deshacer/);
+    // Pero si otro ya lo borro, quedo como antes.
+    assert.ok((await undoLast('gaming', missing)).undoneAt);
   });
 
   it('un menu sin valor predeterminado, igual', async () => {

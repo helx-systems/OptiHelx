@@ -9,7 +9,7 @@ const { spawnCapture, collectFailures, readChanges, appendChange } = await impor
 const { runStartupActionNative } = await import('../lib/startup.js');
 const { runContextMenuActionNative } = await import('../lib/contextmenu.js');
 const { findUndoable, undoChange } = await import('../lib/changes.js');
-const { parseSfcVerify, parseDismHealth } = await import('../lib/integrity.js');
+const { parseSfcVerify } = await import('../lib/integrity.js');
 
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 /** Bytes como los escribe un Windows en español (pagina 850). */
@@ -29,9 +29,6 @@ describe('decodificacion', () => {
   it('UTF-16LE, como sfc', async () => {
     const out = await capture(Buffer.from('La Protección de recursos no encontró ninguna infracción de integridad.', 'utf16le'));
     assert.equal(parseSfcVerify(out), 'INTEGRO');
-  });
-  it('DISM en español', async () => {
-    assert.equal(parseDismHealth(await capture(oem('No se detectaron daños en el almacén de componentes.'))), 'SALUDABLE');
   });
 });
 

@@ -4,7 +4,7 @@ import { join, dirname, resolve } from 'path';
 import {
   MODULES, spawnCapture, isAdminWindows, parseCsvLine,
   makeLogger, makeGuard, prepareReport, finishReport, errText, reportFailure,
-  loadJsonSafe, normalizeSchTaskStatus, isInexact, inexactReason,
+  loadJsonSafe, normalizeSchTaskStatus, isInexact, inexactReason, exactRegistryValue,
 } from './shared.js';
 import { t } from '../../locales/i18n.js';
 
@@ -192,7 +192,7 @@ async function getRegistryStartupEntries() {
       // siempre REG_SZ: una entrada REG_EXPAND_SZ (`%ProgramFiles%\App\app.exe`,
       // muy comun) volvia sin expansion de variables y el programa no arrancaba.
       if (m) entries.push({
-        name: m[1].trim(), valueType: m[2], command: m[3].trim(),
+        name: m[1].trim(), valueType: m[2], command: m[3],
         source: rp.label, keyPath: rp.hive, type: 'registry',
       });
     }
@@ -527,7 +527,8 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
           notifyProgress();
           continue;
         }
-        if (isInexact(e.name) || isInexact(e.command)) {
+        const command = isInexact(e.command) ? await exactRegistryValue(e.keyPath, e.name) : e.command;
+        if (isInexact(e.name) || command === null) {
           if (!dryRun) reportFailure(`${e.name}: ${inexactReason()}`);
           writeLog(t('OMITIDO ({reason}): {name} desde {keyPath}', { reason: inexactReason(), name: e.name, keyPath: e.keyPath }));
           notifyProgress();
@@ -536,11 +537,11 @@ export async function runStartupActionNative(envVars, onOutput, onProgress) {
         const r = await guard(
           t('Deshabilitar {name} en {keyPath}', { name: e.name, keyPath: e.keyPath }),
           () => spawnCapture('reg', ['delete', e.keyPath, '/v', e.name, '/f']),
-          { target: `${e.keyPath}\\${e.name}`, previousValue: e.command, valueType: e.valueType },
+          { target: `${e.keyPath}\\${e.name}`, previousValue: command, valueType: e.valueType },
         );
         if (!r.simulated && r.ok) {
           manifest.push({
-            name: e.name, command: e.command, valueType: e.valueType,
+            name: e.name, command, valueType: e.valueType,
             keyPath: e.keyPath, source: e.source,
           });
           writeLog(t('Deshabilitado (registry): {name} desde {keyPath}', { name: e.name, keyPath: e.keyPath }));

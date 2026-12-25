@@ -873,6 +873,25 @@ export async function readRegPrevious(key, value, type) {
   return { ok: true, value: type === 'REG_DWORD' ? String(parseInt(m[2], 16)) : m[2] };
 }
 
+const HIVES = { HKCU: 'HKEY_CURRENT_USER', HKLM: 'HKEY_LOCAL_MACHINE', HKCR: 'HKEY_CLASSES_ROOT', HKU: 'HKEY_USERS' };
+
+/** El texto de un valor sin pasar por la pagina de codigos de `reg`, que escribe '?' en su lugar. `value` '': el predeterminado. null: no se pudo. */
+export async function exactRegistryValue(key, value) {
+  const [hive, ...path] = key.split('\\');
+  if (!HIVES[hive]) return null;
+  const r = await spawnCapture('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+    "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; @{ value = (Get-Item -LiteralPath $env:OPTIHELX_REG_KEY).GetValue($env:OPTIHELX_REG_VALUE, $null, 'DoNotExpandEnvironmentNames') } | ConvertTo-Json -Compress"],
+  30000, { OPTIHELX_REG_KEY: `Registry::${[HIVES[hive], ...path].join('\\')}`, OPTIHELX_REG_VALUE: value });
+  if (r.code !== 0) return null;
+  try {
+    const exact = JSON.parse(r.stdout).value;
+    return typeof exact === 'string' ? exact : null;
+  } catch (err) {
+    console.warn(`${key}: ${err.message}`);
+    return null;
+  }
+}
+
 /** Para lo que no se puede cortar a mitad: instaladores, desinstaladores y defrag. */
 export const LONG_COMMAND_MS = 60 * 60000;
 

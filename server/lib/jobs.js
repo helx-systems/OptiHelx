@@ -3,6 +3,7 @@ import { join } from 'path';
 import {
   PROJECT_ROOT, jobContext, collectFailures, failureMessage, loadJsonSafe, writeFileAtomic,
 } from './shared.js';
+import { acquireLock, releaseLock } from './lock.js';
 import { t } from '../../locales/i18n.js';
 
 // ═══════════════════════════════════════════════════════
@@ -124,6 +125,10 @@ export function startJob({ key, meta = {}, dryRun = false, modules = [], exclusi
     throw err;
   }
 
+  if (exclusive && !acquireLock()) {
+    throw Object.assign(new Error(t('Una tarea programada de OptiHelx está cambiando Windows. Espera a que termine.')), { statusCode: 409 });
+  }
+
   const controller = new AbortController();
   const rec = {
     exclusive,
@@ -180,7 +185,10 @@ async function settle(rec, run) {
   }
   job.status = stats.interrupted && !rec.timedOut ? 'cancelled' : error ? 'error' : 'done';
   Object.assign(job, { error, result: result ?? null, changes: stats.changes, plan: stats.plan, progress: null, finishedAt: Date.now() });
-  if (rec.exclusive) persistRunning();
+  if (rec.exclusive) {
+    releaseLock();
+    persistRunning();
+  }
   publish(rec);
   return job;
 }

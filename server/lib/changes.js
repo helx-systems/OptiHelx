@@ -68,7 +68,7 @@ const REVERTERS = {
     const [key, valueName] = splitRegTarget(change.target);
     if (change.previousValue === null || change.previousValue === undefined) {
       // No existia antes: borrar el valor es la restauracion correcta.
-      return deleteValue(change, key, ['/v', valueName]);
+      return deleteValue(key, ['/v', valueName]);
     }
     const r = await spawnCapture('reg', [
       'add', key, '/v', valueName, '/t', change.valueType || 'REG_DWORD',
@@ -85,7 +85,7 @@ const REVERTERS = {
     // La fila nombra "(Default)" al valor predeterminado; para reg es /ve.
     const [key] = splitRegTarget(change.target);
     // Las filas viejas guardaron ese aviso como si fuera el valor anterior.
-    if (change.previousValue === null || NO_VALUE.test(change.previousValue)) return deleteValue(change, key, ['/ve']);
+    if (change.previousValue === null || NO_VALUE.test(change.previousValue)) return deleteValue(key, ['/ve']);
     const r = await spawnCapture('reg', ['add', key, '/ve', '/t', change.valueType || 'REG_SZ', '/d', change.previousValue, '/f']);
     return { ok: r.code === 0, detail: r.code === 0 ? null : errText(r) };
   },
@@ -192,11 +192,11 @@ async function isKeyMissing(key) {
   return !r.stdout.split(/\r?\n/).some((line) => line.trim().toLowerCase().endsWith(`\\${name}`.toLowerCase()));
 }
 
-/** Quita un valor que antes no existia. Si el cambio quedo a la mitad y no llego a escribirlo, ya esta como antes. */
-async function deleteValue(change, key, which) {
+/** Quita un valor que antes no existia. Si se comprueba que ya no esta (el cambio se corto, o lo borro Windows), quedo como antes. */
+async function deleteValue(key, which) {
   const r = await spawnCapture('reg', ['delete', key, ...which, '/f']);
   if (r.code === 0) return { ok: true, detail: null };
-  if (change.unconfirmed && await isAbsent(key, which[1])) return { ok: true, detail: null };
+  if (await isAbsent(key, which[1])) return { ok: true, detail: null };
   return { ok: false, detail: errText(r) };
 }
 

@@ -4,7 +4,7 @@
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use std::{fs, io, thread};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, INVALID_HANDLE_VALUE,
@@ -12,6 +12,7 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::Registry::{RegFlushKey, HKEY_CURRENT_USER};
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, OpenProcess, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
@@ -26,24 +27,25 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 const ENTRIES: [&str; 3] = ["_up_", "OptiHelx.exe", "uninstall.exe"];
 const PREVIOUS: &str = "_optihelx_previous";
 const FAILED: &str = "_optihelx_failed";
+const COPY: &str = "copia.tmp";
 const CLOSE_LIMIT: Duration = Duration::from_secs(15);
 const MOVE_LIMIT: Duration = Duration::from_secs(20);
 const INSTALL_LIMIT: Duration = Duration::from_secs(300);
 const OPEN_LIMIT: Duration = Duration::from_secs(180);
-/// Lo que se espera a un servidor que ni siquiera esta corriendo.
-const START_LIMIT: Duration = Duration::from_secs(30);
+/// Lo que se espera a un servidor que arranco y ya no esta.
+const GONE_LIMIT: Duration = Duration::from_secs(5);
 
 /// Un candado de Windows: se suelta solo si el proceso muere.
 pub struct Lock(HANDLE);
 
 impl Lock {
-    /// None si ya hay una actualizacion en marcha.
+    /// None si ya hay una actualizacion en marcha, o si es de otro usuario o elevada y no se deja ver.
     pub fn take() -> Option<Self> {
         let name: Vec<u16> = "Local\\OptiHelxUpdate".encode_utf16().chain([0]).collect();
         // SAFETY: el nombre termina en cero y vive durante la llamada; el handle se cierra en Drop.
         unsafe {
             let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-            let taken = GetLastError() == ERROR_ALREADY_EXISTS;
+            let taken = handle.is_null() || GetLastError() == ERROR_ALREADY_EXISTS;
             let lock = Self(handle);
             (!taken).then_some(lock)
         }
@@ -93,9 +95,6 @@ pub fn run() {
         }
     };
     log(&format!("{} -> {}", plan.current, plan.version));
-    if !run_once(true) {
-        log("RunOnce could not be written");
-    }
 
     let result = updates.join("result.txt");
     let tell = |cause: &str| {
@@ -108,8 +107,12 @@ pub fn run() {
     match &outcome {
         Some(Ok(())) => {
             log("ok");
-            run_once(false);
-            let _ = fs::remove_file(updates.join("running.txt"));
+            // Mientras se pueda retomar, hacen falta el respaldo y el instalador.
+            let done = retry(|| fs::remove_file(updates.join("running.txt"))).is_ok();
+            if !run_once(false) && !done {
+                return;
+            }
+            keep_extras(&plan.dir);
             let _ = fs::remove_dir_all(plan.dir.join(PREVIOUS));
             let _ = fs::remove_file(&plan.installer);
             return;
@@ -117,7 +120,7 @@ pub fn run() {
         Some(Err(cause)) => {
             log(cause);
             // La version anterior vacia este registro al abrirse.
-            let _ = fs::copy(std::env::temp_dir().join("optihelx-server.log"), updates.join("failed-server.log"));
+            let _ = fs::copy(server_log(), updates.join("failed-server.log"));
             tell(cause);
         }
         None => log("finishing the way back"),
@@ -148,7 +151,14 @@ fn apply(plan: &Plan) -> Result<(), String> {
     if !processes(&plan.dir.join("_up_/resources/node/node.exe")).is_empty() {
         return Err("busy".into());
     }
-    set_aside(&plan.dir).map_err(|error| format!("locked {error}"))?;
+    // Sin poder retomarla, un apagado a mitad dejaria al usuario sin app: antes que eso, no se toca nada.
+    if !run_once(true) {
+        return Err("resume".into());
+    }
+    set_aside(&plan.dir).map_err(|error| match error.kind() {
+        io::ErrorKind::StorageFull => "space".into(),
+        _ => format!("locked {error}"),
+    })?;
     install(plan)?;
     check(plan)
 }
@@ -163,7 +173,9 @@ fn go_back(plan: &Plan) -> io::Result<()> {
     Ok(())
 }
 
-/// Aparta la version instalada: renombrar no ocupa espacio, y la nueva se instala en limpio.
+/// Aparta la version instalada: renombrar no ocupa espacio, y la nueva se instala en limpio. El
+/// ejecutable se copia: Windows sigue a los que se mueven, y un clic en el acceso directo durante la
+/// actualizacion lo dejaria apuntando al respaldo.
 /// El servidor ya borro los respaldos de otras veces: el que haya es de esta.
 fn set_aside(dir: &Path) -> io::Result<()> {
     let previous = dir.join(PREVIOUS);
@@ -171,16 +183,34 @@ fn set_aside(dir: &Path) -> io::Result<()> {
     for entry in ENTRIES {
         // Al retomar, lo que ya esta apartado es la version buena; lo demas, la nueva a medias.
         if dir.join(entry).exists() && !previous.join(entry).exists() {
-            rename(&dir.join(entry), &previous.join(entry))?;
+            if entry == "OptiHelx.exe" {
+                let copy = previous.join(COPY);
+                retry(|| fs::copy(dir.join(entry), &copy))?;
+                rename(&copy, &previous.join(entry))?;
+            } else {
+                rename(&dir.join(entry), &previous.join(entry))?;
+            }
         }
     }
     Ok(())
+}
+
+/// Lo que habia en `_up_` y el instalador no trae: el diario para deshacer de quien usa la CLI desde ahi.
+fn keep_extras(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir.join(PREVIOUS).join("_up_")) else { return };
+    for entry in entries.flatten() {
+        let to = dir.join("_up_").join(entry.file_name());
+        if !to.exists() {
+            let _ = rename(&entry.path(), &to);
+        }
+    }
 }
 
 /// Devuelve lo apartado, y solo eso. Se puede repetir: lo que ya volvio no se toca.
 fn restore(dir: &Path) -> io::Result<()> {
     let (previous, failed) = (dir.join(PREVIOUS), dir.join(FAILED));
     let _ = fs::remove_dir_all(&failed);
+    let _ = fs::remove_file(previous.join(COPY));
     for entry in ENTRIES.iter().filter(|entry| previous.join(entry).exists()) {
         if dir.join(entry).exists() {
             fs::create_dir_all(&failed)?;
@@ -193,12 +223,16 @@ fn restore(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Un antivirus o el indexador pueden tener algo abierto un momento.
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    retry(|| fs::rename(from, to))
+}
+
+/// Un antivirus o el indexador pueden tener algo abierto un momento.
+fn retry<T>(action: impl Fn() -> io::Result<T>) -> io::Result<T> {
     let end = Instant::now() + MOVE_LIMIT;
     loop {
-        match fs::rename(from, to) {
-            Err(_) if Instant::now() < end => thread::sleep(Duration::from_millis(250)),
+        match action() {
+            Err(error) if error.kind() != io::ErrorKind::StorageFull && Instant::now() < end => thread::sleep(Duration::from_millis(250)),
             done => return done,
         }
     }
@@ -213,7 +247,8 @@ fn install(plan: &Plan) -> Result<(), String> {
     let end = Instant::now() + INSTALL_LIMIT;
     loop {
         match installer.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(()),
+            // Termina con 0 aunque un antivirus no le deje crear el desinstalador.
+            Ok(Some(status)) if status.success() && ENTRIES.iter().all(|entry| plan.dir.join(entry).exists()) => return Ok(()),
             Ok(Some(status)) => return Err(format!("installer {}", status.code().unwrap_or(-1))),
             _ if Instant::now() < end => thread::sleep(Duration::from_millis(250)),
             _ => {
@@ -229,26 +264,34 @@ fn open(dir: &Path) -> io::Result<std::process::Child> {
     Command::new(dir.join("OptiHelx.exe")).arg(UPDATED).current_dir(dir).spawn()
 }
 
-/// Abrio si su servidor dice la version nueva y la ventana ya cargo la interfaz.
+fn server_log() -> PathBuf {
+    std::env::temp_dir().join("optihelx-server.log")
+}
+
+/// Abrio si su servidor dice la version nueva y la ventana ya cargo la interfaz. Si se cierra antes,
+/// no se sabe: vuelve la anterior, que es lo seguro.
 fn check(plan: &Plan) -> Result<(), String> {
+    let launched = SystemTime::now();
     let mut app = open(&plan.dir).map_err(|_| "opens".to_owned())?;
     let version = format!("\"version\":\"{}\"", plan.version);
     let node = plan.dir.join("_up_/resources/node/node.exe");
-    let start = Instant::now();
-    let end = start + OPEN_LIMIT;
-    let mut answered = false;
+    let end = Instant::now() + OPEN_LIMIT;
+    let mut gone: Option<Instant> = None;
     while Instant::now() < end {
         let health = crate::get(crate::SERVER_PORT, "/api/health").unwrap_or_default();
-        answered |= health.contains(&version);
-        if answered && health.contains("\"window\":true") {
+        if health.contains(&version) && health.contains("\"window\":true") {
             return Ok(());
         }
-        if let Ok(Some(status)) = app.try_wait() {
-            // Cerrarla antes de que cargue no es un fallo de la version.
-            return if answered && status.success() { Ok(()) } else { Err("opens".into()) };
+        if !matches!(app.try_wait(), Ok(None)) {
+            break;
         }
-        if !answered && start.elapsed() > START_LIMIT && processes(&node).is_empty() {
-            break; // el servidor murio al arrancar: la ventana no lo vuelve a lanzar
+        // La ventana vacia el registro justo antes de lanzar el servidor, y no lo lanza dos veces. En un
+        // equipo lento puede tardar en llegar ahi: hasta entonces, que no este no dice nada.
+        let started = fs::metadata(server_log()).and_then(|log| log.modified()).is_ok_and(|time| time >= launched);
+        if !started || !processes(&node).is_empty() {
+            gone = None;
+        } else if gone.get_or_insert_with(Instant::now).elapsed() > GONE_LIMIT {
+            break;
         }
         thread::sleep(Duration::from_millis(500));
     }
@@ -309,7 +352,8 @@ fn processes(exe: &Path) -> Vec<u32> {
                 let mut len = path.len() as u32;
                 if QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0 {
                     let path = PathBuf::from(String::from_utf16_lossy(&path[..len as usize]));
-                    if path.file_name() == wanted.file_name() && path.canonicalize().is_ok_and(|p| p == wanted) {
+                    let same_name = path.file_name().zip(wanted.file_name()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+                    if same_name && path.canonicalize().is_ok_and(|p| p == wanted) {
                         found.push(entry.th32ProcessID);
                     }
                 }
@@ -329,7 +373,9 @@ fn run_once(set: bool) -> bool {
         return reg(&["delete", KEY, "/v", "OptiHelxUpdate", "/f"]);
     }
     let Ok(exe) = std::env::current_exe() else { return false };
+    // Windows guarda el registro con retraso, y un corte de luz perderia esto. SAFETY: clave predefinida.
     reg(&["add", KEY, "/v", "OptiHelxUpdate", "/d", &format!("\"{}\" {APPLY}", exe.display()), "/f"])
+        && unsafe { RegFlushKey(HKEY_CURRENT_USER) } == 0
 }
 
 fn reg(args: &[&str]) -> bool {
@@ -364,7 +410,9 @@ mod tests {
         put(&dir, "vieja");
         fs::write(dir.join("ajeno.txt"), "del usuario").unwrap();
         set_aside(&dir).unwrap();
-        assert!(!dir.join("OptiHelx.exe").exists(), "la nueva se instala en limpio");
+        fs::write(dir.join(PREVIOUS).join(COPY), "a medias").unwrap();
+        assert!(!dir.join("_up_").exists(), "la nueva se instala en limpio");
+        assert!(dir.join("OptiHelx.exe").exists(), "el acceso directo no sigue al respaldo");
         // El instalador se corto: puso el ejecutable y un archivo que la vieja no tenia.
         fs::write(dir.join("OptiHelx.exe"), "nueva").unwrap();
         fs::create_dir_all(dir.join("_up_")).unwrap();
@@ -398,6 +446,22 @@ mod tests {
         let after = versions(&dir);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(after, ["vieja"; 3]);
+    }
+
+    #[test]
+    fn se_conserva_lo_que_el_instalador_no_trae() {
+        let dir = folder("extras");
+        put(&dir, "vieja");
+        fs::create_dir_all(dir.join("_up_/gaming-optimizer/reports")).unwrap();
+        fs::write(dir.join("_up_/gaming-optimizer/reports/changes.json"), "[1]").unwrap();
+        set_aside(&dir).unwrap();
+        put(&dir, "nueva");
+        keep_extras(&dir);
+        let journal = fs::read_to_string(dir.join("_up_/gaming-optimizer/reports/changes.json"));
+        let after = versions(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(journal.unwrap(), "[1]");
+        assert_eq!(after, ["nueva"; 3]);
     }
 
     #[test]

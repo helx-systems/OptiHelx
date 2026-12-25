@@ -3,6 +3,12 @@ AllowSkipFiles off
 
 ; Hasta la 1.10.1 el ejecutable se llamaba app.exe: hay que cerrar ese, no solo OptiHelx.exe.
 !macro NSIS_HOOK_PREINSTALL
+  ; Instalar a mano deja sin efecto una actualizacion a medias (src/update.rs), que siempre va en silencio.
+  ${IfNot} ${Silent}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "OptiHelxUpdate"
+    Delete "$APPDATA\optihelx\updates\running.txt"
+    Delete "$APPDATA\optihelx\updates\result.txt"
+  ${EndIf}
   ${If} ${FileExists} "$INSTDIR\app.exe"
     !insertmacro CheckIfAppIsRunning "app.exe" "${PRODUCTNAME}"
   ${EndIf}

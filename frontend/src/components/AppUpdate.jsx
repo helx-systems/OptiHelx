@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { isLive, start, useBlocker, useJob } from '../lib/jobs';
+import { cancel, isLive, start, useBlocker, useJob } from '../lib/jobs';
 import { BlockedBy } from './JobStatus';
 import { language, t } from '../lib/i18n.js';
 
@@ -46,6 +46,9 @@ export function ClosingNotice() {
           <div className="confirm-body" id="closing-text">
             <p>{t('OptiHelx se va a cerrar y volverá a abrirse sola en la versión nueva, normalmente en menos de un minuto. No hace falta que la abras.')}</p>
             <p>{t('Si algo falla, vuelve la versión que tienes ahora.')}</p>
+          </div>
+          <div className="confirm-actions">
+            <button type="button" className="btn btn-secondary" disabled={job.status === 'cancelling'} onClick={() => cancel(job)}>{t('Cancelar')}</button>
           </div>
         </>
       )}

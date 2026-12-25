@@ -159,7 +159,17 @@ fn apply(plan: &Plan) -> Result<(), String> {
         io::ErrorKind::StorageFull => "space".into(),
         _ => format!("locked {error}"),
     })?;
-    install(plan)?;
+    // Un clic en el acceso directo abre la app un instante y el instalador no puede escribir encima.
+    let mut installed = install(plan);
+    for _ in 0..3 {
+        if !installed.as_ref().is_err_and(|cause| cause.starts_with("installer")) {
+            break;
+        }
+        thread::sleep(Duration::from_secs(1));
+        close_app(&plan.dir)?;
+        installed = install(plan);
+    }
+    installed?;
     check(plan)
 }
 

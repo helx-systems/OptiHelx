@@ -1603,7 +1603,6 @@
   "  - [ERROR] Error al procesar {name}: {message}": "  - [ERROR] Error processing {name}: {message}",
   "Actualizaciones finalizadas": "Updates finished",
   "\n=== Aplicar actualizaciones - fin ===": "\n=== Apply updates - end ===",
-  "OptiHelx no está abierto. Ábrelo y vuelve a intentar.": "OptiHelx is not open. Open it and try again.",
   "El escaneo de {module} falló: {message}": "The {module} scan failed: {message}",
   "Escaneo de {module} completado, pero no se pudo leer el resumen.": "{module} scan completed, but the summary could not be read.",
   "Abre OptiHelx para ver el detalle y actuar.": "Open OptiHelx to see the details and act on them.",
@@ -1634,7 +1633,6 @@
   "- CPU: {cpu} al {load}": "- CPU: {cpu} at {load}",
   " (activo)": " (active)",
   "Revisar y aplicar": "Review and apply",
-  "\nUso: optihelx <comando> [opciones]\n\nComandos disponibles:\n  status                Muestra el estado consolidado de todos los módulos\n  health                Calcula el Health Score del sistema (0-100)\n  profiles              Lista los perfiles de optimización disponibles\n  profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)\n  clean                 Ejecuta la limpieza segura de archivos temporales\n  ram                   Libera memoria en espera (no cierra programas)\n  trim                  Ejecuta TRIM en todas las unidades SSD\n  shaders               Purga la caché de sombreadores de GPU\n  dns                   Purga y renueva la caché de resolución DNS\n\nOpciones:\n  --dry-run, -d         Modo simulación (no realiza cambios reales)\n  --json, -j            Emite salida formateada en JSON\n  --help, -h            Muestra esta ayuda\n": "\nUsage: optihelx <command> [options]\n\nCommands:\n  status                Shows the status of every module\n  health                Calculates the system Health Score (0-100)\n  profiles              Lists the optimization profiles\n  profile <id>          Applies a profile (gaming, work, battery, dev)\n  clean                 Runs the safe cleanup of temp files\n  ram                   Frees standby memory (does not close programs)\n  trim                  Runs TRIM on every SSD\n  shaders               Clears the GPU shader cache\n  dns                   Clears and renews the DNS cache\n\nOptions:\n  --dry-run, -d         Simulation mode (makes no real changes)\n  --json, -j            Prints the output as JSON\n  --help, -h            Shows this help\n",
   "=== ESTADO CONSOLIDADO DEL SISTEMA (OptiHelx) ===": "=== SYSTEM STATUS (OptiHelx) ===",
   "Módulos registrados: {count}": "Modules: {count}",
   "  - [{key}] Último escaneo: {lastScan}": "  - [{key}] Last scan: {lastScan}",
@@ -1720,5 +1718,8 @@
   "Ignorar": "Ignore",
   "No volver a ofrecer esta actualización": "Stop offering this update",
   "Ignoradas": "Ignored",
-  "Volver a ofrecer": "Offer again"
+  "Volver a ofrecer": "Offer again",
+  "\nUso: optihelx <comando> [opciones]\n\nComandos disponibles:\n  status                Muestra el estado consolidado de todos los módulos\n  health                Calcula el Health Score del sistema (0-100)\n  profiles              Lista los perfiles de optimización disponibles\n  profile <id>          Aplica un perfil predefinido (gaming, work, battery, dev)\n  scan <módulo>         Escanea un módulo y guarda su reporte (no cambia nada)\n  clean                 Ejecuta la limpieza segura de archivos temporales\n  ram                   Libera memoria en espera (no cierra programas)\n  trim                  Ejecuta TRIM en todas las unidades SSD\n  shaders               Purga la caché de sombreadores de GPU\n  dns                   Purga y renueva la caché de resolución DNS\n\nOpciones:\n  --dry-run, -d         Modo simulación (no realiza cambios reales)\n  --json, -j            Emite salida formateada en JSON\n  --help, -h            Muestra esta ayuda\n": "\nUsage: optihelx <command> [options]\n\nCommands:\n  status                Shows the status of every module\n  health                Calculates the system Health Score (0-100)\n  profiles              Lists the optimization profiles\n  profile <id>          Applies a profile (gaming, work, battery, dev)\n  scan <module>         Scans a module and saves its report (changes nothing)\n  clean                 Runs the safe cleanup of temp files\n  ram                   Frees standby memory (does not close programs)\n  trim                  Runs TRIM on every SSD\n  shaders               Clears the GPU shader cache\n  dns                   Clears and renews the DNS cache\n\nOptions:\n  --dry-run, -d         Simulation mode (makes no real changes)\n  --json, -j            Prints the output as JSON\n  --help, -h            Shows this help\n",
+  "OptiHelx estaba aplicando otros cambios: no se hizo nada.": "OptiHelx was applying other changes: nothing was done.",
+  "Una tarea programada de OptiHelx está cambiando Windows. Espera a que termine.": "A scheduled OptiHelx task is changing Windows. Wait for it to finish."
 }

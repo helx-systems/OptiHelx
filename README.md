@@ -67,6 +67,9 @@ node server/cli.js profile gaming --dry-run
 # Apply the Gaming profile
 node server/cli.js profile gaming
 
+# Scan one module and save its report (changes nothing)
+node server/cli.js scan privacy
+
 # Clean temp files
 node server/cli.js clean
 
@@ -104,7 +107,7 @@ OptiHelx/
 │   ├── src/styles/tokens.css# Design tokens (color, spacing, type)
 │   └── src/components/      # UI components
 ├── src-tauri/               # Tauri v2 desktop shell (bundles node.exe and the server)
-├── scripts/Notify.ps1       # Scheduled weekly notifications
+├── scripts/                 # Scheduled tasks: they call the CLI, so the app can be closed
 └── <module>/reports/        # Reports, counts, items, logs and change log
 ```
 

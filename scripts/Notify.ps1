@@ -8,8 +8,7 @@
     modulo y otros 5 que directamente no existian, asi que reprogramar una tarea
     fallaba con 500 en 7 de 9 modulos.
 
-    No reimplementa nada: llama al backend, que ya es la unica fuente de verdad,
-    y lee el JSON de conteos que el escaneo deja escrito.
+    No reimplementa nada: se lo pide a la app si esta abierta y, si no, a la CLI.
 
 .PARAMETER Module
     Clave del modulo: updates, cleanup, startup, ram, network, services, power,
@@ -30,6 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $base = "http://127.0.0.1:$Port"
 . (Join-Path $PSScriptRoot 'Language.ps1')
+. (Join-Path $PSScriptRoot 'Cli.ps1')
 
 function Show-Popup([string]$text, [string]$title) {
     Add-Type -AssemblyName System.Windows.Forms | Out-Null
@@ -38,47 +38,6 @@ function Show-Popup([string]$text, [string]$title) {
 
 # El backend solo acepta peticiones con Origin propio (ver server.js).
 $headers = @{ 'Origin' = $base; 'Content-Type' = 'application/json' }
-
-try {
-    Invoke-WebRequest -Uri "$base/api/health" -TimeoutSec 5 -UseBasicParsing | Out-Null
-} catch {
-    Show-Popup (T 'OptiHelx no está abierto. Ábrelo y vuelve a intentar.') "OptiHelx - $Module"
-    exit 1
-}
-
-# La app instalada pide su clave en la ruta (server.js) y la deja en los datos del usuario.
-$root = Split-Path $PSScriptRoot -Parent
-$data = if ((Split-Path $root -Leaf) -eq '_up_') { Join-Path $env:APPDATA 'optihelx' } else { $root }
-$keyFile = Join-Path $data 'session.key'
-if (Test-Path -LiteralPath $keyFile) { $base = "$base/$(Get-Content -LiteralPath $keyFile -Raw)" }
-
-try {
-    # El escaneo es de solo lectura: nunca modifica el sistema.
-    $job = (Invoke-RestMethod -Uri "$base/api/scan/$Module" -Method Post -Headers $headers -Body '{}' -TimeoutSec 30).job
-    while ($job.status -in @('running', 'cancelling')) {
-        Start-Sleep -Seconds 5
-        $job = (Invoke-RestMethod -Uri "$base/api/jobs/$($job.id)" -TimeoutSec 30).job
-    }
-    if ($job.status -eq 'cancelled') { exit 0 }
-    if ($job.status -ne 'done') { throw $job.error }
-} catch {
-    Show-Popup (T 'El escaneo de {module} falló: {message}' @{ module = $Module; message = $_.Exception.Message }) "OptiHelx - $Module"
-    exit 1
-}
-
-# El resumen sale del backend, que ya resuelve su propio directorio de datos.
-#
-# Antes se armaba la ruta del counts.json a mano desde $PSScriptRoot: en la app
-# instalada apuntaba dentro de resources (donde no hay reportes) y corriendo
-# desde el repo leia una copia que el escaneo recien lanzado no habia tocado,
-# porque el backend escribe en %APPDATA%.
-try {
-    $status = Invoke-WebRequest -Uri "$base/api/status" -TimeoutSec 30 -UseBasicParsing |
-        Select-Object -ExpandProperty Content | ConvertFrom-Json
-} catch {
-    Show-Popup (T 'Escaneo de {module} completado, pero no se pudo leer el resumen.' @{ module = $Module }) "OptiHelx - $Module"
-    exit 0
-}
 
 function Format-Counts($obj, $prefix = '') {
     foreach ($p in $obj.PSObject.Properties) {
@@ -93,6 +52,54 @@ function Format-Counts($obj, $prefix = '') {
     }
 }
 
-$lines = Format-Counts $status.$Module
+$open = $true
+try { Invoke-WebRequest -Uri "$base/api/health" -TimeoutSec 5 -UseBasicParsing | Out-Null } catch { $open = $false }
+
+if (-not $open) {
+    # Sin la app abierta escanea la CLI. Tampoco cambia nada.
+    $run = Invoke-Cli "scan $Module --json"
+    if ($run.code -ne 0) {
+        Show-Popup (T 'El escaneo de {module} falló: {message}' @{ module = $Module; message = $run.err }) "OptiHelx - $Module"
+        exit 1
+    }
+    $counts = $run.out | ConvertFrom-Json
+} else {
+    # La app instalada pide su clave en la ruta (server.js) y la deja en los datos del usuario.
+    $root = Split-Path $PSScriptRoot -Parent
+    $data = if ((Split-Path $root -Leaf) -eq '_up_') { Join-Path $env:APPDATA 'optihelx' } else { $root }
+    $keyFile = Join-Path $data 'session.key'
+    if (Test-Path -LiteralPath $keyFile) { $base = "$base/$(Get-Content -LiteralPath $keyFile -Raw)" }
+
+    try {
+        # El escaneo es de solo lectura: nunca modifica el sistema.
+        $job = (Invoke-RestMethod -Uri "$base/api/scan/$Module" -Method Post -Headers $headers -Body '{}' -TimeoutSec 30).job
+        while ($job.status -in @('running', 'cancelling')) {
+            Start-Sleep -Seconds 5
+            $job = (Invoke-RestMethod -Uri "$base/api/jobs/$($job.id)" -TimeoutSec 30).job
+        }
+        if ($job.status -eq 'cancelled') { exit 0 }
+        if ($job.status -ne 'done') { throw $job.error }
+    } catch {
+        Show-Popup (T 'El escaneo de {module} falló: {message}' @{ module = $Module; message = $_.Exception.Message }) "OptiHelx - $Module"
+        exit 1
+    }
+
+    # El resumen sale del backend, que ya resuelve su propio directorio de datos.
+    #
+    # Antes se armaba la ruta del counts.json a mano desde $PSScriptRoot: en la app
+    # instalada apuntaba dentro de resources (donde no hay reportes) y corriendo
+    # desde el repo leia una copia que el escaneo recien lanzado no habia tocado,
+    # porque el backend escribe en %APPDATA%.
+    try {
+        $status = Invoke-WebRequest -Uri "$base/api/status" -TimeoutSec 30 -UseBasicParsing |
+            Select-Object -ExpandProperty Content | ConvertFrom-Json
+    } catch {
+        Show-Popup (T 'Escaneo de {module} completado, pero no se pudo leer el resumen.' @{ module = $Module }) "OptiHelx - $Module"
+        exit 0
+    }
+    $counts = $status.$Module
+}
+
+$lines = Format-Counts $counts
 
 Show-Popup (($lines -join "`n") + "`n`n" + (T 'Abre OptiHelx para ver el detalle y actuar.')) "OptiHelx - $Module"

@@ -17,30 +17,31 @@ import {
 } from './lib/jobs.js';
 import { listAllChanges, findUndoable, undoChange } from './lib/changes.js';
 import { findDrift, keepAsIs, reapply } from './lib/drift.js';
-import { runCleanupScanNative, runCleanupActionNative } from './lib/cleanup.js';
-import { runUpdatesScanNative, runUpdatesActionNative, markIgnored, setIgnored } from './lib/updates.js';
-import { runStartupScanNative, runStartupActionNative } from './lib/startup.js';
-import { runRamScanNative, runRamActionNative } from './lib/ram.js';
-import { runNetworkScanNative, runNetworkActionNative } from './lib/network.js';
-import { runServicesScanNative, runServicesActionNative } from './lib/services.js';
-import { runPowerScanNative, runPowerActionNative } from './lib/power.js';
-import { runAppsScanNative, runAppsActionNative } from './lib/apps.js';
-import { runPrivacyScanNative, runPrivacyActionNative } from './lib/privacy.js';
+import { DEFAULT_SCAN_ARGS, SCAN_HANDLERS } from './lib/scans.js';
+import { runCleanupActionNative } from './lib/cleanup.js';
+import { runUpdatesActionNative, markIgnored, setIgnored } from './lib/updates.js';
+import { runStartupActionNative } from './lib/startup.js';
+import { runRamActionNative } from './lib/ram.js';
+import { runNetworkActionNative } from './lib/network.js';
+import { runServicesActionNative } from './lib/services.js';
+import { runPowerActionNative } from './lib/power.js';
+import { runAppsActionNative } from './lib/apps.js';
+import { runPrivacyActionNative } from './lib/privacy.js';
 import { quickOptimizeEnv, quickFixResult } from './lib/quickoptimize.js';
-import { runGamingScanNative, runGamingActionNative } from './lib/gaming.js';
-import { runIntegrityScanNative, runIntegrityActionNative } from './lib/integrity.js';
-import { runContextMenuScanNative, runContextMenuActionNative } from './lib/contextmenu.js';
-import { runOemDebloatScanNative, runOemDebloatActionNative } from './lib/oemdebloat.js';
-import { runSearchIndexScanNative, runSearchIndexActionNative } from './lib/searchindex.js';
-import { runSmartDiskScanNative, runSmartDiskActionNative } from './lib/smartdisk.js';
-import { runShaderCacheScanNative, runShaderCacheActionNative } from './lib/shadercache.js';
+import { runGamingActionNative } from './lib/gaming.js';
+import { runIntegrityActionNative } from './lib/integrity.js';
+import { runContextMenuActionNative } from './lib/contextmenu.js';
+import { runOemDebloatActionNative } from './lib/oemdebloat.js';
+import { runSearchIndexActionNative } from './lib/searchindex.js';
+import { runSmartDiskActionNative } from './lib/smartdisk.js';
+import { runShaderCacheActionNative } from './lib/shadercache.js';
 import { getSystemTelemetry } from './lib/system.js';
 import {
   RESTORE_TIMEOUT_MS, createRestorePoint, getRestorePoints, isProtectionOn, requireRestorePoint, validateRestoreDescription,
 } from './lib/restore.js';
 import { findLargeFiles, revealInExplorer } from './lib/largefiles.js';
 import { calculateHealthScore } from './lib/healthscore.js';
-import { runDevSpaceScanNative, runDevSpaceActionNative } from './lib/devspace.js';
+import { runDevSpaceActionNative } from './lib/devspace.js';
 import { isPlace } from './lib/places.js';
 import { assertOffered } from './lib/selection.js';
 import { checkUpdate, endedUpdate, installUpdate, VERSION } from './lib/appupdate.js';
@@ -394,29 +395,6 @@ app.post('/api/large-files/reveal', safeHandler(async (req, res) => {
 // ═══════════════════════════════════════════════════════
 // MODULE_HANDLERS — mapa handlers scan/action
 // ═══════════════════════════════════════════════════════
-const SCAN_HANDLERS = {
-  cleanup: runCleanupScanNative,
-  updates: runUpdatesScanNative,
-  startup: runStartupScanNative,
-  ram: runRamScanNative,
-  network: runNetworkScanNative,
-  services: runServicesScanNative,
-  power: runPowerScanNative,
-  apps: runAppsScanNative,
-  privacy: runPrivacyScanNative,
-  gaming: runGamingScanNative,
-  integrity: runIntegrityScanNative,
-  contextmenu: runContextMenuScanNative,
-  oemdebloat: runOemDebloatScanNative,
-  searchindex: runSearchIndexScanNative,
-  smartdisk: runSmartDiskScanNative,
-  shadercache: runShaderCacheScanNative,
-  devspace: runDevSpaceScanNative,
-};
-
-// Los que reciben algo antes de (onOutput, onProgress): cleanup(ageDays),
-// ram(cleanMode, minMB), network(bufferbloat) y devspace(places; sin nada, los de la ultima vez).
-const DEFAULT_SCAN_ARGS = { cleanup: [30], ram: ['soft', 50], network: [false], devspace: [undefined] };
 // Despues de borrar basta con volver a medir lo que ya se conocia, sin recorrer los discos.
 const RESYNC_ARGS = { ...DEFAULT_SCAN_ARGS, devspace: ['known'] };
 
